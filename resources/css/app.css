@@ -1,0 +1,64 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg: #f8fafc;
+  --surface: #ffffff;
+  --surface-soft: #f1f5f9;
+  --text: #0f172a;
+  --text-muted: #64748b;
+  --line: rgba(15, 23, 42, 0.08);
+
+  --primary: #16a34a;
+  --primary-hover: #15803d;
+  --warning: #f59e0b;
+  --danger: #ef4444;
+  --info: #2563eb;
+}
+
+html, body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Alpine: cegah FOUC sebelum Alpine load */
+[x-cloak] { display: none !important; }
+
+/* Tombol & link — bersihkan tap highlight default mobile */
+button, a { -webkit-tap-highlight-color: transparent; }
+
+/* Mobile fix: tap pada button setelah keyboard buka — gunakan touch-action manipulation
+   untuk hilangkan delay 300ms dan pastikan 1 klik = 1 submit */
+button { touch-action: manipulation; }
+
+/* Hide spinner on number input — qty input uses custom +/- */
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type='number'] {
+  -moz-appearance: textfield;
+}
+
+/* Smooth tap feedback */
+.tap {
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+              background-color 140ms ease, box-shadow 140ms ease;
+}
+.tap:active {
+  transform: scale(0.97);
+}
+
+/* Safe area for bottom nav */
+.pb-safe { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.5rem); }
+
+/* Subtle highlight when item value changes (cart total etc.) */
+@keyframes pulse-soft {
+  0% { background-color: rgba(22, 163, 74, 0.10); }
+  100% { background-color: transparent; }
+}
+.pulse-soft { animation: pulse-soft 600ms ease-out; }
