@@ -32,6 +32,8 @@ return [
         'merchant_code' => env('DUITKU_MERCHANT_CODE'),
         'api_key'       => env('DUITKU_API_KEY'),
         'sandbox'       => env('DUITKU_SANDBOX', true),
+        // Kode metode bayar tunggal, mis. SP (QRIS ShopeePay) / NQ (QRIS Nobu). Kosong = pembeli memilih sendiri.
+        'payment_method' => env('DUITKU_PAYMENT_METHOD'),
     ],
 
     'midtrans' => [

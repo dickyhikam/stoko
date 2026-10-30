@@ -263,11 +263,34 @@ class extends Component
             </button>
         @elseif($payment?->redirect_url)
             {{-- Halaman bayar Duitku / Midtrans (QRIS, e-wallet, VA, kartu). Setelah bayar kembali ke billing.finish --}}
-            <a href="{{ $payment->redirect_url }}"
-               class="tap mt-4 w-full h-12 rounded-md bg-primary hover:bg-primary-hover text-white font-semibold flex items-center justify-center">
-                Lanjut Bayar
-            </a>
-            <p class="mt-2 text-center text-[12px] text-muted">QRIS, e-wallet, transfer bank (VA), atau kartu. Diproses oleh {{ $payment->gateway === 'duitku' ? 'Duitku' : 'Midtrans' }}.</p>
+            @php $popup = $payment->gateway === 'duitku' && $payment->reference; @endphp
+            @if($popup)
+                {{-- Duitku POP: halaman bayar tampil sebagai popup di sini. Status lunas tetap dari callback server;
+                     kalau script gagal dimuat, link di bawah tetap membuka halaman Duitku --}}
+                @assets
+                    <script src="{{ config('services.duitku.sandbox', true) ? 'https://app-sandbox.duitku.com/lib/js/duitku.js' : 'https://app-prod.duitku.com/lib/js/duitku.js' }}"></script>
+                @endassets
+            @endif
+            <div x-data="{ error: '' }">
+                <a href="{{ $payment->redirect_url }}"
+                   @if($popup)
+                       @click="if (window.checkout?.process) { $event.preventDefault(); error = ''; checkout.process(@js($payment->reference), {
+                           defaultLanguage: 'id',
+                           successEvent: () => window.location = @js(route('billing.finish', ['merchantOrderId' => $payment->order_id])),
+                           pendingEvent: () => window.location = @js(route('billing.finish', ['merchantOrderId' => $payment->order_id])),
+                           errorEvent: () => error = 'Pembayaran gagal. Coba lagi atau pilih metode lain.',
+                       }) }"
+                   @endif
+                   class="tap mt-4 w-full h-12 rounded-md bg-primary hover:bg-primary-hover text-white font-semibold flex items-center justify-center">
+                    Lanjut Bayar
+                </a>
+                <p x-show="error" x-cloak x-text="error" class="mt-2 text-center text-[12px] text-rose-600"></p>
+            </div>
+            @if($payment->gateway === 'duitku' && in_array(config('services.duitku.payment_method'), ['SP', 'NQ', 'SQ'], true))
+                <p class="mt-2 text-center text-[12px] text-muted">Bayar dengan QRIS dari aplikasi e-wallet atau m-banking apa pun. Diproses oleh Duitku.</p>
+            @else
+                <p class="mt-2 text-center text-[12px] text-muted">QRIS, e-wallet, transfer bank (VA), atau kartu. Diproses oleh {{ $payment->gateway === 'duitku' ? 'Duitku' : 'Midtrans' }}.</p>
+            @endif
         @else
             {{-- Gateway belum dipasang (atau order belum punya halaman bayar) --}}
             <div class="mt-4 rounded-lg bg-warning/10 border border-warning/30 p-4 text-[13px] text-warning">

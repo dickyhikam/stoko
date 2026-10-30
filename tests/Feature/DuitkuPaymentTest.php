@@ -158,4 +158,27 @@ class DuitkuPaymentTest extends TestCase
 
         $this->sendCallback($payment)->assertNotFound();
     }
+
+    public function test_halaman_bayar_membuka_popup_duitku(): void
+    {
+        [$owner, , $payment] = $this->checkout();
+
+        // Halaman penuh (bukan Livewire::test): script @assets dirender di <head>
+        $this->actingAs($owner)->get('/billing/checkout?plan=lengkap&order='.$payment->order_id)->assertOk()
+            ->assertSee('https://app-sandbox.duitku.com/lib/js/duitku.js', false)
+            ->assertSee('checkout.process', false)
+            ->assertSee('DS1234525ABCDE', false)
+            ->assertSee($payment->redirect_url, false);
+    }
+
+    public function test_metode_bayar_bisa_dikunci_ke_qris(): void
+    {
+        [, , $payment] = $this->checkout();
+        Http::assertSent(fn ($r) => str_contains($r->url(), 'createInvoice') && ! isset($r['paymentMethod']));
+
+        config(['services.duitku.payment_method' => 'SP']);
+        [$owner, , $qris] = $this->checkout();
+        Http::assertSent(fn ($r) => str_contains($r->url(), 'createInvoice') && $r['merchantOrderId'] === $qris->order_id && $r['paymentMethod'] === 'SP');
+        $this->actingAs($owner)->get('/billing/checkout?plan=lengkap&order='.$qris->order_id)->assertSee('Bayar dengan QRIS');
+    }
 }

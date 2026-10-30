@@ -207,6 +207,8 @@ class PaymentService
                 'callbackUrl'     => route('billing.duitku.callback'),
                 'returnUrl'       => route('billing.finish'),
                 'expiryPeriod'    => Payment::EXPIRES_HOURS * 60,
+                // Diisi (mis. QRIS): pembeli langsung ke metode itu tanpa memilih
+                'paymentMethod'   => config('services.duitku.payment_method'),
             ], fn ($v) => $v !== null && $v !== ''));
 
         if (! $response->successful() || $response->json('statusCode') !== '00' || ! $response->json('paymentUrl')) {
