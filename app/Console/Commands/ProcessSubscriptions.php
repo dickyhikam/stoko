@@ -3,14 +3,17 @@
 namespace App\Console\Commands;
 
 use App\Models\Tenant;
+use App\Notifications\MovedToFreePlan;
+use App\Notifications\SubscriptionEndingSoon;
 use App\Notifications\SubscriptionExpired;
 use App\Notifications\TrialEndingSoon;
 use Illuminate\Console\Command;
 
 /**
  * Cron harian untuk:
- * - Update status tenant yang trial / langganan-nya sudah lewat → expired
+ * - Trial / langganan lewat: usaha pertama owner turun ke Paket Gratis, cabang & usaha lain expired
  * - Kirim reminder email trial mau habis (3 & 1 hari sebelum)
+ * - Kirim reminder email paket berbayar mau habis (7, 3 & 1 hari sebelum)
  * - Kirim notifikasi sekali saat baru saja expired
  *
  * Jadwal: every day at 06:00 (lihat routes/console.php).
@@ -25,26 +28,21 @@ class ProcessSubscriptions extends Command
         $sendMail = ! $this->option('no-mail');
 
         $expired = 0;
+        $free = 0;
         $reminders = 0;
+        $renewals = 0;
 
         // Loop tanpa global scope (cron harus jalan lintas-tenant)
-        Tenant::query()->chunkById(100, function ($tenants) use ($sendMail, &$expired, &$reminders) {
+        Tenant::query()->chunkById(100, function ($tenants) use ($sendMail, &$expired, &$free, &$reminders, &$renewals) {
             foreach ($tenants as $tenant) {
-                // 1. Trial / langganan habis → mark expired + kirim email
-                if ($tenant->subscription_status !== 'expired') {
-                    $isExpired =
-                        ($tenant->isOnTrial()    && $tenant->trial_ends_at        && $tenant->trial_ends_at->isPast()) ||
-                        (! $tenant->isOnTrial() && $tenant->subscription_ends_at && $tenant->subscription_ends_at->isPast());
-
-                    if ($isExpired) {
-                        $tenant->forceFill(['subscription_status' => 'expired'])->save();
-                        $expired++;
-
-                        if ($sendMail && $tenant->owner) {
-                            $tenant->owner->notify(new SubscriptionExpired($tenant));
-                        }
-                        continue;
+                // 1. Trial / langganan habis: usaha pertama turun ke Gratis, lainnya terkunci
+                $result = $tenant->lapse();
+                if ($result) {
+                    $result === 'free' ? $free++ : $expired++;
+                    if ($sendMail && $tenant->owner) {
+                        $tenant->owner->notify($result === 'free' ? new MovedToFreePlan($tenant) : new SubscriptionExpired($tenant));
                     }
+                    continue;
                 }
 
                 // 2. Reminder trial mau habis (H-3 & H-1)
@@ -55,11 +53,20 @@ class ProcessSubscriptions extends Command
                         $reminders++;
                     }
                 }
+
+                // 3. Reminder paket berbayar mau habis (H-7, H-3, H-1)
+                $daysLeft = $tenant->subscriptionDaysLeft();
+                if (in_array($daysLeft, [7, 3, 1], true) && $sendMail && $tenant->owner) {
+                    $tenant->owner->notify(new SubscriptionEndingSoon($tenant, $daysLeft));
+                    $renewals++;
+                }
             }
         });
 
+        $this->info("Turun ke Gratis: {$free} toko.");
         $this->info("Tandai expired: {$expired} toko.");
         $this->info("Kirim reminder trial: {$reminders} toko.");
+        $this->info("Kirim reminder perpanjang: {$renewals} toko.");
 
         return self::SUCCESS;
     }

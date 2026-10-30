@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class SaleItem extends Model
 {
@@ -12,6 +13,7 @@ class SaleItem extends Model
     protected $fillable = [
         'sale_id', 'product_id', 'product_name',
         'purchase_price', 'selling_price', 'quantity', 'discount_amount', 'subtotal',
+        'note', 'group_no',
     ];
 
     protected $casts = ['created_at' => 'datetime'];
@@ -26,6 +28,11 @@ class SaleItem extends Model
     public function sale(): BelongsTo
     {
         return $this->belongsTo(Sale::class);
+    }
+
+    public function modifiers(): HasMany
+    {
+        return $this->hasMany(SaleItemModifier::class);
     }
 
     public function product(): BelongsTo

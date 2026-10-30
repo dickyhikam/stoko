@@ -15,6 +15,12 @@ return [
 
     'name' => env('APP_NAME', 'Laravel'),
 
+    // Subdomain panel super-admin, mis. admin.tosellba.com. Kosong = panel di /admin.
+    'admin_domain' => env('ADMIN_DOMAIN'),
+
+    // IP yang boleh membuka panel super-admin, pisahkan dengan koma (CIDR boleh). Kosong = semua.
+    'admin_allowed_ips' => array_values(array_filter(array_map('trim', explode(',', (string) env('ADMIN_ALLOWED_IPS', ''))))),
+
     /*
     |--------------------------------------------------------------------------
     | Application Environment
@@ -65,7 +71,8 @@ return [
     |
     */
 
-    'timezone' => 'UTC',
+    // Waktu toko ("hari ini", jam ramai, akhir trial) mengikuti WIB. Timestamp DB disimpan dalam zona ini.
+    'timezone' => env('APP_TIMEZONE', 'Asia/Jakarta'),
 
     /*
     |--------------------------------------------------------------------------

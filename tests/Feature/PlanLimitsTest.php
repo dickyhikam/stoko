@@ -13,10 +13,10 @@ class PlanLimitsTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_basic_dibatasi_2_kasir(): void
+    public function test_paket_terbatas_dibatasi_2_kasir(): void
     {
         [$owner, $tenant] = $this->makeUserWithTenant('owner');
-        $tenant->update(['subscription_plan' => 'basic', 'subscription_status' => 'active', 'subscription_ends_at' => now()->addDays(20)]);
+        $tenant->update(['subscription_plan' => $this->restrictedPlan(), 'subscription_status' => 'active', 'subscription_ends_at' => now()->addDays(20)]);
 
         // tambah 2 kasir → harus berhasil
         foreach (range(1, 2) as $i) {
@@ -45,10 +45,10 @@ class PlanLimitsTest extends TestCase
         $this->assertSame(2, TenantUser::where(['tenant_id' => $tenant->id, 'role' => 'kasir'])->count());
     }
 
-    public function test_pro_dibatasi_5_kasir(): void
+    public function test_paket_lengkap_tidak_membatasi_kasir_ke_6(): void
     {
         [$owner, $tenant] = $this->makeUserWithTenant('owner');
-        $tenant->update(['subscription_plan' => 'pro', 'subscription_status' => 'active', 'subscription_ends_at' => now()->addDays(20)]);
+        $tenant->update(['subscription_plan' => 'lengkap', 'subscription_status' => 'active', 'subscription_ends_at' => now()->addDays(20)]);
 
         // langsung buat 5 kasir manual
         for ($i = 1; $i <= 5; $i++) {
@@ -56,7 +56,7 @@ class PlanLimitsTest extends TestCase
             TenantUser::create(['tenant_id' => $tenant->id, 'user_id' => $u->id, 'role' => 'kasir']);
         }
 
-        // kasir ke-6 harus ditolak
+        // kasir ke-6 tetap boleh (Paket Lengkap tanpa batas)
         Livewire::actingAs($owner)
             ->test('more.users')
             ->set('name', 'K6')
@@ -64,22 +64,22 @@ class PlanLimitsTest extends TestCase
             ->set('password', 'rahasia123')
             ->set('role', 'kasir')
             ->call('add')
-            ->assertDispatched('toast');
+            ->assertHasNoErrors();
 
-        $this->assertSame(5, TenantUser::where(['tenant_id' => $tenant->id, 'role' => 'kasir'])->count());
+        $this->assertSame(6, TenantUser::where(['tenant_id' => $tenant->id, 'role' => 'kasir'])->count());
     }
 
-    public function test_premium_unlimited_kasir(): void
+    public function test_lengkap_unlimited_kasir(): void
     {
         [$owner, $tenant] = $this->makeUserWithTenant('owner');
-        $tenant->update(['subscription_plan' => 'premium', 'subscription_status' => 'active', 'subscription_ends_at' => now()->addDays(20)]);
+        $tenant->update(['subscription_plan' => 'lengkap', 'subscription_status' => 'active', 'subscription_ends_at' => now()->addDays(20)]);
 
         for ($i = 1; $i <= 10; $i++) {
             $u = User::create(['name' => "K$i", 'email' => "k$i@x.test", 'password' => 'password']);
             TenantUser::create(['tenant_id' => $tenant->id, 'user_id' => $u->id, 'role' => 'kasir']);
         }
 
-        // ke-11 lewat livewire → harus berhasil (premium unlimited)
+        // ke-11 lewat livewire → harus berhasil (lengkap unlimited)
         Livewire::actingAs($owner)
             ->test('more.users')
             ->set('name', 'K11')
@@ -104,8 +104,7 @@ class PlanLimitsTest extends TestCase
 
         // ke-101 via livewire → harus ditolak
         Livewire::actingAs($owner)
-            ->test('products.index')
-            ->call('openCreate')
+            ->test('products.form')
             ->set('name', 'P101')
             ->set('unit', 'pcs')
             ->set('purchase_price', 1)

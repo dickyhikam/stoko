@@ -15,7 +15,7 @@ class PosDiscountTest extends TestCase
     public function test_diskon_mengurangi_total_pada_paket_yang_mendukung(): void
     {
         [$user, $tenant] = $this->makeUserWithTenant('owner');
-        $tenant->update(['subscription_plan' => 'pro', 'subscription_status' => 'active', 'subscription_ends_at' => now()->addDay()]);
+        $tenant->update(['subscription_plan' => 'lengkap', 'subscription_status' => 'active', 'subscription_ends_at' => now()->addDay()]);
 
         $p = Product::create(['name' => 'X', 'unit' => 'pcs', 'purchase_price' => 1, 'selling_price' => 10000, 'stock' => 10, 'min_stock' => 0]);
 
@@ -35,7 +35,7 @@ class PosDiscountTest extends TestCase
     public function test_diskon_tidak_berlaku_pada_paket_basic(): void
     {
         [$user, $tenant] = $this->makeUserWithTenant('owner');
-        $tenant->update(['subscription_plan' => 'basic', 'subscription_status' => 'active', 'subscription_ends_at' => now()->addDay()]);
+        $tenant->update(['subscription_plan' => $this->restrictedPlan(), 'subscription_status' => 'active', 'subscription_ends_at' => now()->addDay()]);
 
         $p = Product::create(['name' => 'X', 'unit' => 'pcs', 'purchase_price' => 1, 'selling_price' => 10000, 'stock' => 10, 'min_stock' => 0]);
 
@@ -52,7 +52,7 @@ class PosDiscountTest extends TestCase
     public function test_diskon_dibatasi_maksimum_subtotal(): void
     {
         [$user, $tenant] = $this->makeUserWithTenant('owner');
-        $tenant->update(['subscription_plan' => 'pro', 'subscription_status' => 'active', 'subscription_ends_at' => now()->addDay()]);
+        $tenant->update(['subscription_plan' => 'lengkap', 'subscription_status' => 'active', 'subscription_ends_at' => now()->addDay()]);
 
         $p = Product::create(['name' => 'X', 'unit' => 'pcs', 'purchase_price' => 1, 'selling_price' => 10000, 'stock' => 10, 'min_stock' => 0]);
 
@@ -69,7 +69,7 @@ class PosDiscountTest extends TestCase
     public function test_simpan_transaksi_dengan_diskon_dicatat_lengkap(): void
     {
         [$user, $tenant] = $this->makeUserWithTenant('owner');
-        $tenant->update(['subscription_plan' => 'pro', 'subscription_status' => 'active', 'subscription_ends_at' => now()->addDay()]);
+        $tenant->update(['subscription_plan' => 'lengkap', 'subscription_status' => 'active', 'subscription_ends_at' => now()->addDay()]);
 
         $p = Product::create(['name' => 'X', 'unit' => 'pcs', 'purchase_price' => 1, 'selling_price' => 10000, 'stock' => 10, 'min_stock' => 0]);
 
@@ -95,7 +95,7 @@ class PosDiscountTest extends TestCase
     public function test_diskon_tanpa_catatan_juga_tersimpan(): void
     {
         [$user, $tenant] = $this->makeUserWithTenant('owner');
-        $tenant->update(['subscription_plan' => 'pro', 'subscription_status' => 'active', 'subscription_ends_at' => now()->addDay()]);
+        $tenant->update(['subscription_plan' => 'lengkap', 'subscription_status' => 'active', 'subscription_ends_at' => now()->addDay()]);
 
         $p = Product::create(['name' => 'X', 'unit' => 'pcs', 'purchase_price' => 1, 'selling_price' => 10000, 'stock' => 10, 'min_stock' => 0]);
 
@@ -114,7 +114,7 @@ class PosDiscountTest extends TestCase
     public function test_clear_cart_reset_diskon(): void
     {
         [$user, $tenant] = $this->makeUserWithTenant('owner');
-        $tenant->update(['subscription_plan' => 'pro', 'subscription_status' => 'active', 'subscription_ends_at' => now()->addDay()]);
+        $tenant->update(['subscription_plan' => 'lengkap', 'subscription_status' => 'active', 'subscription_ends_at' => now()->addDay()]);
 
         $p = Product::create(['name' => 'X', 'unit' => 'pcs', 'purchase_price' => 1, 'selling_price' => 10000, 'stock' => 10, 'min_stock' => 0]);
 

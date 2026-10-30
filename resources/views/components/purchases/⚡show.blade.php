@@ -57,7 +57,7 @@ class extends Component
 <div class="space-y-4">
     <div class="flex items-center justify-between gap-2">
         <div class="flex items-center gap-2 min-w-0">
-            <a href="{{ route('purchases') }}" wire:navigate class="tap w-9 h-9 rounded-full bg-surface-soft flex items-center justify-center shrink-0">
+            <a href="{{ route('purchases') }}" wire:navigate class="tap w-10 h-10 rounded-2xl bg-white border border-forest-900/5 hover:border-forest-900/15 transition flex items-center justify-center shrink-0">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M15 6l-6 6 6 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </a>
             <div class="min-w-0">
@@ -72,7 +72,7 @@ class extends Component
     </div>
 
     {{-- Info --}}
-    <div class="rounded-lg bg-surface border border-line p-4 space-y-2 text-sm">
+    <div class="rounded-[22px] bg-white border border-forest-900/5 shadow-[0_1px_2px_rgba(12,38,41,0.04)] p-4 space-y-2 text-sm">
         <div class="flex justify-between">
             <span class="text-muted">Supplier</span>
             <span class="font-medium">{{ $purchase->supplier?->name ?? '—' }}</span>
@@ -90,9 +90,9 @@ class extends Component
     </div>
 
     {{-- Items --}}
-    <div class="rounded-lg bg-surface border border-line overflow-hidden">
+    <div class="rounded-[22px] bg-white border border-forest-900/5 shadow-[0_1px_2px_rgba(12,38,41,0.04)] overflow-hidden">
         <div class="px-4 py-3 border-b border-line font-semibold">Barang ({{ $purchase->items->sum('quantity') }})</div>
-        <ul class="divide-y divide-line">
+        <ul class="divide-y divide-forest-900/5">
             @foreach($purchase->items as $it)
                 <li class="px-4 py-3">
                     <div class="flex justify-between gap-3">

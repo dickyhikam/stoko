@@ -4,6 +4,10 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -14,7 +18,7 @@ class AuthTest extends TestCase
     public function test_halaman_login_dan_daftar_dapat_diakses_guest(): void
     {
         $this->get('/masuk')->assertOk()->assertSee('Selamat datang kembali', false);
-        $this->get('/daftar')->assertOk()->assertSee('Mulai pakai Stoko');
+        $this->get('/daftar')->assertOk()->assertSee('Mulai pakai Tosellba');
     }
 
     public function test_register_membuat_user_dan_arahkan_ke_onboarding(): void
@@ -75,6 +79,64 @@ class AuthTest extends TestCase
             ->set('password', 'wrong')
             ->call('submit')
             ->assertHasErrors('email');
+    }
+
+    public function test_login_dibatasi_setelah_terlalu_banyak_percobaan_gagal(): void
+    {
+        User::create(['name' => 'A', 'email' => 'throttle@x.test', 'password' => 'realpassword']);
+        RateLimiter::clear('throttle@x.test|127.0.0.1');
+
+        $component = Livewire::test('auth.login')
+            ->set('email', 'throttle@x.test')
+            ->set('password', 'wrong');
+
+        for ($i = 0; $i < 5; $i++) {
+            $component->call('submit')->assertHasErrors('email');
+        }
+
+        $component->call('submit')
+            ->assertHasErrors('email')
+            ->assertSee('Terlalu banyak percobaan masuk');
+    }
+
+    public function test_akun_demo_tidak_tampil_saat_debug_mati(): void
+    {
+        config(['app.debug' => false]);
+
+        $this->get('/masuk')
+            ->assertOk()
+            ->assertDontSee('Akun demo untuk uji coba')
+            ->assertDontSee('owner@toko.test');
+    }
+
+    public function test_lupa_password_membuat_token_reset(): void
+    {
+        User::create(['name' => 'A', 'email' => 'reset@x.test', 'password' => 'realpassword']);
+
+        Livewire::test('auth.forgot-password')
+            ->set('email', 'reset@x.test')
+            ->call('submit')
+            ->assertSet('status', 'Jika email terdaftar, tautan reset password akan dikirim.');
+
+        $this->assertDatabaseHas('password_reset_tokens', [
+            'email' => 'reset@x.test',
+        ]);
+    }
+
+    public function test_reset_password_mengganti_password_user(): void
+    {
+        $user = User::create(['name' => 'A', 'email' => 'reset2@x.test', 'password' => 'oldpassword']);
+        $token = Password::broker()->createToken($user);
+
+        Livewire::test('auth.reset-password', ['token' => $token])
+            ->set('email', 'reset2@x.test')
+            ->set('password', 'newpassword123')
+            ->set('password_confirmation', 'newpassword123')
+            ->call('submit')
+            ->assertRedirect(route('login'));
+
+        $this->assertTrue(Hash::check('newpassword123', $user->fresh()->password));
+        $this->assertSame(0, DB::table('password_reset_tokens')->where('email', 'reset2@x.test')->count());
     }
 
     public function test_guest_tidak_bisa_akses_dashboard(): void

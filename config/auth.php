@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Admin;
 use App\Models\User;
 
 return [
@@ -41,6 +42,14 @@ return [
         'web' => [
             'driver' => 'session',
             'provider' => 'users',
+            // Masa "Ingat saya" (menit). Bawaan Laravel 400 hari, terlalu lama untuk HP/tablet kasir.
+            'remember' => (int) env('AUTH_REMEMBER_MINUTES', 43200),
+        ],
+
+        // Super Admin Tosellba — akun & session terpisah dari user toko
+        'admin' => [
+            'driver' => 'session',
+            'provider' => 'admins',
         ],
     ],
 
@@ -65,6 +74,11 @@ return [
         'users' => [
             'driver' => 'eloquent',
             'model' => env('AUTH_MODEL', User::class),
+        ],
+
+        'admins' => [
+            'driver' => 'eloquent',
+            'model' => Admin::class,
         ],
 
         // 'users' => [

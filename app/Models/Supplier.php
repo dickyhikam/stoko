@@ -10,7 +10,7 @@ class Supplier extends Model
 {
     use BelongsToTenant;
 
-    protected $fillable = ['tenant_id', 'name', 'phone', 'address', 'note'];
+    protected $fillable = ['tenant_id', 'name', 'phone', 'address', 'latitude', 'longitude', 'note'];
 
     public function purchases(): HasMany
     {

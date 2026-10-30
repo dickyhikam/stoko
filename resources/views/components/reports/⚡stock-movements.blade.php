@@ -55,10 +55,10 @@ class extends Component
 
 <div class="space-y-3">
     <div class="flex items-center gap-2">
-        <a href="{{ route('reports') }}" wire:navigate class="tap w-9 h-9 rounded-full bg-surface-soft flex items-center justify-center">
+        <a href="{{ route('reports') }}" wire:navigate class="tap w-10 h-10 rounded-2xl bg-white border border-forest-900/5 hover:border-forest-900/15 transition flex items-center justify-center">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M15 6l-6 6 6 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </a>
-        <h1 class="text-[22px] font-semibold">Riwayat Stok</h1>
+        <h1 class="text-[24px] font-bold tracking-[-0.02em]">Riwayat Stok</h1>
     </div>
 
     {{-- Filters --}}
@@ -81,15 +81,11 @@ class extends Component
         @endforeach
     </div>
 
-    <select wire:model.live="productId" class="block w-full h-10 rounded-md border-line bg-surface focus:border-primary focus:ring-primary text-sm">
-        <option value="">Semua Barang</option>
-        @foreach($products as $p)
-            <option value="{{ $p->id }}">{{ $p->name }}</option>
-        @endforeach
-    </select>
+    <x-ui.select wire:model.live="productId" placeholder="Semua Barang" class="h-11 text-sm" :searchable="true"
+                 :options="[null => 'Semua Barang'] + $products->pluck('name', 'id')->all()" />
 
     {{-- List --}}
-    <div class="rounded-lg bg-surface border border-line overflow-hidden divide-y divide-line">
+    <div class="rounded-[22px] bg-white border border-forest-900/5 shadow-[0_1px_2px_rgba(12,38,41,0.04)] overflow-hidden divide-y divide-forest-900/5">
         @forelse($movements as $m)
             <div class="px-4 py-3 flex items-center justify-between gap-3">
                 <div class="min-w-0 flex-1">

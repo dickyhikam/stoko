@@ -3,15 +3,15 @@
 @tailwind utilities;
 
 :root {
-  --bg: #f8fafc;
+  --bg: #f5f6f2;
   --surface: #ffffff;
-  --surface-soft: #f1f5f9;
-  --text: #0f172a;
+  --surface-soft: #f1f3ec;
+  --text: #0c2629;
   --text-muted: #64748b;
-  --line: rgba(15, 23, 42, 0.08);
+  --line: rgba(12, 38, 41, 0.08);
 
-  --primary: #16a34a;
-  --primary-hover: #15803d;
+  --primary: #0c2629;
+  --primary-hover: #123236;
   --warning: #f59e0b;
   --danger: #ef4444;
   --info: #2563eb;
@@ -44,10 +44,29 @@ input[type='number'] {
   -moz-appearance: textfield;
 }
 
+/* Input halaman auth (masuk, daftar, reset) — gaya landing hijau tua + lime */
+@layer components {
+  .auth-input {
+    @apply block w-full h-[52px] rounded-2xl font-display border-forest-900/10 bg-white text-[15px] text-forest-900
+           placeholder:text-forest-900/35 transition
+           focus:border-forest-700 focus:ring-4 focus:ring-zest/50;
+  }
+}
+
 /* Smooth tap feedback */
 .tap {
   transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
               background-color 140ms ease, box-shadow 140ms ease;
+}
+/* Jangan sentuh display kalau elemen pakai `hidden` / `md:hidden` dkk —
+   selector ini lebih spesifik dari utility Tailwind, jadi akan menimpa hidden-nya.
+   Elemen seperti itu wajib atur display sendiri (mis. `hidden sm:inline-flex`). */
+.tap:is(a, button):is([class*=" h-"], [class^="h-"]):not([class*=" block"]):not(.hidden):not([class*=":hidden"]) {
+  display: inline-flex;
+  align-items: center;
+}
+.tap:is(a, button):is([class*=" h-"], [class^="h-"]):not([class*=" block"]):not([class*=" justify-"]) {
+  justify-content: center;
 }
 .tap:active {
   transform: scale(0.97);
@@ -62,3 +81,47 @@ input[type='number'] {
   100% { background-color: transparent; }
 }
 .pulse-soft { animation: pulse-soft 600ms ease-out; }
+
+/* Motion masuk: singkat (≤300ms), hanya opacity/transform. `--d` = jeda bertahap antar kartu.
+   Fill `backwards` (bukan `both`): setelah selesai tidak menyisakan transform, supaya pop-up `fixed`
+   di dalamnya tetap menutupi layar, bukan terkurung di kartu. */
+@keyframes enter-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes enter-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes draw-check { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
+.enter-rise { animation: enter-rise 280ms cubic-bezier(0.22, 1, 0.36, 1) var(--d, 0ms) backwards; }
+.enter-fade { animation: enter-fade 240ms ease-out var(--d, 0ms) backwards; }
+.draw-check { stroke-dasharray: 24; animation: draw-check 300ms cubic-bezier(0.22, 1, 0.36, 1) 200ms both; }
+@media (prefers-reduced-motion: reduce) { .enter-rise, .enter-fade, .draw-check { animation: none; } }
+
+/* Progres langkah (daftar/onboarding): garis terisi bergantian dari kiri, lebar akhir = kelas w-*.
+   Hanya saat halaman dibuka; pindah langkah memakai transition lebar (lihat ui/step-progress). */
+@keyframes step-fill { from { width: 0; } }
+.steps:not(.steps-ready) .step-fill { animation: step-fill var(--dur, 360ms) var(--ease, linear) var(--d, 0ms) backwards; }
+@media (prefers-reduced-motion: reduce) { .steps .step-fill, .steps:not(.steps-ready) .step-fill { animation: none; transition: none; } }
+
+/* Garis laser di layar scan kamera (halaman Jual) */
+@keyframes scan-laser { 0%, 100% { top: 12%; } 50% { top: 86%; } }
+.scan-laser { animation: scan-laser 2.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .scan-laser { animation: none; top: 50%; } }
+
+/* Kepala layar kasir: menyesuaikan lebar kolom katalog, bukan lebar layar
+   (sidebar & panel pesanan ikut memakan tempat). Sempit → cari turun ke baris sendiri,
+   tombol hanya ikon; lebar → berdampingan dengan label tombol. */
+/* container-type membuat stacking context sendiri: naikkan supaya dropdown Riwayat tidak tertutup kartu barang */
+.sell-head { container-type: inline-size; position: relative; z-index: 20; }
+.sell-head-row { display: flex; flex-direction: column; gap: .75rem; }
+.sell-tools .sell-btn { width: 3rem; padding-inline: 0; }
+.sell-tools .sell-label { display: none; }
+@container (min-width: 620px) {
+    .sell-head-row { flex-direction: row; align-items: flex-end; justify-content: space-between; gap: 1rem; }
+    .sell-head-row > .sell-tools { flex: 1 1 auto; max-width: 600px; }
+}
+@container (min-width: 780px) {
+    .sell-tools .sell-btn { width: auto; padding-inline: 1rem; }
+    .sell-tools .sell-label { display: inline; }
+}
+/* Kolom katalog sangat sempit (layar ~1024 dengan sidebar terbuka): sisakan tempat untuk mengetik */
+@container (max-width: 300px) {
+    .sell-tools .sell-scan-status { display: none; }
+    .sell-tools .sell-search-input { padding-right: 3.5rem; }
+}

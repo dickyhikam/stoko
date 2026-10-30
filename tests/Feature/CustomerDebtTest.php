@@ -18,7 +18,7 @@ class CustomerDebtTest extends TestCase
     private function makeProOwner(): array
     {
         $r = $this->makeUserWithTenant('owner');
-        $r[1]->update(['subscription_plan' => 'pro', 'subscription_status' => 'active', 'subscription_ends_at' => now()->addDay()]);
+        $r[1]->update(['subscription_plan' => 'lengkap', 'subscription_status' => 'active', 'subscription_ends_at' => now()->addDay()]);
         return $r;
     }
 
@@ -115,7 +115,7 @@ class CustomerDebtTest extends TestCase
     public function test_pos_tidak_boleh_hutang_di_paket_basic(): void
     {
         [$user, $tenant] = $this->makeUserWithTenant('owner');
-        $tenant->update(['subscription_plan' => 'basic', 'subscription_status' => 'active', 'subscription_ends_at' => now()->addDay()]);
+        $tenant->update(['subscription_plan' => $this->restrictedPlan(), 'subscription_status' => 'active', 'subscription_ends_at' => now()->addDay()]);
 
         $customer = Customer::create(['name' => 'Pak Budi']);
         $product  = Product::create(['name' => 'X', 'unit' => 'pcs', 'purchase_price' => 1, 'selling_price' => 10000, 'stock' => 10, 'min_stock' => 0]);

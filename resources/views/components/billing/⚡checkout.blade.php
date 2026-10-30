@@ -1,12 +1,15 @@
 <?php
 
 use App\Models\Payment;
+use App\Models\Voucher;
 use App\Services\PaymentService;
+use App\Services\VoucherService;
 use App\Support\PlanLimits;
 use App\Support\TenantContext;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
-use Livewire\Attributes\Url;
 use Livewire\Component;
 
 new
@@ -14,57 +17,241 @@ new
 #[Title('Bayar Paket')]
 class extends Component
 {
+    #[Locked]
     public string $plan = '';
 
+    /** Order yang sedang ditagih. null = voucher menutup seluruh tagihan (belum diaktifkan). */
     public ?Payment $payment = null;
     public ?array $planConfig = null;
 
-    public function mount(PaymentService $service, ?string $plan = null): void
+    /** Voucher yang sedang dipasang. */
+    #[Locked]
+    public ?int $voucherId = null;
+
+    /** Isi kolom kode voucher. */
+    public string $code = '';
+
+    public function mount(PaymentService $service, VoucherService $vouchers, ?string $plan = null): void
     {
         $this->plan = $plan ?: (string) request()->query('plan', '');
         $this->planConfig = PlanLimits::plan($this->plan);
 
-        if (! $this->planConfig || $this->plan === 'trial') {
+        if (! $this->planConfig || ! array_key_exists($this->plan, PlanLimits::paidPlans())) {
             abort(422, 'Paket tidak valid.');
         }
 
+        // "Lanjut bayar" dari Riwayat Pembayaran: pakai tagihan lama yang masih berlaku, bukan bikin tagihan baru
+        $resume = Payment::with('voucher:id,code')->where('order_id', (string) request()->query('order', ''))->first();
+        if ($resume?->isAwaitingPayment() && $resume->plan === $this->plan) {
+            $this->payment = $resume;
+            $this->voucherId = $resume->voucher_id;
+            $this->code = $resume->voucher?->code ?? '';
+            return;
+        }
+
+        // Link dari tim (…/billing/checkout?plan=lengkap&voucher=KODE) atau dari halaman Paket: langsung dipasang
+        $this->code = Voucher::normalize((string) request()->query('voucher', ''));
+        if ($this->code !== '') {
+            try {
+                $this->voucherId = $vouchers->resolve($this->code, TenantContext::current(), $this->plan)->id;
+            } catch (ValidationException $e) {
+                $this->addError('code', collect($e->errors())->flatten()->first());
+            }
+        }
+
+        $this->prepare($service);
+    }
+
+    /**
+     * Buat order sesuai voucher. Tagihan Rp 0 baru dicatat saat tombol Aktifkan ditekan;
+     * tanpa jalur bayar (gateway belum dipasang) halaman tetap terbuka supaya voucher bisa dipakai.
+     */
+    protected function prepare(PaymentService $service): void
+    {
         $tenant = TenantContext::current();
-        $this->payment = $service->createCheckout($tenant, $this->plan);
+        $voucher = $this->voucher();
+        $free = $voucher && $voucher->quote(PlanLimits::price($this->plan, $tenant))['amount'] === 0;
+
+        $this->payment = $free || ! $service->available() ? null : $service->createCheckout($tenant, $this->plan, $voucher);
+    }
+
+    protected function voucher(): ?Voucher
+    {
+        return $this->voucherId ? Voucher::find($this->voucherId) : null;
+    }
+
+    public function applyVoucher(PaymentService $service, VoucherService $vouchers): void
+    {
+        $this->validate(['code' => ['required', 'string', 'max:30']], [], ['code' => 'Kode voucher']);
+
+        $voucher = $vouchers->resolve($this->code, TenantContext::current(), $this->plan);
+        $this->code = $voucher->code;
+        if ($voucher->id === $this->voucherId) {
+            return;
+        }
+
+        $service->cancel($this->payment?->fresh());
+        $this->voucherId = $voucher->id;
+        $this->prepare($service);
+    }
+
+    public function removeVoucher(PaymentService $service): void
+    {
+        if (! $this->voucherId) {
+            return;
+        }
+        $service->cancel($this->payment?->fresh());
+        $this->voucherId = null;
+        $this->code = '';
+        $this->resetErrorBag();
+        $this->prepare($service);
+    }
+
+    /** Voucher menutup seluruh tagihan: paket langsung aktif tanpa pembayaran. */
+    public function activateFree(PaymentService $service): void
+    {
+        $voucher = $this->voucher();
+        abort_unless($voucher && ! $this->payment, 403);
+        abort_unless($voucher->quote(PlanLimits::price($this->plan, TenantContext::current()))['amount'] === 0 || $service->available(), 503,
+            'Pembayaran belum tersedia. Hubungi tim Tosellba.');
+
+        $payment = $service->createCheckout(TenantContext::current(), $this->plan, $voucher);
+        if ($payment->status !== 'paid') {
+            // Harga berubah sejak halaman dibuka dan voucher tidak lagi menutup semuanya
+            $this->payment = $payment;
+            return;
+        }
+
+        session()->flash('toast', ['type' => 'success', 'message' => 'Voucher dipakai · Paket '.$this->planConfig['name']
+            .' aktif sampai '.$payment->tenant->subscription_ends_at->translatedFormat('j M Y')]);
+        $this->redirectRoute('more.plan', navigate: false);
     }
 
     public function markPaidDemo(PaymentService $service): void
     {
-        $service->markPaid($this->payment->fresh());
+        abort_unless((bool) config('services.payments.demo_enabled', false), 403,
+            'Pembayaran demo tidak aktif.');
+
+        $payment = $this->payment?->fresh();
+        abort_unless($payment && $payment->gateway === 'demo', 403,
+            'Payment tidak valid.');
+        abort_unless($payment->tenant_id === TenantContext::id(), 403,
+            'Payment tidak valid.');
+
+        $service->markPaid($payment);
         $this->redirectRoute('dashboard', navigate: false);
+    }
+
+    public function with(): array
+    {
+        $pricing = PlanLimits::pricing($this->plan, TenantContext::current());
+        $voucher = $this->voucher();
+        // Nominal yang sudah dikunci di order lebih dipercaya daripada hitungan ulang
+        $quote = $this->payment
+            ? ['discount' => $this->payment->discount, 'amount' => $this->payment->amount, 'days' => $this->payment->days]
+            : ($voucher?->quote($pricing['price']) ?? ['discount' => 0, 'amount' => $pricing['price'], 'days' => 30]);
+
+        return compact('pricing', 'voucher', 'quote');
     }
 };
 ?>
 
+@php $rp = fn ($n) => 'Rp '.number_format((int) $n, 0, ',', '.'); @endphp
+
 <div class="min-h-screen flex items-start sm:items-center justify-center bg-bg px-5 py-10">
     <div class="w-full max-w-md">
         <div class="flex items-center gap-2 mb-5">
-            <a href="{{ url()->previous() }}" class="tap w-9 h-9 rounded-full bg-surface-soft flex items-center justify-center">
+            <a href="{{ url()->previous() }}" class="tap w-10 h-10 rounded-2xl bg-white border border-forest-900/5 hover:border-forest-900/15 transition flex items-center justify-center">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M15 6l-6 6 6 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </a>
             <div class="font-semibold">Bayar Paket</div>
         </div>
 
-        <div class="rounded-lg bg-surface border border-line p-5">
+        <div class="rounded-[22px] bg-white border border-forest-900/5 shadow-[0_1px_2px_rgba(12,38,41,0.04)] p-5">
             <div class="text-sm text-muted">Paket dipilih</div>
-            <div class="mt-1 text-[22px] font-semibold">{{ $planConfig['name'] }}</div>
+            <div class="mt-1 text-[24px] font-bold tracking-[-0.02em]">{{ $planConfig['name'] }}</div>
             <div class="text-muted text-[13px]">{{ $planConfig['desc'] }}</div>
 
-            <div class="mt-4 border-t border-line pt-4 flex items-center justify-between">
-                <div class="text-sm text-muted">Total Bayar</div>
-                <div class="text-[22px] font-semibold text-primary">{{ $planConfig['price_label'] }}</div>
-            </div>
+            <div class="mt-4 border-t border-line pt-4 space-y-2.5 text-[14px]">
+                <div class="flex items-start justify-between gap-3">
+                    <span class="text-muted">Paket {{ $planConfig['name'] }} · 30 hari</span>
+                    <span class="text-right">
+                        @if($pricing['discounted'])
+                            <span class="block text-xs text-muted line-through">{{ $rp($pricing['normal']) }}</span>
+                        @endif
+                        <span class="font-semibold">{{ $rp($pricing['price']) }}</span>
+                    </span>
+                </div>
 
-            <div class="mt-4 text-xs text-muted">
-                Order ID: <span class="font-mono">{{ $payment->order_id }}</span>
+                @if($voucher)
+                    <div class="flex items-start justify-between gap-3">
+                        <span class="min-w-0">
+                            <span class="inline-flex items-center gap-1.5 h-7 pl-2 pr-1 rounded-full bg-zest-soft border border-zest text-[12px] font-bold text-forest-900 whitespace-nowrap">
+                                <x-icon name="ticket" class="w-3.5 h-3.5 shrink-0" /> <span class="font-mono tracking-wide">{{ $voucher->code }}</span>
+                                <button type="button" wire:click="removeVoucher" wire:loading.attr="disabled" aria-label="Lepas voucher"
+                                        class="w-5 h-5 shrink-0 rounded-full hover:bg-forest-900/10 flex items-center justify-center"><x-icon name="x" class="w-3 h-3" stroke="2.4" /></button>
+                            </span>
+                            <span class="mt-1 block text-[12px] text-muted">{{ $voucher->summary() }}</span>
+                        </span>
+                        <span class="shrink-0 pt-1 font-semibold text-primary">
+                            {{ $voucher->isFreeDays() ? 'Gratis' : '−'.$rp($quote['discount']) }}
+                        </span>
+                    </div>
+                @endif
+
+                <div class="pt-2.5 border-t border-dashed border-line flex items-center justify-between">
+                    <div class="text-sm text-muted">Total Bayar <span class="text-xs">/ {{ $quote['days'] }} hari</span></div>
+                    {{-- Nominal tagihan yang sebenarnya (sudah dikunci di payment) --}}
+                    <div class="text-[24px] font-bold tracking-[-0.02em] text-primary">{{ $rp($quote['amount']) }}</div>
+                </div>
             </div>
+            @if($pricing['discounted'])
+                <div class="mt-2 text-[12px] text-primary">
+                    {{ $pricing['locked'] ? 'Harga perkenalan Anda tetap berlaku.' : $pricing['label'].' s.d. '.$pricing['until']->translatedFormat('j F Y').', tetap berlaku saat perpanjang.' }}
+                </div>
+            @endif
+
+            {{-- Kode voucher --}}
+            @unless($voucher)
+                <div x-data="{ open: @js($code !== '' || $errors->has('code')) }" class="mt-4 pt-4 border-t border-line">
+                    <button type="button" x-show="!open" @click="open = true; $nextTick(() => $refs.code.focus())"
+                            class="inline-flex items-center gap-2 text-[13px] font-semibold text-forest-900 underline decoration-zest decoration-2 underline-offset-4">
+                        <x-icon name="ticket" class="w-4 h-4" /> Punya kode voucher?
+                    </button>
+                    <form x-show="open" x-cloak wire:submit="applyVoucher">
+                        <label for="voucher-code" class="text-[13px] font-semibold">Kode voucher</label>
+                        <div class="mt-1.5 flex gap-2">
+                            <input id="voucher-code" x-ref="code" type="text" wire:model="code" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false"
+                                   placeholder="Contoh: TSB-HEMAT50"
+                                   class="min-w-0 flex-1 h-11 rounded-2xl border-forest-900/10 bg-canvas px-4 font-mono uppercase tracking-wide text-[14px] placeholder:normal-case placeholder:tracking-normal placeholder:font-sans focus:border-forest-700 focus:ring-4 focus:ring-zest/40
+                                          @error('code') border-rose-300 bg-rose-50/50 @enderror">
+                            <button type="submit" wire:loading.attr="disabled" wire:target="applyVoucher"
+                                    class="tap shrink-0 h-11 px-5 rounded-full bg-forest-900 text-white text-[13px] font-semibold disabled:opacity-60">
+                                <span wire:loading.remove wire:target="applyVoucher">Pakai</span>
+                                <span wire:loading wire:target="applyVoucher">Cek…</span>
+                            </button>
+                        </div>
+                        @error('code')<p class="mt-1.5 text-[12px] text-rose-600">{{ $message }}</p>@enderror
+                    </form>
+                </div>
+            @endunless
+
+            @if($payment)
+                <div class="mt-4 text-xs text-muted">
+                    Order ID: <span class="font-mono">{{ $payment->order_id }}</span>
+                </div>
+            @endif
         </div>
 
-        @if($payment->gateway === 'demo')
+        @if(! $payment && $quote['amount'] === 0)
+            {{-- Voucher menutup seluruh tagihan --}}
+            <button wire:click="activateFree" wire:loading.attr="disabled" wire:target="activateFree"
+                    class="tap mt-4 w-full h-12 rounded-md bg-primary hover:bg-primary-hover text-white font-semibold disabled:opacity-60">
+                <span wire:loading.remove wire:target="activateFree">Aktifkan Paket {{ $planConfig['name'] }} {{ $quote['days'] }} Hari</span>
+                <span wire:loading wire:target="activateFree">Mengaktifkan…</span>
+            </button>
+            <p class="mt-2 text-center text-[12px] text-muted">Tanpa pembayaran. Masa aktif ditambahkan ke paket Anda sekarang.</p>
+        @elseif($payment?->gateway === 'demo' && config('services.payments.demo_enabled'))
             <div class="mt-4 rounded-lg bg-info/10 border border-info/30 p-4 text-[13px] text-info">
                 Mode demo: pembayaran disimulasikan. Di produksi, di sini akan muncul Midtrans Snap / Xendit Checkout.
             </div>
@@ -74,12 +261,18 @@ class extends Component
                 <span wire:loading.remove wire:target="markPaidDemo">Tandai Sudah Bayar</span>
                 <span wire:loading wire:target="markPaidDemo">Memproses…</span>
             </button>
-        @else
-            {{-- Di sini integrasi Midtrans Snap real --}}
-            <button class="tap mt-4 w-full h-12 rounded-md bg-primary hover:bg-primary-hover text-white font-semibold"
-                    onclick="snap.pay('{{ $payment->snap_token }}')">
+        @elseif($payment?->redirect_url)
+            {{-- Halaman bayar Midtrans (QRIS, e-wallet, VA, kartu). Setelah bayar kembali ke billing.finish --}}
+            <a href="{{ $payment->redirect_url }}"
+               class="tap mt-4 w-full h-12 rounded-md bg-primary hover:bg-primary-hover text-white font-semibold flex items-center justify-center">
                 Lanjut Bayar
-            </button>
+            </a>
+            <p class="mt-2 text-center text-[12px] text-muted">QRIS, GoPay, ShopeePay, transfer bank (VA), atau kartu. Diproses oleh Midtrans.</p>
+        @else
+            {{-- Gateway belum dipasang (atau order belum punya halaman bayar) --}}
+            <div class="mt-4 rounded-lg bg-warning/10 border border-warning/30 p-4 text-[13px] text-warning">
+                Pembayaran online sedang disiapkan. Hubungi tim Tosellba untuk melanjutkan upgrade paket.
+            </div>
         @endif
     </div>
 </div>

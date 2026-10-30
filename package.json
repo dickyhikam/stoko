@@ -4,7 +4,8 @@
     "type": "module",
     "scripts": {
         "build": "vite build",
-        "dev": "vite"
+        "dev": "vite",
+        "vendor:mediapipe": "mkdir -p public/vendor/mediapipe/wasm && cp node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_internal.* node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_nosimd_internal.* public/vendor/mediapipe/wasm/"
     },
     "devDependencies": {
         "@alpinejs/collapse": "^3.15.12",
@@ -15,5 +16,9 @@
         "postcss": "^8.5.15",
         "tailwindcss": "^3.4.19",
         "vite": "^8.0.0"
+    },
+    "dependencies": {
+        "@mediapipe/tasks-vision": "1.1.0",
+        "@zxing/browser": "0.2.1"
     }
 }

@@ -57,8 +57,7 @@ class BarcodeScanTest extends TestCase
         [$user, $tenant] = $this->makeUserWithTenant('owner');
 
         Livewire::actingAs($user)
-            ->test('products.index')
-            ->call('openCreate')
+            ->test('products.form')
             ->set('name', 'Indomie')
             ->set('barcode', '8990001')
             ->set('unit', 'pcs')
@@ -79,8 +78,7 @@ class BarcodeScanTest extends TestCase
         [$user, $tenant] = $this->makeUserWithTenant('owner');
 
         Livewire::actingAs($user)
-            ->test('products.index')
-            ->call('openCreate')
+            ->test('products.form')
             ->set('name', 'NoBarcode')
             ->set('barcode', '')
             ->set('unit', 'pcs')

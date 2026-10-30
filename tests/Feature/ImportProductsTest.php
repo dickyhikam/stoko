@@ -32,7 +32,7 @@ class ImportProductsTest extends TestCase
     public function test_commit_buat_barang_di_database(): void
     {
         [$user, $tenant] = $this->makeUserWithTenant('owner');
-        $tenant->update(['subscription_plan' => 'pro', 'subscription_status' => 'active', 'subscription_ends_at' => now()->addDay()]);
+        $tenant->update(['subscription_plan' => 'lengkap', 'subscription_status' => 'active', 'subscription_ends_at' => now()->addDay()]);
 
         $csv = "name,barcode,unit,purchase_price,selling_price,stock,min_stock,category\n";
         $csv .= "Indomie Goreng,8990001,pcs,2500,3500,50,10,Makanan\n";
@@ -91,7 +91,7 @@ class ImportProductsTest extends TestCase
     public function test_limit_paket_dicek_saat_commit(): void
     {
         [$user, $tenant] = $this->makeUserWithTenant('owner');
-        $tenant->update(['subscription_plan' => 'basic', 'subscription_status' => 'active', 'subscription_ends_at' => now()->addDay()]);
+        $tenant->update(['subscription_plan' => $this->restrictedPlan(), 'subscription_status' => 'active', 'subscription_ends_at' => now()->addDay()]);
         for ($i = 1; $i <= 499; $i++) {
             Product::create(['name' => "P$i", 'unit' => 'pcs', 'purchase_price' => 1, 'selling_price' => 2, 'stock' => 1, 'min_stock' => 0]);
         }

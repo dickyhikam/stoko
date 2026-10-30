@@ -52,6 +52,27 @@ abstract class TestCase extends BaseTestCase
         return [$user, $tenant];
     }
 
+    /** Pastikan harga perkenalan sedang berlaku, supaya test tidak bergantung tanggal hari ini. */
+    protected function withActivePromo(): void
+    {
+        config(['plans.plans.lengkap.promo.until' => now()->addYear()->toDateString()]);
+    }
+
+    /**
+     * Paket fiktif dengan batas & fitur terkunci. Paket berbayar asli (Lengkap) membuka semuanya,
+     * jadi mekanisme PlanLimits diuji lewat paket ini.
+     */
+    protected function restrictedPlan(): string
+    {
+        config(['plans.plans.terbatas' => [
+            'name' => 'Terbatas', 'price' => 25000, 'price_label' => 'Rp 25.000/bln', 'period' => 'bulanan', 'desc' => 'Paket uji',
+            'limits'   => ['kasir' => 2, 'admin' => 1, 'products' => 500],
+            'features' => ['discount' => false, 'print_receipt' => true, 'customer_debt' => false, 'multi_outlet' => false],
+        ]]);
+
+        return 'terbatas';
+    }
+
     /**
      * Fake UploadedFile (Illuminate\Http\Testing\File) berisi $content.
      * Cocok untuk `Livewire::test(...)->set('file', $this->fakeUpload(...))`.

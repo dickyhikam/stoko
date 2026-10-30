@@ -42,6 +42,17 @@ class DashboardTest extends TestCase
         $this->assertSame(5000, $c->viewData('profitToday'));   // (2000-1000)*5
     }
 
+    public function test_kasir_tidak_melihat_estimasi_untung_di_dashboard(): void
+    {
+        [$user] = $this->makeUserWithTenant('kasir');
+
+        $c = Livewire::actingAs($user)
+            ->test('dashboard.index');
+
+        $this->assertFalse($c->viewData('canSeeProfit'));
+        $c->assertDontSee('Untung');
+    }
+
     public function test_dashboard_menampilkan_stok_menipis_dan_habis(): void
     {
         [$user] = $this->makeUserWithTenant('owner');

@@ -36,7 +36,7 @@ class extends Component
 
         return response()->streamDownload(
             fn() => print($csv),
-            'template-barang-stoko.csv',
+            'template-barang-tosellba.csv',
             ['Content-Type' => 'text/csv; charset=UTF-8']
         );
     }
@@ -176,10 +176,10 @@ class extends Component
 
 <div class="space-y-4">
     <div class="flex items-center gap-2">
-        <a href="{{ route('products') }}" wire:navigate class="tap w-9 h-9 rounded-full bg-surface-soft flex items-center justify-center">
+        <a href="{{ route('products') }}" wire:navigate class="tap w-10 h-10 rounded-2xl bg-white border border-forest-900/5 hover:border-forest-900/15 transition flex items-center justify-center">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M15 6l-6 6 6 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </a>
-        <h1 class="text-[22px] font-semibold">Import Barang</h1>
+        <h1 class="text-[24px] font-bold tracking-[-0.02em]">Import Barang</h1>
     </div>
 
     {{-- Petunjuk + Template --}}
@@ -204,7 +204,7 @@ class extends Component
                    id="csv-file"
                    class="block w-full text-sm">
             <div class="text-xs text-muted mt-2">Maks 2 MB · format CSV</div>
-            @error('file') <div class="text-danger text-xs mt-2">{{ $message }}</div> @enderror
+            @error('file') <div class="text-rose-600 text-xs font-medium mt-1 inline-block mt-2">{{ $message }}</div> @enderror
         </div>
     @endif
 
@@ -222,7 +222,7 @@ class extends Component
 
     {{-- Preview --}}
     @if($previewed && ! empty($rows))
-        <div class="rounded-lg bg-surface border border-line overflow-hidden">
+        <div class="rounded-[22px] bg-white border border-forest-900/5 shadow-[0_1px_2px_rgba(12,38,41,0.04)] overflow-hidden">
             <div class="px-4 py-3 border-b border-line flex items-center justify-between">
                 <div class="font-semibold">Preview ({{ count($rows) }} baris)</div>
                 <button wire:click="reset_form" class="tap text-sm text-muted">Ganti file</button>
@@ -238,7 +238,7 @@ class extends Component
                             <th class="px-3 py-2">Kategori</th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-line">
+                    <tbody class="divide-y divide-forest-900/5">
                         @foreach($rows as $r)
                             <tr>
                                 <td class="px-3 py-2 font-medium">{{ $r['name'] }}</td>

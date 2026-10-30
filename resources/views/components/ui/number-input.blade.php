@@ -52,7 +52,7 @@
            @input.stop="onInput($event)"
            placeholder="{{ $placeholder }}"
            @if($autofocus) autofocus @endif
-           {{ $attributes->merge(['class' => 'block w-full h-12 rounded-md border-line bg-surface focus:border-primary focus:ring-primary text-[16px] font-semibold ' . ($suffix ? 'pr-14' : 'px-3')]) }}>
+           {{ $attributes->merge(['class' => 'block w-full h-12 rounded-xl border-forest-900/10 bg-white placeholder:text-forest-900/35 transition hover:border-forest-900/25 focus:border-forest-900 focus:ring-4 focus:ring-zest/50 text-[16px] font-semibold ' . ($suffix ? 'pr-14' : 'px-3')]) }}>
 
     @if($suffix)
         <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-[13px] font-medium text-muted pointer-events-none select-none">{{ $suffix }}</span>

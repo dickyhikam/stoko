@@ -21,7 +21,7 @@ class TrialExpiryTest extends TestCase
         $this->actingAs($user)->get('/beranda')->assertOk();
     }
 
-    public function test_toko_dengan_trial_habis_diarahkan_ke_billing_expired(): void
+    public function test_toko_dengan_trial_habis_turun_ke_paket_gratis(): void
     {
         [$user, $tenant] = $this->makeUserWithTenant('owner');
         $tenant->update([
@@ -30,16 +30,30 @@ class TrialExpiryTest extends TestCase
             'trial_ends_at'       => now()->subDay(),
         ]);
 
+        $this->actingAs($user)->get('/beranda')->assertOk()->assertSee('Paket Gratis');
+        $this->assertSame('gratis', $tenant->fresh()->subscription_plan);
+    }
+
+    public function test_usaha_kedua_dengan_trial_habis_tetap_terkunci(): void
+    {
+        [$user, $first] = $this->makeUserWithTenant('owner');
+        $second = \App\Models\Tenant::create([
+            'name' => 'Usaha Kedua', 'slug' => 'usaha-kedua', 'owner_user_id' => $user->id,
+            'subscription_plan' => 'trial', 'subscription_status' => 'trial', 'trial_ends_at' => now()->subDay(),
+        ]);
+        \App\Models\TenantUser::create(['tenant_id' => $second->id, 'user_id' => $user->id, 'role' => 'owner']);
+        $user->forceFill(['current_tenant_id' => $second->id])->save();
+        \App\Support\TenantContext::clear();
+
         $this->actingAs($user)->get('/beranda')->assertRedirect(route('billing.expired'));
-        $tenant->refresh();
-        $this->assertSame('expired', $tenant->subscription_status);
+        $this->assertSame('expired', $second->fresh()->subscription_status);
     }
 
     public function test_toko_dengan_paket_berbayar_aktif_bisa_akses(): void
     {
         [$user, $tenant] = $this->makeUserWithTenant('owner');
         $tenant->update([
-            'subscription_plan'     => 'basic',
+            'subscription_plan'     => 'lengkap',
             'subscription_status'   => 'active',
             'subscription_ends_at'  => now()->addDays(20),
         ]);
@@ -47,16 +61,17 @@ class TrialExpiryTest extends TestCase
         $this->actingAs($user)->get('/beranda')->assertOk();
     }
 
-    public function test_toko_dengan_paket_berbayar_habis_diarahkan_ke_billing_expired(): void
+    public function test_toko_dengan_paket_berbayar_habis_turun_ke_paket_gratis(): void
     {
         [$user, $tenant] = $this->makeUserWithTenant('owner');
         $tenant->update([
-            'subscription_plan'    => 'basic',
+            'subscription_plan'    => 'lengkap',
             'subscription_status'  => 'active',
             'subscription_ends_at' => now()->subDay(),
         ]);
 
-        $this->actingAs($user)->get('/beranda')->assertRedirect(route('billing.expired'));
+        $this->actingAs($user)->get('/beranda')->assertOk();
+        $this->assertTrue($tenant->fresh()->isFree());
     }
 
     public function test_halaman_billing_tetap_dapat_diakses_saat_expired(): void
@@ -69,7 +84,19 @@ class TrialExpiryTest extends TestCase
         ]);
 
         $this->actingAs($user)->get('/paket-habis')->assertOk();
-        $this->actingAs($user)->get('/billing/checkout?plan=basic')->assertOk();
+        $this->actingAs($user)->get('/billing/checkout?plan=lengkap')->assertOk();
+    }
+
+    public function test_halaman_paket_habis_redirect_ke_beranda_saat_paket_aktif(): void
+    {
+        [$user, $tenant] = $this->makeUserWithTenant('owner');
+        $tenant->update([
+            'subscription_plan'    => 'lengkap',
+            'subscription_status'  => 'active',
+            'subscription_ends_at' => now()->addDays(10),
+        ]);
+
+        $this->actingAs($user)->get('/paket-habis')->assertRedirect(route('dashboard'));
     }
 
     public function test_trial_days_left_dihitung_benar(): void
@@ -92,7 +119,8 @@ class TrialExpiryTest extends TestCase
         ]);
 
         $this->actingAs($user)->get('/beranda')
-            ->assertSee('Trial:', false);
+            ->assertSee('Trial 10 hari')
+            ->assertSee('Trial berakhir 10 hari lagi');
     }
 
     public function test_dashboard_menampilkan_peringatan_trial_hampir_habis(): void

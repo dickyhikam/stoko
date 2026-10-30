@@ -13,19 +13,46 @@ class Tenant extends Model
     use HasFactory;
 
     protected $fillable = [
-        'name', 'slug', 'owner_user_id', 'phone', 'address', 'receipt_footer',
+        'name', 'slug', 'business_type', 'owner_user_id', 'parent_id', 'phone', 'address', 'latitude', 'longitude', 'receipt_footer', 'receipt_settings', 'receipt_logo_path', 'qris_image_path', 'payment_settings', 'fnb_settings',
         'subscription_plan', 'subscription_status',
         'trial_ends_at', 'subscription_ends_at',
     ];
 
+    public const SUSPENDED = 'suspended';
+
     protected $casts = [
         'trial_ends_at'        => 'datetime',
         'subscription_ends_at' => 'datetime',
+        'receipt_settings'     => 'array',
+        'payment_settings'     => 'array',
+        'fnb_settings'         => 'array',
     ];
 
     public function owner(): BelongsTo
     {
         return $this->belongsTo(User::class, 'owner_user_id');
+    }
+
+    /** Toko pusat dari cabang ini (null = toko ini pusat). */
+    public function parent(): BelongsTo
+    {
+        return $this->belongsTo(Tenant::class, 'parent_id');
+    }
+
+    public function branches(): HasMany
+    {
+        return $this->hasMany(Tenant::class, 'parent_id');
+    }
+
+    public function isBranch(): bool
+    {
+        return $this->parent_id !== null;
+    }
+
+    /** Id toko pusat dari grup usaha ini (pusat + semua cabangnya). */
+    public function rootId(): int
+    {
+        return $this->parent_id ?? $this->id;
     }
 
     public function users(): BelongsToMany
@@ -65,10 +92,80 @@ class Tenant extends Model
         return max(0, (int) now()->startOfDay()->diffInDays($this->trial_ends_at->startOfDay(), false));
     }
 
+    /** Sisa hari paket berbayar yang masih jalan. Null untuk trial, Gratis, atau toko yang terkunci. */
+    public function subscriptionDaysLeft(): ?int
+    {
+        if ($this->isOnTrial() || $this->isFree() || ! $this->subscription_ends_at || ! $this->isActive()) {
+            return null;
+        }
+        return max(0, (int) now()->startOfDay()->diffInDays($this->subscription_ends_at->startOfDay(), false));
+    }
+
+    public function isFree(): bool
+    {
+        return $this->subscription_plan === \App\Support\PlanLimits::FREE;
+    }
+
+    /** Disuspend Super Admin: terkunci sampai diaktifkan lagi (tidak turun ke Gratis). */
+    public function isSuspended(): bool
+    {
+        return $this->subscription_status === self::SUSPENDED;
+    }
+
+    /**
+     * Hanya usaha pertama (pusat paling awal) milik owner yang boleh memakai Gratis.
+     * Cabang & usaha tambahan tetap butuh paket berbayar, supaya trial tidak jadi celah
+     * untuk membuka banyak toko gratis.
+     */
+    public function qualifiesForFree(): bool
+    {
+        return ! $this->parent_id && ! $this->isSuspended()
+            && ! self::where('owner_user_id', $this->owner_user_id)->whereNull('parent_id')->where('id', '<', $this->id)->exists();
+    }
+
+    /** Trial / langganan berbayar sudah lewat tanggal berakhirnya (Gratis tidak pernah habis). */
+    public function hasLapsed(): bool
+    {
+        if ($this->isSuspended() || $this->isFree()) {
+            return false;
+        }
+
+        return $this->isOnTrial()
+            ? (bool) $this->trial_ends_at?->isPast()
+            : (bool) $this->subscription_ends_at?->isPast();
+    }
+
+    /**
+     * Tindak lanjut masa aktif habis: usaha pertama turun ke Gratis, lainnya terkunci.
+     *
+     * @return 'free'|'expired'|null  null = tidak ada perubahan
+     */
+    public function lapse(): ?string
+    {
+        if (! $this->hasLapsed()) {
+            return null;
+        }
+        if ($this->qualifiesForFree()) {
+            $this->forceFill([
+                'subscription_plan'    => \App\Support\PlanLimits::FREE,
+                'subscription_status'  => 'active',
+                'subscription_ends_at' => null,
+            ])->save();
+
+            return 'free';
+        }
+        if ($this->subscription_status === 'expired') {
+            return null;
+        }
+        $this->forceFill(['subscription_status' => 'expired'])->save();
+
+        return 'expired';
+    }
+
     /** Akses penuh ke aplikasi masih aktif? */
     public function isActive(): bool
     {
-        if ($this->subscription_status === 'expired') return false;
+        if (in_array($this->subscription_status, ['expired', self::SUSPENDED], true)) return false;
 
         if ($this->isOnTrial()) {
             return ! $this->trial_ends_at || $this->trial_ends_at->isFuture();

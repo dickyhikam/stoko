@@ -7,10 +7,11 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
-#[Fillable(['name', 'email', 'password', 'phone', 'current_tenant_id', 'is_super_admin'])]
+#[Fillable(['name', 'email', 'password', 'phone'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -22,13 +23,16 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password'          => 'hashed',
-            'is_super_admin'    => 'boolean',
+            'suspended_at'      => 'datetime',
+            'review_snoozed_at' => 'datetime',
+            'guide'             => 'array',
         ];
     }
 
-    public function isSuperAdmin(): bool
+    /** Akun ditangguhkan Super Admin: tidak bisa masuk sampai diaktifkan lagi. */
+    public function isSuspended(): bool
     {
-        return (bool) $this->is_super_admin;
+        return $this->suspended_at !== null;
     }
 
     public function tenants(): BelongsToMany
@@ -38,11 +42,25 @@ class User extends Authenticatable
             ->withTimestamps();
     }
 
+    /** Toko/outlet yang didaftarkan user ini sebagai pemilik. */
+    public function ownedTenants(): HasMany
+    {
+        return $this->hasMany(Tenant::class, 'owner_user_id');
+    }
+
     public function currentTenant(): ?Tenant
     {
         return $this->current_tenant_id
             ? Tenant::find($this->current_tenant_id)
             : $this->tenants()->first();
+    }
+
+    /** Semua perannya kasir (di toko mana pun): akun seperti ini hanya boleh aktif di satu perangkat. */
+    public function isCashierOnly(): bool
+    {
+        $roles = $this->tenants()->pluck('tenant_users.role');
+
+        return $roles->isNotEmpty() && $roles->every(fn ($r) => $r === 'kasir');
     }
 
     public function roleIn(Tenant $tenant): ?string

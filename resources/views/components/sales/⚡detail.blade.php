@@ -1,6 +1,8 @@
 <?php
 
 use App\Models\Sale;
+use App\Services\SaleService;
+use App\Support\ReceiptText;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Support\PlanLimits;
@@ -16,10 +18,40 @@ class extends Component
 {
     public Sale $sale;
 
+    public bool $showVoid = false;
+    public string $voidReason = '';
+
     public function mount(int $id): void
     {
         // findOrFail otomatis tenant-scoped via BelongsToTenant
-        $this->sale = Sale::with(['items', 'user', 'customer'])->findOrFail($id);
+        $this->sale = Sale::with(['items.modifiers', 'user', 'customer', 'voidedBy'])->findOrFail($id);
+
+        $from = \App\Support\PlanLimits::historyFrom(TenantContext::current());
+        abort_if($from && $this->sale->created_at->lt($from), 403,
+            'Transaksi ini lebih lama dari riwayat Paket Gratis. Datanya tetap tersimpan dan terbuka lagi di Paket Lengkap.');
+    }
+
+    public function canVoid(): bool
+    {
+        return TenantContext::hasRole(['owner', 'admin']) && ! $this->sale->isVoid();
+    }
+
+    public function void(SaleService $service): void
+    {
+        abort_unless($this->canVoid(), 403);
+
+        $this->validate(['voidReason' => ['required', 'string', 'min:3', 'max:200']], [], ['voidReason' => 'Alasan']);
+
+        try {
+            $service->void($this->sale, $this->voidReason, auth()->user());
+        } catch (\RuntimeException $e) {
+            $this->addError('voidReason', $e->getMessage());
+            return;
+        }
+
+        $this->sale = Sale::with(['items.modifiers', 'user', 'customer', 'voidedBy'])->findOrFail($this->sale->id);
+        $this->reset(['showVoid', 'voidReason']);
+        $this->dispatch('toast', message: 'Transaksi dibatalkan');
     }
 
     public function with(): array
@@ -41,121 +73,263 @@ class extends Component
             'profit'     => $profit,
             'itemCount'  => $this->sale->items->sum('quantity'),
             'canSeeProfit' => in_array($role, ['owner', 'admin'], true),
+            'waUrl'      => ReceiptText::whatsappUrl($this->sale, TenantContext::current()),
+            'groups'     => ReceiptText::groups($this->sale),
         ];
     }
 };
 ?>
 
-<div class="space-y-4">
+@php
+    $rp = fn ($n) => 'Rp '.number_format((int) $n, 0, ',', '.');
+    // Kasir (dan mode kasir) kembali ke halaman jual; owner/admin ke laporan
+    $backUrl = \App\Support\CashierMode::active() || ! $canSeeProfit ? route(\App\Support\CashierMode::sellRoute()) : route('reports');
+    $isDebt = $sale->debt_amount > 0 && ! $sale->is_paid_off;
+    [$statusLabel, $statusClass] = match (true) {
+        $sale->isVoid() => ['Dibatalkan', 'bg-rose-500/15 text-rose-200 ring-1 ring-rose-300/30'],
+        $sale->isOpen() => ['Belum dibayar', 'bg-amber-400/15 text-amber-200 ring-1 ring-amber-300/30'],
+        $isDebt         => ['Hutang', 'bg-amber-400/15 text-amber-200 ring-1 ring-amber-300/30'],
+        default         => ['Lunas', 'bg-zest text-forest-900'],
+    };
+@endphp
+
+<div class="space-y-4 lg:space-y-5">
     {{-- Header --}}
-    <div class="flex items-center justify-between gap-2">
-        <div class="flex items-center gap-2 min-w-0">
-            <a href="{{ route('reports') }}" class="tap w-9 h-9 rounded-full bg-surface-soft flex items-center justify-center shrink-0">
+    <div class="enter-fade flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+            <a href="{{ $backUrl }}" wire:navigate aria-label="Kembali"
+               class="tap w-11 h-11 rounded-2xl bg-white border border-forest-900/5 hover:border-forest-900/15 transition flex items-center justify-center shrink-0">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M15 6l-6 6 6 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </a>
-            <h1 class="text-[20px] font-semibold leading-tight truncate">Detail Transaksi</h1>
+            <div class="min-w-0">
+                <h1 class="text-[20px] sm:text-[24px] font-bold tracking-[-0.02em] leading-tight truncate">Detail Transaksi</h1>
+                <p class="text-[12px] text-forest-900/50 truncate">{{ $sale->invoice_number }}</p>
+            </div>
         </div>
-        @if(PlanLimits::can(TenantContext::current(), 'print_receipt'))
-            <a href="{{ route('sales.receipt', $sale->id) }}" target="_blank"
-               class="tap shrink-0 h-9 px-3 rounded-md bg-surface-soft text-ink text-sm font-medium flex items-center gap-1.5">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="w-4 h-4"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v7H6z" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                Cetak
+        <div class="flex items-center gap-2 shrink-0">
+            <a href="{{ $waUrl }}" target="_blank" rel="noopener" title="Kirim struk via WhatsApp"
+               class="tap h-11 px-4 rounded-full bg-white border border-forest-900/10 hover:border-forest-900/25 transition text-[14px] font-semibold flex items-center gap-2">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="w-[18px] h-[18px]"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" stroke-linejoin="round"/></svg>
+                WA
             </a>
-        @endif
+            @if(PlanLimits::can(TenantContext::current(), 'print_receipt'))
+                <a href="{{ route('sales.receipt', $sale->id) }}" target="_blank"
+                   class="tap h-11 px-4 rounded-full bg-forest-900 hover:bg-forest-800 text-white transition text-[14px] font-semibold flex items-center gap-2 shadow-lg shadow-forest-900/15">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="w-[18px] h-[18px] text-zest"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v7H6z" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    Cetak
+                </a>
+            @endif
+        </div>
     </div>
+
+    @if($sale->isVoid())
+        <div class="enter-fade flex items-start gap-3 rounded-[20px] bg-rose-50 border border-rose-200 p-4 text-sm">
+            <span class="w-8 h-8 shrink-0 rounded-full bg-rose-500 text-white flex items-center justify-center"><x-icon name="ban" class="w-4 h-4" stroke="2" /></span>
+            <div>
+                <div class="font-semibold text-rose-700">Transaksi dibatalkan</div>
+                <div class="mt-0.5 text-forest-900">Alasan: {{ $sale->void_reason }}</div>
+                <div class="mt-0.5 text-xs text-forest-900/50">
+                    oleh {{ $sale->voidedBy?->name ?? '—' }} · {{ $sale->voided_at?->translatedFormat('d M Y H:i') }} · tidak dihitung di laporan
+                </div>
+            </div>
+        </div>
+    @endif
+
+    @if($sale->isOpen())
+        <div class="enter-fade flex items-start gap-3 rounded-[20px] bg-amber-50 border border-amber-200 p-4 text-sm">
+            <span class="w-8 h-8 shrink-0 rounded-full bg-amber-400 text-forest-900 flex items-center justify-center"><x-icon name="hourglass" class="w-4 h-4" stroke="2" /></span>
+            <div>
+                <div class="font-semibold text-amber-800">Belum dibayar</div>
+                <div class="mt-0.5 text-forest-900">
+                    Tagihan ini belum dihitung di laporan.
+                    @if(\App\Support\BusinessType::allows('tables'))
+                        Terima pembayarannya di <a href="{{ route('fnb.tables') }}" wire:navigate class="font-semibold underline">Meja & tagihan</a>.
+                    @endif
+                </div>
+            </div>
+        </div>
+    @endif
 
     {{-- Ringkasan --}}
-    <div class="rounded-lg bg-primary text-white p-5 shadow-soft">
-        <div class="text-[11px] opacity-80">Total</div>
-        <div class="text-[28px] font-semibold mt-0.5 leading-none">Rp {{ number_format($sale->total_amount, 0, ',', '.') }}</div>
-        <div class="mt-3 text-[12px] opacity-90">{{ $sale->invoice_number }}</div>
-        <div class="text-[12px] opacity-80">{{ $sale->created_at->translatedFormat('l, d M Y · H:i') }}</div>
-    </div>
+    <section class="enter-rise relative overflow-hidden rounded-[28px] bg-forest-900 text-white p-5 sm:p-6 shadow-xl shadow-forest-900/15">
+        <div aria-hidden="true" class="pointer-events-none absolute inset-0 opacity-60 [background-image:linear-gradient(rgba(255,255,255,.05)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.05)_1px,transparent_1px)] [background-size:32px_32px] [mask-image:radial-gradient(ellipse_at_80%_0%,#000,transparent_70%)]"></div>
+        <div aria-hidden="true" class="pointer-events-none absolute -top-24 -right-16 w-64 h-64 rounded-full bg-zest/15 blur-3xl"></div>
+        <div aria-hidden="true" class="pointer-events-none absolute -bottom-28 -left-16 w-64 h-64 rounded-full bg-forest-600/40 blur-3xl"></div>
 
-    {{-- Pembayaran --}}
-    <div class="rounded-lg bg-surface border border-line p-4 space-y-2">
-        @if($sale->customer)
-            <div class="flex justify-between text-sm pb-2 border-b border-line">
-                <span class="text-muted">Pelanggan</span>
-                <a href="{{ route('customers.detail', $sale->customer_id) }}" wire:navigate class="font-medium text-primary">{{ $sale->customer->name }}</a>
+        <div class="relative flex items-start justify-between gap-4">
+            <div class="min-w-0">
+                <div class="text-[12px] font-medium text-white/55">Total belanja</div>
+                <div class="mt-1.5 text-[34px] sm:text-[42px] font-extrabold tracking-[-0.03em] leading-none {{ $sale->isVoid() ? 'line-through decoration-2 text-white/45' : '' }}">
+                    <span class="text-[15px] sm:text-[17px] font-bold text-zest align-top mr-1">Rp</span>{{ number_format($sale->total_amount, 0, ',', '.') }}
+                </div>
             </div>
-        @endif
-        <div class="flex justify-between text-sm">
-            <span class="text-muted">Metode Bayar</span>
-            <span class="font-medium capitalize">{{ $sale->payment_method }}</span>
+            <span class="shrink-0 h-8 pl-1.5 pr-3 rounded-full text-[12px] font-bold flex items-center gap-1.5 {{ $statusClass }}">
+                @if($statusLabel === 'Lunas')
+                    <span class="w-5 h-5 rounded-full bg-forest-900 text-zest flex items-center justify-center">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" class="w-3 h-3"><path class="draw-check" d="M5 12l4 4L19 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </span>
+                @else
+                    <span class="w-2 h-2 ml-1.5 rounded-full bg-current"></span>
+                @endif
+                {{ $statusLabel }}
+            </span>
         </div>
-        <div class="flex justify-between text-sm">
-            <span class="text-muted">Dibayar</span>
-            <span class="font-medium">Rp {{ number_format($sale->paid_amount, 0, ',', '.') }}</span>
-        </div>
-        @if($sale->debt_amount > 0)
-            <div class="flex justify-between text-sm">
-                <span class="text-muted">Sisa Hutang</span>
-                <span class="font-semibold text-warning">Rp {{ number_format($sale->debt_amount, 0, ',', '.') }}</span>
-            </div>
-        @else
-            <div class="flex justify-between text-sm">
-                <span class="text-muted">Kembalian</span>
-                <span class="font-medium">Rp {{ number_format($sale->change_amount, 0, ',', '.') }}</span>
-            </div>
-        @endif
-        @if($sale->user)
-            <div class="flex justify-between text-sm pt-2 border-t border-line">
-                <span class="text-muted">Kasir</span>
-                <span class="font-medium">{{ $sale->user->name }}</span>
-            </div>
-        @endif
-    </div>
 
-    {{-- Daftar barang --}}
-    <div class="rounded-lg bg-surface border border-line overflow-hidden">
-        <div class="px-4 py-3 border-b border-line flex items-center justify-between">
-            <div class="font-semibold">Barang ({{ $itemCount }})</div>
-            <span class="text-xs text-muted">{{ $sale->items->count() }} jenis</span>
-        </div>
-        <ul class="divide-y divide-line">
-            @foreach($sale->items as $item)
-                <li class="px-4 py-3">
-                    <div class="flex justify-between gap-3">
-                        <div class="min-w-0">
-                            <div class="font-medium truncate">{{ $item->product_name }}</div>
-                            <div class="text-xs text-muted mt-0.5">
-                                Rp {{ number_format($item->selling_price, 0, ',', '.') }} × {{ $item->quantity }}
-                            </div>
-                        </div>
-                        <div class="font-semibold shrink-0">
-                            Rp {{ number_format($item->subtotal, 0, ',', '.') }}
-                        </div>
-                    </div>
-                </li>
-            @endforeach
-        </ul>
-        <div class="px-4 py-3 border-t border-line bg-surface-soft space-y-1.5 text-sm">
-            @if($sale->discount_amount > 0)
-                <div class="flex justify-between">
-                    <span class="text-muted">Subtotal</span>
-                    <span>Rp {{ number_format($sale->subtotal_amount ?: $sale->total_amount + $sale->discount_amount, 0, ',', '.') }}</span>
-                </div>
-                <div class="flex justify-between">
-                    <span class="text-muted">Diskon{{ $sale->discount_note ? ' ('.$sale->discount_note.')' : '' }}</span>
-                    <span class="text-danger">−Rp {{ number_format($sale->discount_amount, 0, ',', '.') }}</span>
-                </div>
+        <div class="relative mt-5 flex flex-wrap gap-2 text-[12px]">
+            <span class="h-8 px-3 rounded-full bg-white/[0.08] border border-white/10 text-white/80 flex items-center gap-1.5">
+                <x-icon name="calendar" class="w-3.5 h-3.5 text-zest" /> {{ $sale->created_at->translatedFormat('l, d M Y · H:i') }}
+            </span>
+            <span class="h-8 px-3 rounded-full bg-white/[0.08] border border-white/10 text-white/80 flex items-center gap-1.5">
+                <x-icon name="wallet" class="w-3.5 h-3.5 text-zest" /> {{ \App\Models\Sale::paymentLabel($sale->payment_method) }}
+            </span>
+            @if($sale->order_type || $sale->customer_label || $sale->dining_table_id)
+                <span class="h-8 px-3 rounded-full bg-white/[0.08] border border-white/10 text-white/80 flex items-center gap-1.5">
+                    <x-icon name="utensils" class="w-3.5 h-3.5 text-zest" />
+                    {{ $sale->orderLabel() ?? 'Pesanan' }}{{ $sale->diningTable ? ' · '.$sale->diningTable->name : '' }}{{ $sale->customer_label ? ' · '.$sale->customer_label : '' }}
+                </span>
             @endif
-            <div class="flex justify-between font-semibold pt-1">
-                <span>Total</span>
-                <span class="text-primary">Rp {{ number_format($sale->total_amount, 0, ',', '.') }}</span>
+        </div>
+    </section>
+
+    <div class="lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-5 lg:items-start space-y-4 lg:space-y-0">
+        {{-- Daftar barang, bergaya struk --}}
+        <section class="enter-rise [--d:60ms] rounded-[24px] bg-white border border-forest-900/5 overflow-hidden">
+            <div class="px-5 pt-4 pb-3 flex items-center justify-between">
+                <h2 class="text-[16px] font-bold">{{ \App\Support\BusinessType::term('product') }}</h2>
+                <span class="h-7 px-2.5 rounded-full bg-canvas text-[12px] font-semibold text-forest-900/60 flex items-center">{{ $itemCount }} item · {{ $sale->items->count() }} jenis</span>
             </div>
+            <ul class="px-5 divide-y divide-dashed divide-forest-900/10">
+                @foreach($groups as $groupNo => $items)
+                    @if($groupNo > 0)
+                        <li class="pt-3 pb-1 text-[11px] font-bold uppercase tracking-wide text-amber-600">Mangkuk {{ $groupNo }}</li>
+                    @endif
+                    @foreach($items as $item)
+                        <li class="py-3 flex items-start gap-3">
+                            <span class="min-w-10 h-10 px-1.5 shrink-0 rounded-xl bg-canvas text-[13px] font-extrabold flex items-center justify-center">{{ $item->quantity }}×</span>
+                            <div class="min-w-0 flex-1">
+                                <div class="font-semibold text-[14px] leading-snug">{{ $item->product_name }}</div>
+                                @foreach($item->modifiers as $m)
+                                    <div class="text-[12px] text-forest-900/50">+ {{ $m->name }}{{ $m->quantity > 1 ? ' ×'.$m->quantity : '' }}{{ $m->price > 0 ? ' ('.$rp($m->price).')' : '' }}</div>
+                                @endforeach
+                                @if($item->note)
+                                    <div class="text-[12px] text-amber-700 italic">“{{ $item->note }}”</div>
+                                @endif
+                                <div class="text-[12px] text-forest-900/45 mt-0.5">@ {{ $rp($item->selling_price) }}</div>
+                            </div>
+                            <div class="font-bold text-[14px] shrink-0 pt-0.5">{{ $rp($item->subtotal) }}</div>
+                        </li>
+                    @endforeach
+                @endforeach
+            </ul>
+            {{-- Ringkasan bergaya potongan struk --}}
+            <div class="mt-1 mx-5 rounded-t-2xl bg-canvas px-4 pt-3.5 pb-4 space-y-1.5 text-[14px]">
+                @if($sale->discount_amount > 0)
+                    <div class="flex justify-between">
+                        <span class="text-forest-900/55">Subtotal</span>
+                        <span>{{ $rp($sale->subtotal_amount ?: $sale->total_amount + $sale->discount_amount) }}</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-forest-900/55">Diskon{{ $sale->discount_note ? ' ('.$sale->discount_note.')' : '' }}</span>
+                        <span class="text-rose-600">−{{ $rp($sale->discount_amount) }}</span>
+                    </div>
+                @endif
+                <div class="flex items-baseline justify-between pt-1">
+                    <span class="font-bold">Total</span>
+                    <span class="text-[20px] font-extrabold tracking-tight">{{ $rp($sale->total_amount) }}</span>
+                </div>
+            </div>
+            <div aria-hidden="true" class="mx-5 mb-5 h-2.5 bg-canvas [mask-image:linear-gradient(135deg,#000_50%,transparent_50%),linear-gradient(-135deg,#000_50%,transparent_50%)] [mask-size:10px_10px] [mask-repeat:repeat-x] [-webkit-mask-image:linear-gradient(135deg,#000_50%,transparent_50%),linear-gradient(-135deg,#000_50%,transparent_50%)] [-webkit-mask-size:10px_10px] [-webkit-mask-repeat:repeat-x]"></div>
+        </section>
+
+        <div class="space-y-4">
+            {{-- Pembayaran --}}
+            <section class="enter-rise [--d:120ms] rounded-[24px] bg-white border border-forest-900/5 p-5">
+                <h2 class="text-[16px] font-bold">Pembayaran</h2>
+                <dl class="mt-3 space-y-2.5 text-[14px]">
+                    @if($sale->customer)
+                        <div class="flex justify-between gap-3">
+                            <dt class="text-forest-900/55">Pelanggan</dt>
+                            <dd><a href="{{ route('customers.detail', $sale->customer_id) }}" wire:navigate class="font-semibold underline decoration-zest decoration-2 underline-offset-4">{{ $sale->customer->name }}</a></dd>
+                        </div>
+                    @endif
+                    <div class="flex justify-between gap-3">
+                        <dt class="text-forest-900/55">Metode Bayar</dt>
+                        <dd class="font-semibold">{{ \App\Models\Sale::paymentLabel($sale->payment_method) }}</dd>
+                    </div>
+                    <div class="flex justify-between gap-3">
+                        <dt class="text-forest-900/55">Dibayar</dt>
+                        <dd class="font-semibold">{{ $rp($sale->paid_amount) }}</dd>
+                    </div>
+                    @if($sale->user)
+                        <div class="flex justify-between gap-3">
+                            <dt class="text-forest-900/55">Kasir</dt>
+                            <dd class="font-semibold">{{ $sale->user->name }}</dd>
+                        </div>
+                    @endif
+                </dl>
+                @if($sale->debt_amount > 0)
+                    <div class="mt-4 flex items-center justify-between rounded-2xl bg-amber-50 px-4 py-3">
+                        <span class="text-[13px] text-amber-800">Sisa Hutang</span>
+                        <span class="text-[16px] font-extrabold text-amber-700">{{ $rp($sale->debt_amount) }}</span>
+                    </div>
+                @else
+                    <div class="mt-4 flex items-center justify-between rounded-2xl {{ $sale->change_amount > 0 ? 'bg-zest-soft' : 'bg-canvas' }} px-4 py-3">
+                        <span class="text-[13px] text-forest-900/65">Kembalian</span>
+                        <span class="text-[16px] font-extrabold">{{ $rp($sale->change_amount) }}</span>
+                    </div>
+                @endif
+            </section>
+
+            {{-- Estimasi untung — hanya owner/admin --}}
+            {{-- Disembunyikan kalau harga modal belum diisi (umum di menu F&B) — angkanya akan sama dengan total --}}
+            @if($canSeeProfit && $sale->items->sum('purchase_price') > 0)
+                <section class="enter-rise [--d:180ms] rounded-[24px] bg-white border border-forest-900/5 p-5 flex items-center gap-3">
+                    <span class="w-11 h-11 shrink-0 rounded-2xl bg-zest-soft text-forest-800 flex items-center justify-center"><x-icon name="trend-up" class="w-5 h-5" stroke="2" /></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-[13px] font-semibold">Estimasi Untung</div>
+                        <div class="text-[11px] text-forest-900/45">Selisih harga jual − harga beli</div>
+                    </div>
+                    <div class="text-[18px] font-extrabold tracking-tight">{{ $rp(max(0, $profit)) }}</div>
+                </section>
+            @endif
+
+            {{-- Batalkan (void) — owner/admin --}}
+            @if($this->canVoid())
+                <button type="button" wire:click="$set('showVoid', true)"
+                        class="enter-fade [--d:200ms] tap w-full h-12 rounded-full border border-rose-200 text-rose-600 text-[14px] font-semibold hover:bg-rose-50 transition">
+                    Batalkan Transaksi
+                </button>
+            @endif
         </div>
     </div>
 
-    {{-- Estimasi untung — hanya owner/admin --}}
-    @if($canSeeProfit)
-        <div class="rounded-lg bg-info/10 border border-info/20 p-4 flex items-center justify-between">
-            <div>
-                <div class="text-xs text-info font-medium">Estimasi Untung</div>
-                <div class="text-[11px] text-muted mt-0.5">Selisih harga jual − harga beli</div>
+    @if($this->canVoid())
+        <div x-data x-show="$wire.showVoid" x-cloak x-transition.opacity.duration.200ms
+             class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-forest-950/50 backdrop-blur-sm px-0 sm:px-4">
+            <div x-show="$wire.showVoid"
+                 x-transition:enter="transition ease-out-soft duration-[260ms]"
+                 x-transition:enter-start="translate-y-6 opacity-0"
+                 x-transition:enter-end="translate-y-0 opacity-100"
+                 @click.outside="$wire.showVoid = false"
+                 class="w-full sm:max-w-sm bg-white rounded-t-[28px] sm:rounded-[28px] shadow-2xl shadow-forest-950/20 ring-1 ring-forest-900/5 p-5">
+                <span class="w-11 h-11 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center"><x-icon name="ban" class="w-5 h-5" stroke="2" /></span>
+                <div class="mt-3 font-bold text-[18px]">Batalkan transaksi?</div>
+                <p class="text-[13px] text-forest-900/55 mt-1">
+                    {{ $sale->invoice_number }} tidak akan dihitung di laporan. Stok barang yang dihitung stoknya dikembalikan.
+                    Riwayat tetap tersimpan.
+                </p>
+                <label class="block mt-4">
+                    <span class="text-[13px] font-semibold text-forest-900/80">Alasan<x-ui.req /></span>
+                    <input type="text" wire:model="voidReason" maxlength="200" placeholder="Mis. salah input menu"
+                           class="mt-1 block w-full h-12 rounded-xl border-forest-900/10 bg-white text-[15px] focus:border-rose-500 focus:ring-4 focus:ring-rose-100">
+                    @error('voidReason') <span class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
+                </label>
+                <div class="mt-4 flex gap-2">
+                    <button type="button" wire:click="$set('showVoid', false)" class="tap flex-1 h-12 rounded-full bg-canvas hover:bg-forest-900/[0.06] transition font-semibold text-[14px]">Kembali</button>
+                    <button type="button" wire:click="void" wire:loading.attr="disabled" wire:target="void"
+                            class="tap flex-1 h-12 rounded-full bg-rose-600 hover:bg-rose-700 text-white font-semibold text-[14px] disabled:opacity-60 transition">Ya, batalkan</button>
+                </div>
             </div>
-            <div class="text-lg font-semibold text-info">Rp {{ number_format(max(0, $profit), 0, ',', '.') }}</div>
         </div>
     @endif
 </div>

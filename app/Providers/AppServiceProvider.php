@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Http\Middleware\EnsureBusinessModule;
 use App\Http\Middleware\EnsureRole;
 use App\Http\Middleware\EnsureSubscriptionActive;
 use App\Http\Middleware\EnsureSuperAdmin;
@@ -26,6 +27,9 @@ class AppServiceProvider extends ServiceProvider
             EnsureSubscriptionActive::class,
             EnsureRole::class,
             EnsureSuperAdmin::class,
+            \App\Http\Middleware\RestrictAdminIp::class,
+            EnsureBusinessModule::class,
+            \App\Http\Middleware\EnsurePlanFeature::class,
         ]);
     }
 }

@@ -1,5 +1,6 @@
 @props([
     'wireModel' => null,
+    'wireModifier' => null,     // mis. 'live.blur': nilai tetap tersinkron saat mengetik, dicek server saat kolom ditinggalkan
     'autocomplete' => 'current-password',
     'placeholder' => null,
     'id' => null,
@@ -8,6 +9,11 @@
 @php
     // ID stabil per wireModel (bukan random per render — supaya tidak ganti tiap morph).
     $inputId = $id ?? 'pwd-' . preg_replace('/[^a-z0-9]/i', '-', $wireModel ?? 'field');
+
+    // `class` dari pemanggil menggantikan gaya default (bukan digabung) supaya tidak bentrok
+    // utility (mis. rounded-md vs rounded-2xl). pr-12 selalu ada untuk ruang tombol mata.
+    $inputClass = $attributes->get('class')
+        ?? 'block w-full h-12 rounded-xl border-forest-900/10 bg-white placeholder:text-forest-900/35 transition hover:border-forest-900/25 focus:border-forest-900 focus:ring-4 focus:ring-zest/50 text-base';
 @endphp
 
 <div x-data="{ show: false }" wire:ignore.self class="relative">
@@ -15,10 +21,11 @@
         x-bind:type="show ? 'text' : 'password'"
         type="password"
         id="{{ $inputId }}"
-        @if($wireModel) wire:model="{{ $wireModel }}" @endif
+        @if($wireModel) wire:model{{ $wireModifier ? '.'.$wireModifier : '' }}="{{ $wireModel }}" @endif
         autocomplete="{{ $autocomplete }}"
         @if($placeholder) placeholder="{{ $placeholder }}" @endif
-        {{ $attributes->merge(['class' => 'block w-full h-12 rounded-md border-line bg-surface focus:border-primary focus:ring-primary pr-12 text-base']) }}
+        {{ $attributes->except('class') }}
+        class="{{ $inputClass }} pr-12"
     >
     <button type="button"
             @click="show = !show"

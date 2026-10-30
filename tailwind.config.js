@@ -16,22 +16,38 @@ export default {
     extend: {
       fontFamily: {
         sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        display: ['"Plus Jakarta Sans"', 'Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
       },
       colors: {
-        bg: '#f8fafc',
+        // Token aplikasi toko mengikuti palet landing (hijau tua + lime)
+        bg: '#f5f6f2',
         surface: '#ffffff',
-        'surface-soft': '#f1f5f9',
-        ink: '#0f172a',
+        'surface-soft': '#f1f3ec',
+        ink: '#0c2629',
         muted: '#64748b',
-        line: 'rgba(15,23,42,0.08)',
+        line: 'rgba(12,38,41,0.08)',
         primary: {
-          DEFAULT: '#16a34a',
-          hover: '#15803d',
+          DEFAULT: '#0c2629',
+          hover: '#123236',
         },
         warning: '#f59e0b',
         danger: '#ef4444',
         info: '#2563eb',
         success: '#16a34a',
+        // Palet landing page (hijau tua + lime)
+        forest: {
+          950: '#071a1c',
+          900: '#0c2629',
+          800: '#123236',
+          700: '#1b4247',
+          600: '#275a60',
+        },
+        zest: {
+          DEFAULT: '#cdf065',
+          hover: '#bfe24f',
+          soft: '#f1fad3',
+        },
+        canvas: '#f5f6f2',
       },
       borderRadius: {
         sm: '10px',

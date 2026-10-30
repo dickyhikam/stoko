@@ -3,8 +3,13 @@
 <head>
     <meta charset="utf-8">
     <title>Struk {{ $sale->invoice_number }}</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0c2629">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet">
     <style>
-        /* Optimasi untuk thermal printer 58mm (lebar cetak ~48mm = ~32 char) */
+        /* Optimasi untuk thermal printer 58/80 mm (58 mm: lebar cetak ~48 mm = ~32 char) */
         * { box-sizing: border-box; }
         html, body {
             margin: 0;
@@ -13,72 +18,111 @@
             font-size: 12px;
             line-height: 1.35;
             color: #000;
-            background: #f1f5f9;
         }
-        .receipt {
-            width: 58mm;
-            max-width: 58mm;
-            margin: 16px auto;
-            padding: 8mm 4mm;
-            background: #fff;
-        }
-        .center { text-align: center; }
-        .right { text-align: right; }
-        .bold { font-weight: 700; }
-        .lg { font-size: 14px; }
-        .sm { font-size: 10px; }
-        .hr {
-            border: 0;
-            border-top: 1px dashed #000;
-            margin: 6px 0;
-        }
-        .row {
-            display: flex;
-            justify-content: space-between;
-            gap: 6px;
-        }
-        .row .l { flex: 1; word-break: break-word; }
-        .row .r { white-space: nowrap; }
-        .item-name { font-weight: 600; }
+        @include('receipts.partials.style', ['paper' => $receipt['paper']])
 
-        .toolbar {
-            position: sticky;
-            top: 0;
-            text-align: center;
-            padding: 12px;
-            background: #f8fafc;
-            border-bottom: 1px solid rgba(15,23,42,0.08);
-        }
-        .toolbar button, .toolbar a {
-            display: inline-block;
-            padding: 10px 18px;
-            background: #16a34a;
-            color: #fff;
-            border: 0;
-            border-radius: 8px;
-            font-weight: 600;
-            font-family: inherit;
-            font-size: 14px;
-            cursor: pointer;
-            text-decoration: none;
-            margin: 0 4px;
-        }
-        .toolbar a.secondary {
-            background: #fff;
-            color: #0f172a;
-            border: 1px solid rgba(15,23,42,0.12);
+        /* ===== Layar saja: meja gelap, celah printer, kertas keluar ===== */
+        @media screen {
+            body {
+                min-height: 100vh;
+                background: radial-gradient(ellipse at 50% 0%, #1b4247 0%, #0c2629 55%, #071a1c 100%);
+                font-family: 'Courier New', 'Menlo', monospace;
+            }
+            body::before {
+                content: ''; position: fixed; inset: 0; pointer-events: none;
+                background-image: linear-gradient(rgba(255,255,255,.04) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.04) 1px, transparent 1px);
+                background-size: 48px 48px;
+                -webkit-mask-image: radial-gradient(ellipse at 50% 20%, #000, transparent 70%); mask-image: radial-gradient(ellipse at 50% 20%, #000, transparent 70%);
+            }
+
+            .toolbar {
+                position: sticky; top: 0; z-index: 10;
+                display: flex; justify-content: center; flex-wrap: wrap; gap: 8px;
+                padding: 14px 16px;
+                background: rgba(7, 26, 28, .72);
+                backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+                border-bottom: 1px solid rgba(255,255,255,.08);
+                font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+            }
+            .btn {
+                height: 44px; padding: 0 18px; border-radius: 999px; border: 0;
+                display: inline-flex; align-items: center; gap: 8px;
+                font: inherit; font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer;
+                transition: transform 140ms cubic-bezier(.22,1,.36,1), background-color 160ms ease, border-color 160ms ease;
+            }
+            .btn:active { transform: scale(.97); }
+            .btn svg { width: 18px; height: 18px; }
+            .btn-primary { background: #cdf065; color: #0c2629; border: 1px solid #cdf065; }
+            .btn-primary:hover { background: #bfe24f; }
+            .btn-ghost { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.18); }
+            .btn-ghost:hover { background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.3); }
+
+            .stage { display: flex; flex-direction: column; align-items: center; padding: 40px 16px 72px; }
+            @media (min-width: 480px) { .stage { zoom: 1.3; } }
+
+            /* Celah printer (logam) */
+            .printer {
+                position: relative; z-index: 1;
+                width: calc({{ $receipt['paper'] }}mm + 64px); height: 34px; border-radius: 12px;
+                background: linear-gradient(180deg, #f4f6f7 0%, #d5dbde 45%, #aeb7bc 100%);
+                box-shadow: 0 10px 24px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.9), inset 0 -1px 0 rgba(0,0,0,.15);
+                display: flex; align-items: center; justify-content: center;
+            }
+            .printer::before {
+                content: ''; width: calc({{ $receipt['paper'] }}mm + 10px); height: 9px; border-radius: 6px;
+                background: linear-gradient(180deg, #050d0e, #1c2a2d);
+                box-shadow: inset 0 2px 3px rgba(0,0,0,.8), 0 1px 0 rgba(255,255,255,.7);
+            }
+            .led {
+                position: absolute; right: 11px; top: 50%; width: 5px; height: 5px; margin-top: -2.5px; border-radius: 50%;
+                background: #cdf065; box-shadow: 0 0 6px #cdf065;
+            }
+            .printing .led { animation: blink 160ms steps(2) infinite; }
+            @keyframes blink { 50% { opacity: .25; } }
+
+            /* Kertas: terpotong di celah, lalu turun keluar */
+            .feed {
+                position: relative; z-index: 2; margin-top: -17px;
+                clip-path: inset(0 -60px -80px -60px);
+                filter: drop-shadow(0 18px 22px rgba(0,0,0,.35));
+            }
+            .receipt {
+                position: relative;
+                animation: feed 1100ms cubic-bezier(.3,.7,.25,1) both;
+            }
+            .reprint .receipt { animation: feed 700ms cubic-bezier(.3,.7,.25,1) both; }
+            @keyframes feed { from { transform: translateY(-100%); } to { transform: translateY(0); } }
+            /* Bayangan tipis di bawah celah supaya kertas terlihat keluar dari dalam */
+            .receipt::before {
+                content: ''; position: absolute; left: 0; right: 0; top: 0; height: 26px;
+                background: linear-gradient(180deg, rgba(0,0,0,.45) 0, rgba(0,0,0,.12) 5px, transparent 26px);
+                pointer-events: none;
+            }
+            /* Ujung kertas bergerigi */
+            .receipt::after {
+                content: ''; position: absolute; left: 0; right: 0; bottom: -7px; height: 8px; background: #fff;
+                -webkit-mask: linear-gradient(135deg, #000 50%, transparent 50%) 0 0 / 8px 8px repeat-x, linear-gradient(-135deg, #000 50%, transparent 50%) 0 0 / 8px 8px repeat-x;
+                        mask: linear-gradient(135deg, #000 50%, transparent 50%) 0 0 / 8px 8px repeat-x, linear-gradient(-135deg, #000 50%, transparent 50%) 0 0 / 8px 8px repeat-x;
+            }
+
+            .hint { margin-top: 26px; font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif; font-size: 11px; color: rgba(255,255,255,.45); text-align: center; }
+
+            @media (prefers-reduced-motion: reduce) {
+                .receipt, .reprint .receipt, .printing .led { animation: none; }
+            }
         }
 
         @media print {
             html, body { background: #fff; }
-            .toolbar { display: none; }
+            .toolbar, .printer, .hint { display: none; }
             .receipt {
                 width: 100%;
+                max-width: none;
                 margin: 0;
                 padding: 0;
             }
             @page {
-                size: 58mm auto;
+                size: {{ $receipt['paper'] }}mm auto;
                 margin: 2mm;
             }
         }
@@ -86,105 +130,52 @@
 </head>
 <body>
     <div class="toolbar">
-        <button onclick="window.print()">Cetak Struk</button>
-        <a href="{{ url()->previous() }}" class="secondary">Tutup</a>
+        <button type="button" class="btn btn-primary" data-print>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v7H6z"/></svg>
+            Cetak Struk
+        </button>
+        <a href="{{ \App\Support\ReceiptText::whatsappUrl($sale, $tenant) }}" target="_blank" rel="noopener" class="btn btn-ghost">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>
+            Kirim WA
+        </a>
+        <a href="{{ url()->previous() }}" class="btn btn-ghost">Tutup</a>
     </div>
 
+    <main class="stage printing" id="stage">
+    <div class="printer" aria-hidden="true"><span class="led"></span></div>
+    <div class="feed">
     <div class="receipt">
-        {{-- Header --}}
-        <div class="center bold lg">{{ $tenant->name }}</div>
-        @if($tenant->address)
-            <div class="center sm">{{ $tenant->address }}</div>
-        @endif
-        @if($tenant->phone)
-            <div class="center sm">{{ $tenant->phone }}</div>
-        @endif
-
-        <hr class="hr">
-
-        {{-- Info transaksi --}}
-        <div class="row sm">
-            <span class="l">No</span>
-            <span class="r">{{ $sale->invoice_number }}</span>
-        </div>
-        <div class="row sm">
-            <span class="l">Tanggal</span>
-            <span class="r">{{ $sale->created_at->translatedFormat('d/m/Y H:i') }}</span>
-        </div>
-        @if($sale->user)
-            <div class="row sm">
-                <span class="l">Kasir</span>
-                <span class="r">{{ $sale->user->name }}</span>
-            </div>
-        @endif
-
-        <hr class="hr">
-
-        {{-- Items --}}
-        @foreach($sale->items as $item)
-            <div class="item-name">{{ $item->product_name }}</div>
-            <div class="row sm">
-                <span class="l">{{ $item->quantity }} × {{ number_format($item->selling_price, 0, ',', '.') }}</span>
-                <span class="r">{{ number_format($item->subtotal, 0, ',', '.') }}</span>
-            </div>
-        @endforeach
-
-        <hr class="hr">
-
-        {{-- Subtotal & diskon --}}
-        @if(($sale->discount_amount ?? 0) > 0)
-            <div class="row">
-                <span class="l">Subtotal</span>
-                <span class="r">{{ number_format($sale->subtotal_amount ?: $sale->total_amount, 0, ',', '.') }}</span>
-            </div>
-            <div class="row">
-                <span class="l">Diskon</span>
-                <span class="r">-{{ number_format($sale->discount_amount, 0, ',', '.') }}</span>
-            </div>
-            @if($sale->discount_note)
-                <div class="sm">({{ $sale->discount_note }})</div>
-            @endif
-        @endif
-
-        <div class="row bold lg">
-            <span class="l">TOTAL</span>
-            <span class="r">{{ number_format($sale->total_amount, 0, ',', '.') }}</span>
-        </div>
-
-        <hr class="hr">
-
-        {{-- Bayar --}}
-        <div class="row">
-            <span class="l">Bayar ({{ ucfirst($sale->payment_method) }})</span>
-            <span class="r">{{ number_format($sale->paid_amount, 0, ',', '.') }}</span>
-        </div>
-        @if($sale->change_amount > 0)
-            <div class="row">
-                <span class="l">Kembali</span>
-                <span class="r">{{ number_format($sale->change_amount, 0, ',', '.') }}</span>
-            </div>
-        @endif
-
-        <hr class="hr">
-
-        @php
-            $footer = trim((string) ($tenant->receipt_footer ?? ''));
-        @endphp
-        @if($footer !== '')
-            {{-- Custom footer dari Pengaturan Toko --}}
-            <div class="center sm" style="white-space: pre-line;">{{ $footer }}</div>
-        @else
-            {{-- Default footer --}}
-            <div class="center sm">Terima kasih</div>
-            <div class="center sm">Sampai jumpa lagi</div>
-        @endif
+        @include('receipts.partials.body')
     </div>
+    </div>
+    <p class="hint">Pratinjau struk {{ $receipt['paper'] }} mm</p>
+    </main>
 
     <script>
-        // Auto-trigger print dialog kalau diakses via ?auto=1
-        if (new URLSearchParams(location.search).get('auto') === '1') {
-            window.addEventListener('load', () => setTimeout(() => window.print(), 200));
-        }
+        // Kertas keluar dulu (animasi), baru dialog cetak muncul. Tanpa animasi (reduced motion) langsung cetak.
+        const stage = document.getElementById('stage');
+        const paper = stage.querySelector('.receipt');
+        const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const afterFeed = (fn) => {
+            if (reduced) return fn();
+            let done = false;
+            const run = () => { if (! done) { done = true; stage.classList.remove('printing'); fn(); } };
+            paper.addEventListener('animationend', run, { once: true });
+            setTimeout(run, 1400); // cadangan kalau animationend tidak terpicu
+        };
+
+        afterFeed(() => {
+            // Auto-trigger print dialog kalau diakses via ?auto=1
+            if (new URLSearchParams(location.search).get('auto') === '1') window.print();
+        });
+
+        document.querySelector('[data-print]').addEventListener('click', () => {
+            if (reduced) return window.print();
+            stage.classList.remove('reprint');
+            void paper.offsetWidth; // mulai ulang animasi
+            stage.classList.add('reprint', 'printing');
+            afterFeed(() => window.print());
+        });
     </script>
 </body>
 </html>

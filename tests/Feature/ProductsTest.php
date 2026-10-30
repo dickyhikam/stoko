@@ -18,8 +18,7 @@ class ProductsTest extends TestCase
         [$user, $tenant] = $this->makeUserWithTenant('owner');
 
         Livewire::actingAs($user)
-            ->test('products.index')
-            ->call('openCreate')
+            ->test('products.form')
             ->set('name', 'Indomie Goreng')
             ->set('unit', 'pcs')
             ->set('purchase_price', 2500)
@@ -27,8 +26,7 @@ class ProductsTest extends TestCase
             ->set('stock', 50)
             ->set('min_stock', 10)
             ->call('save')
-            ->assertSet('showForm', false)
-            ->assertDispatched('toast');
+            ->assertRedirect(route('products'));
 
         $this->assertDatabaseHas('products', [
             'tenant_id'      => $tenant->id,
@@ -44,8 +42,7 @@ class ProductsTest extends TestCase
         [$user] = $this->makeUserWithTenant('owner');
 
         Livewire::actingAs($user)
-            ->test('products.index')
-            ->call('openCreate')
+            ->test('products.form')
             ->set('name', '')
             ->set('purchase_price', -1)
             ->set('selling_price', -1)
@@ -59,8 +56,7 @@ class ProductsTest extends TestCase
         $p = Product::create(['name' => 'Lama', 'unit' => 'pcs', 'purchase_price' => 1000, 'selling_price' => 1500, 'stock' => 5, 'min_stock' => 1]);
 
         Livewire::actingAs($user)
-            ->test('products.index')
-            ->call('openEdit', $p->id)
+            ->test('products.form', ['id' => $p->id])
             ->assertSet('name', 'Lama')
             ->set('name', 'Baru')
             ->set('selling_price', 2000)
@@ -173,5 +169,22 @@ class ProductsTest extends TestCase
         $this->assertSame('aman',    $aman->stock_status);
         $this->assertSame('menipis', $menipis->stock_status);
         $this->assertSame('habis',   $habis->stock_status);
+    }
+
+    public function test_halaman_form_barang_dan_aksesnya(): void
+    {
+        [$owner] = $this->makeUserWithTenant('owner');
+        $p = Product::create(['name' => 'Kopi Kapal Api', 'unit' => 'sachet', 'purchase_price' => 1000, 'selling_price' => 1500, 'stock' => 5, 'min_stock' => 1]);
+
+        $this->actingAs($owner)->get(route('products.create'))->assertOk()->assertSee('Tambah Barang');
+        $this->actingAs($owner)->get(route('products.edit', $p->id))->assertOk()->assertSee('Ubah Barang')->assertSee('Kopi Kapal Api');
+        $this->actingAs($owner)->get(route('products'))->assertSee(route('products.edit', $p->id), false);
+
+        // Barang toko lain tidak bisa dibuka lewat URL
+        [$other] = $this->makeUserWithTenant('owner');
+        $this->actingAs($other)->get(route('products.edit', $p->id))->assertNotFound();
+
+        [$kasir] = $this->makeUserWithTenant('kasir');
+        $this->actingAs($kasir)->get(route('products.create'))->assertForbidden();
     }
 }

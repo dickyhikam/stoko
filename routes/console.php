@@ -10,3 +10,6 @@ Artisan::command('inspire', function () {
 
 // Jalankan setiap hari jam 06:00 — update status & kirim reminder
 Schedule::command('subscriptions:process')->dailyAt('06:00');
+
+// Cadangan webhook Midtrans: cek pembayaran pending tiap 10 menit
+Schedule::command('payments:sync')->everyTenMinutes()->withoutOverlapping();

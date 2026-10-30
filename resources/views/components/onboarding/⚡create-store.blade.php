@@ -3,7 +3,9 @@
 use App\Models\Tenant;
 use App\Models\TenantUser;
 use App\Support\PlanLimits;
+use App\Support\BusinessType;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -13,28 +15,87 @@ new
 #[Title('Buat Toko')]
 class extends Component
 {
+    // 1 = jenis usaha, 2 = data usaha, 3 = paket
     public int $step = 1;
+    public string $businessType = '';
     public string $name = '';
     public string $phone = '';
     public string $address = '';
+    public ?float $latitude = null;
+    public ?float $longitude = null;
     public string $plan = 'trial';
 
-    public function next()
+    public function mount(): void
     {
-        $this->validate([
-            'name' => ['required', 'string', 'min:2'],
-        ], [], ['name' => 'Nama toko']);
+        // Onboarding hanya untuk toko pertama. Outlet tambahan lewat menu Outlet (Premium).
+        if ($this->alreadyHasStore()) {
+            $this->redirectRoute('dashboard', navigate: true);
+            return;
+        }
+
+        // Jenis usaha sudah dipilih di landing → langsung ke data usaha (masih bisa diganti)
+        $preferred = session()->pull('preferred_business_type');
+        if (in_array($preferred, BusinessType::keys(), true)) {
+            $this->businessType = $preferred;
+            $this->step = 2;
+        }
+    }
+
+    protected function alreadyHasStore(): bool
+    {
+        return TenantUser::where('user_id', auth()->id())->exists();
+    }
+
+    /** Tap kartu jenis usaha langsung lanjut — hemat satu tap. */
+    public function chooseType(string $type): void
+    {
+        $this->businessType = $type;
+        $this->validateOnly('businessType', $this->typeRules());
         $this->step = 2;
     }
 
-    public function back() { $this->step = 1; }
+    public function next()
+    {
+        if ($this->step === 1) {
+            $this->validate($this->typeRules());
+            $this->step = 2;
+            return;
+        }
+
+        $this->validate([
+            'name' => ['required', 'string', 'min:2'],
+        ], [], ['name' => 'Nama '.mb_strtolower($this->storeTerm())]);
+        $this->step = 3;
+    }
+
+    public function back() { $this->step = max(1, $this->step - 1); }
+
+    protected function typeRules(): array
+    {
+        return ['businessType' => ['required', Rule::in(BusinessType::keys())]];
+    }
+
+    /** "Toko" / "Warung" sesuai pilihan (tenant belum ada, jadi baca langsung dari config). */
+    public function storeTerm(): string
+    {
+        return BusinessType::all()[$this->businessType]['terms']['store'] ?? 'Toko';
+    }
 
     public function submit()
     {
         $this->validate([
             'name' => ['required', 'string', 'min:2'],
-            'plan' => ['required', 'in:trial,basic,pro,premium'],
+            'plan' => ['required', Rule::in(['trial', ...array_keys(\App\Support\PlanLimits::paidPlans())])],
+            'address'   => ['nullable', 'string', 'max:200'],
+            'latitude'  => ['nullable', 'numeric', 'between:-90,90'],
+            'longitude' => ['nullable', 'numeric', 'between:-180,180'],
+            ...$this->typeRules(),
         ]);
+
+        // mount() hanya jalan sekali; submit() bisa dipanggil langsung, jadi cek ulang
+        if ($this->alreadyHasStore()) {
+            return $this->redirectRoute('dashboard', navigate: true);
+        }
 
         $user = auth()->user();
 
@@ -43,13 +104,17 @@ class extends Component
         $tenant = Tenant::create([
             'name' => $this->name,
             'slug' => $slug,
+            'business_type' => $this->businessType,
             'owner_user_id' => $user->id,
             'phone' => $this->phone ?: null,
             'address' => $this->address ?: null,
-            'subscription_plan' => $this->plan,
-            'subscription_status' => $this->plan === 'trial' ? 'trial' : 'active',
-            'trial_ends_at' => $this->plan === 'trial' ? now()->addDays(config('plans.trial_days', 14)) : null,
-            'subscription_ends_at' => $this->plan !== 'trial' ? now()->addDays(30) : null,
+            'latitude' => $this->latitude,
+            'longitude' => $this->longitude,
+            // Toko selalu mulai dari trial. Paket berbayar baru aktif setelah
+            // pembayaran terkonfirmasi di checkout (PaymentService::markPaid).
+            'subscription_plan' => 'trial',
+            'subscription_status' => 'trial',
+            'trial_ends_at' => now()->addDays(\App\Support\PlanLimits::trialDays()),
         ]);
 
         TenantUser::create([
@@ -59,6 +124,10 @@ class extends Component
         ]);
 
         $user->forceFill(['current_tenant_id' => $tenant->id])->save();
+
+        if ($this->plan !== 'trial') {
+            return $this->redirectRoute('billing.checkout', ['plan' => $this->plan], navigate: true);
+        }
 
         return $this->redirectRoute('dashboard', navigate: true);
     }
@@ -73,292 +142,317 @@ class extends Component
                     'desc'     => '14 hari penuh untuk eksplorasi semua fitur.',
                     'price'    => 'Rp 0',
                     'period'   => '14 hari',
-                    'icon'     => '🎁',
+                    'icon'     => '<rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18M12 8S10.5 3 7.5 3a2.5 2.5 0 0 0 0 5M12 8s1.5-5 4.5-5a2.5 2.5 0 0 1 0 5" stroke-linecap="round"/>',
                     'features' => ['100 barang', '2 kasir', 'Semua fitur terbuka'],
                     'badge'    => 'Direkomendasikan',
                 ],
-                [
-                    'key'      => 'basic',
-                    'name'     => 'Basic',
-                    'desc'     => 'Cocok untuk toko kecil yang sudah jalan.',
-                    'price'    => 'Rp 25.000',
-                    'period'   => 'per bulan',
-                    'icon'     => '🏪',
-                    'features' => ['500 barang', '2 kasir', 'Cetak struk'],
-                    'badge'    => null,
-                ],
-                [
-                    'key'      => 'pro',
-                    'name'     => 'Pro',
-                    'desc'     => 'Untuk toko yang lebih ramai & butuh fitur lengkap.',
-                    'price'    => 'Rp 49.000',
-                    'period'   => 'per bulan',
-                    'icon'     => '🚀',
-                    'features' => ['2.000 barang', '5 kasir', 'Diskon + hutang'],
-                    'badge'    => null,
-                ],
+                (function () {
+                    $pr = \App\Support\PlanLimits::pricing('lengkap');
+                    $rp = fn ($n) => 'Rp '.number_format($n, 0, ',', '.');
+                    return [
+                        'key'      => 'lengkap',
+                        'name'     => 'Paket Lengkap',
+                        'desc'     => 'Semua fitur, tanpa batas. Bayar setelah toko dibuat.',
+                        'price'    => $rp($pr['price']),
+                        'normal'   => $pr['discounted'] ? $rp($pr['normal']) : null,
+                        'period'   => 'per bulan',
+                        'icon'     => '<path d="M4 19h16M7 16V9M12 16V5M17 16v-4" stroke-linecap="round"/>',
+                        'features' => ['Tanpa batas', 'Semua fitur', $pr['discounted'] ? $pr['label'] : 'Bisa tambah outlet'],
+                        'badge'    => null,
+                    ];
+                })(),
             ],
         ];
     }
 };
 ?>
 
-<div class="min-h-screen bg-bg relative overflow-hidden">
+@php
+    $selected   = collect($plans)->firstWhere('key', $plan);
+    $isFnb      = $businessType === \App\Support\BusinessType::FNB;
+    $storeTerm  = $this->storeTerm();
+    $storeName  = trim($name) !== '' ? $name : 'Nama '.$storeTerm.' Anda';
+    $firstName  = explode(' ', auth()->user()->name)[0];
+    $arrowPath  = '<path d="M5 12h14M13 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/>';
+@endphp
 
-    {{-- ===== STYLES ===== --}}
-    <style>
-        .onb-mesh {
-            background:
-                radial-gradient(at 15% 15%, rgba(22, 163, 74, 0.10) 0px, transparent 50%),
-                radial-gradient(at 85% 85%, rgba(245, 158, 11, 0.08) 0px, transparent 50%);
-        }
-        @keyframes onbStepIn {
-            from { opacity: 0; transform: translateY(12px); }
-            to   { opacity: 1; transform: translateY(0); }
-        }
-        .onb-step { animation: onbStepIn .45s cubic-bezier(.22,1,.36,1) both; }
-        .onb-anim { animation: onbStepIn .55s cubic-bezier(.22,1,.36,1) both; }
-        .onb-anim-1 { animation-delay: .06s; }
-        .onb-anim-2 { animation-delay: .14s; }
-        .onb-anim-3 { animation-delay: .22s; }
-        .onb-anim-4 { animation-delay: .30s; }
-        @keyframes drift {
-            0%, 100% { transform: translate(0, 0); }
-            50% { transform: translate(15px, -10px); }
-        }
-        .onb-blob { animation: drift 18s ease-in-out infinite; }
-        @media (prefers-reduced-motion: reduce) {
-            .onb-step, .onb-anim, .onb-blob { animation: none; }
-        }
-    </style>
+<x-layouts.auth>
+    <x-slot:topAction>
+        <div class="flex items-center gap-1.5 rounded-full border border-forest-900/10 bg-white/70 p-1 pr-1">
+            <span class="w-8 h-8 rounded-full bg-zest text-forest-900 flex items-center justify-center text-[13px] font-bold">{{ mb_strtoupper(mb_substr($firstName, 0, 1)) }}</span>
+            <span class="hidden xs:block text-[13px] font-medium pr-1">Halo, {{ $firstName }}</span>
+            <form method="POST" action="{{ route('logout') }}">
+                @csrf
+                <button type="submit" class="h-8 px-3 rounded-full text-[12px] font-medium text-forest-900/55 hover:text-forest-900 hover:bg-forest-900/5 transition">Keluar</button>
+            </form>
+        </div>
+    </x-slot:topAction>
 
-    {{-- Decorative background --}}
-    <div class="absolute inset-0 onb-mesh pointer-events-none"></div>
-    <div class="absolute -top-32 -left-20 w-72 h-72 rounded-full bg-primary/12 blur-3xl onb-blob pointer-events-none"></div>
-    <div class="absolute -bottom-32 -right-20 w-80 h-80 rounded-full bg-warning/10 blur-3xl onb-blob pointer-events-none" style="animation-delay: -9s;"></div>
+    {{-- Progres: akun (selesai) -> jenis usaha -> data usaha -> paket --}}
+    <x-ui.step-progress :current="$step + 1" class="auth-anim" />
 
-    <div class="relative min-h-screen flex flex-col">
-
-        {{-- ===== HEADER ===== --}}
-        <header class="px-5 py-5 md:px-10">
-            <div class="max-w-2xl mx-auto flex items-center justify-between">
-                <div class="onb-anim flex items-center gap-2">
-                    <div class="w-10 h-10 rounded-lg bg-primary text-white flex items-center justify-center font-bold text-lg shadow-md shadow-primary/20">S</div>
-                    <div class="font-semibold">Stoko</div>
-                </div>
-                <div class="onb-anim text-xs text-muted">
-                    Halo, <span class="font-medium text-ink">{{ explode(' ', auth()->user()->name)[0] }}</span> 👋
-                </div>
+    {{-- ===== STEP 1: JENIS USAHA ===== --}}
+    @if($step === 1)
+        <div wire:key="step-type">
+            <div class="auth-anim auth-anim-1 mt-8">
+                <h1 class="text-[32px] sm:text-[36px] leading-[1.1] font-bold tracking-[-0.025em]">Usaha Anda apa?</h1>
+                <p class="mt-2 text-[15px] text-forest-900/55">Kami sesuaikan menu, istilah, dan alur kasirnya untuk usaha Anda.</p>
             </div>
-        </header>
 
-        {{-- ===== BODY ===== --}}
-        <div class="flex-1 flex items-start sm:items-center justify-center px-5 pb-12 md:px-10">
-            <div class="w-full max-w-md">
-
-                {{-- ===== STEP INDICATOR ===== --}}
-                <div class="onb-anim onb-anim-1 mb-8">
-                    @php
-                        $steps = [
-                            1 => ['label' => 'Data Toko',  'icon' => '🏪'],
-                            2 => ['label' => 'Paket',      'icon' => '🎁'],
-                        ];
-                    @endphp
-                    <div class="flex items-center justify-center gap-3">
-                        @foreach($steps as $i => $s)
-                            @php
-                                $isActive = $step === $i;
-                                $isDone   = $step > $i;
-                            @endphp
-                            <div class="flex items-center gap-2">
-                                <div class="relative flex items-center justify-center w-9 h-9 rounded-full text-sm font-bold transition-all duration-300
-                                            {{ $isDone ? 'bg-primary text-white' : ($isActive ? 'bg-primary text-white shadow-lg shadow-primary/30 ring-4 ring-primary/15' : 'bg-surface border-2 border-line text-muted') }}">
-                                    @if($isDone)
-                                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8"><path d="M5 12l4 4L19 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                                    @else
-                                        {{ $i }}
-                                    @endif
-                                </div>
-                                <div class="hidden sm:block">
-                                    <div class="text-[11px] uppercase tracking-wide {{ $isActive ? 'text-primary font-semibold' : ($isDone ? 'text-ink' : 'text-muted') }}">
-                                        Langkah {{ $i }}
-                                    </div>
-                                    <div class="text-sm font-medium {{ $isActive || $isDone ? 'text-ink' : 'text-muted' }}">
-                                        {{ $s['label'] }}
-                                    </div>
-                                </div>
-                            </div>
-                            @if(!$loop->last)
-                                <div class="flex-1 h-0.5 rounded-full transition-all duration-500 {{ $step > $i ? 'bg-primary' : 'bg-line' }}"></div>
-                            @endif
-                        @endforeach
-                    </div>
-                </div>
-
-                {{-- ===== STEP 1: DATA TOKO ===== --}}
-                @if($step === 1)
-                    <div class="onb-step" wire:key="step-1">
-                        <div class="text-center mb-8">
-                            <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-primary/10 text-3xl mb-4">
-                                🏪
-                            </div>
-                            <h1 class="text-[26px] leading-tight font-semibold tracking-tight">
-                                Beri nama toko Anda
-                            </h1>
-                            <p class="text-muted mt-2 text-[15px] max-w-sm mx-auto">
-                                Nama ini akan tampil di aplikasi, struk, dan pengaturan. Bisa diubah nanti.
-                            </p>
-                        </div>
-
-                        <div class="space-y-4">
-                            <label class="onb-anim onb-anim-2 block">
-                                <span class="text-sm font-medium">Nama toko</span>
-                                <div class="relative mt-1">
-                                    <svg class="w-5 h-5 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 9h18l-1.5-5h-15zM5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                                    <input type="text" wire:model.live="name"
-                                           placeholder="Toko Berkah"
-                                           autofocus
-                                           class="block w-full h-12 rounded-md border-line bg-surface focus:border-primary focus:ring-primary pl-10">
-                                </div>
-                                @error('name') <span class="text-danger text-[13px] mt-1 block">{{ $message }}</span> @enderror
-
-                                @if(trim($name) !== '')
-                                    <div class="mt-2 text-xs text-muted flex items-center gap-1.5">
-                                        <svg class="w-3.5 h-3.5 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12l4 4L19 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                                        Toko akan dikenal sebagai <span class="font-medium text-ink">"{{ $name }}"</span>
-                                    </div>
-                                @endif
-                            </label>
-
-                            <label class="onb-anim onb-anim-3 block">
-                                <span class="text-sm font-medium flex items-center justify-between">
-                                    <span>Nomor HP toko</span>
-                                    <span class="text-muted text-xs font-normal">opsional</span>
-                                </span>
-                                <div class="relative mt-1">
-                                    <svg class="w-5 h-5 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>
-                                    <input type="tel" wire:model.live="phone" inputmode="tel"
-                                           placeholder="0812-xxxx-xxxx"
-                                           class="block w-full h-12 rounded-md border-line bg-surface focus:border-primary focus:ring-primary pl-10">
-                                </div>
-                                <div class="text-[11px] text-muted mt-1">Muncul di header struk untuk dihubungi pelanggan.</div>
-                            </label>
-
-                            <label class="onb-anim onb-anim-4 block">
-                                <span class="text-sm font-medium flex items-center justify-between">
-                                    <span>Alamat toko</span>
-                                    <span class="text-muted text-xs font-normal">opsional</span>
-                                </span>
-                                <div class="relative mt-1">
-                                    <svg class="w-5 h-5 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2C8 2 5 5 5 9c0 5 7 13 7 13s7-8 7-13c0-4-3-7-7-7z"/><circle cx="12" cy="9" r="2.5"/></svg>
-                                    <input type="text" wire:model.live="address"
-                                           placeholder="Jl. Mawar No. 12"
-                                           class="block w-full h-12 rounded-md border-line bg-surface focus:border-primary focus:ring-primary pl-10">
-                                </div>
-                            </label>
-
-                            <button wire:click="next" type="button"
-                                    class="onb-anim onb-anim-4 tap w-full h-12 rounded-md bg-primary hover:bg-primary-hover text-white font-semibold shadow-lg shadow-primary/25 flex items-center justify-center gap-2 mt-6">
-                                Lanjut Pilih Paket
-                                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12h14M13 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                            </button>
-                        </div>
-                    </div>
-                @endif
-
-                {{-- ===== STEP 2: PILIH PAKET ===== --}}
-                @if($step === 2)
-                    <div class="onb-step" wire:key="step-2">
-                        <div class="text-center mb-7">
-                            <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-primary/10 text-3xl mb-4">
-                                🎁
-                            </div>
-                            <h1 class="text-[26px] leading-tight font-semibold tracking-tight">Pilih paket untuk mulai</h1>
-                            <p class="text-muted mt-2 text-[15px] max-w-sm mx-auto">
-                                Mulai dari trial gratis 14 hari. Bisa upgrade atau downgrade kapan saja.
-                            </p>
-                        </div>
-
-                        <div class="space-y-2.5">
-                            @foreach($plans as $i => $p)
-                                @php $active = $plan === $p['key']; @endphp
-                                <button type="button" wire:click="$set('plan', '{{ $p['key'] }}')"
-                                        class="onb-anim onb-anim-{{ min($i + 2, 4) }} tap w-full text-left rounded-xl border-2 p-4 transition-all relative
-                                               {{ $active ? 'border-primary bg-primary/5 shadow-lg shadow-primary/10' : 'border-line bg-surface hover:border-primary/30' }}">
-
-                                    @if($p['badge'])
-                                        <div class="absolute -top-2.5 left-4 px-2.5 py-0.5 rounded-full bg-warning text-white text-[10px] font-bold tracking-wide">
-                                            {{ strtoupper($p['badge']) }}
-                                        </div>
-                                    @endif
-
-                                    <div class="flex items-start gap-3">
-                                        <div class="w-11 h-11 rounded-lg flex items-center justify-center text-xl shrink-0
-                                                    {{ $active ? 'bg-primary text-white' : 'bg-surface-soft' }}">
-                                            {{ $p['icon'] }}
-                                        </div>
-
-                                        <div class="min-w-0 flex-1">
-                                            <div class="flex items-start justify-between gap-2">
-                                                <div>
-                                                    <div class="font-semibold text-[15px]">{{ $p['name'] }}</div>
-                                                    <div class="text-muted text-[12px] mt-0.5">{{ $p['desc'] }}</div>
-                                                </div>
-                                                <div class="text-right shrink-0">
-                                                    <div class="font-bold text-primary text-[15px]">{{ $p['price'] }}</div>
-                                                    <div class="text-[10px] text-muted">{{ $p['period'] }}</div>
-                                                </div>
-                                            </div>
-
-                                            <ul class="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted">
-                                                @foreach($p['features'] as $feat)
-                                                    <li class="flex items-center gap-1">
-                                                        <svg class="w-3 h-3 text-primary shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l4 4L19 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                                                        {{ $feat }}
-                                                    </li>
-                                                @endforeach
-                                            </ul>
-                                        </div>
-
-                                        {{-- Radio indicator --}}
-                                        <div class="w-5 h-5 rounded-full border-2 shrink-0 flex items-center justify-center transition
-                                                    {{ $active ? 'border-primary bg-primary' : 'border-line' }}">
-                                            @if($active)
-                                                <div class="w-2 h-2 rounded-full bg-white"></div>
-                                            @endif
-                                        </div>
-                                    </div>
-                                </button>
-                            @endforeach
-                        </div>
-
-                        <div class="onb-anim onb-anim-4 mt-6 flex gap-2">
-                            <button wire:click="back" type="button"
-                                    class="tap h-12 px-5 rounded-md bg-surface border border-line text-ink font-medium flex items-center justify-center gap-1.5 hover:bg-surface-soft transition">
-                                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 6l-6 6 6 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                                Kembali
-                            </button>
-                            <button wire:click="submit" type="button"
-                                    class="tap flex-1 h-12 rounded-md bg-primary hover:bg-primary-hover text-white font-semibold shadow-lg shadow-primary/25 flex items-center justify-center gap-2"
-                                    wire:loading.attr="disabled" wire:target="submit">
-                                <span wire:loading.remove wire:target="submit" class="flex items-center gap-2">
-                                    Buat Toko Saya
-                                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12l4 4L19 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                                </span>
-                                <span wire:loading wire:target="submit" class="flex items-center gap-2">
-                                    <svg class="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9" opacity=".25"/><path d="M21 12a9 9 0 0 0-9-9" stroke-linecap="round"/></svg>
-                                    Membuat…
-                                </span>
-                            </button>
-                        </div>
-
-                        <p class="onb-anim onb-anim-4 mt-5 text-center text-[11px] text-muted">
-                            Tidak ada penalty kalau ganti pikiran. Anda bisa pindah paket atau berhenti kapan saja.
-                        </p>
-                    </div>
-                @endif
-
+            <div class="mt-8 space-y-3">
+                @foreach(array_keys(\App\Support\BusinessType::all()) as $i => $key)
+                    <x-ui.business-type-card :type="$key" :on="$businessType === $key" wire:click="chooseType('{{ $key }}')"
+                                             class="auth-anim auth-anim-{{ $i + 2 }}" />
+                @endforeach
+                @error('businessType') <span class="text-rose-600 text-[13px] block">{{ $message }}</span> @enderror
             </div>
         </div>
-    </div>
-</div>
+    @endif
+
+    {{-- ===== STEP 2: DATA USAHA ===== --}}
+    @if($step === 2)
+        <div wire:key="step-1">
+            <button type="button" wire:click="back"
+                    class="auth-anim mt-6 inline-flex items-center gap-1.5 text-[13px] font-semibold text-forest-900/55 hover:text-forest-900 transition">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M19 12H5M11 6l-6 6 6 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                {{ \App\Support\BusinessType::label($businessType) }} · ganti
+            </button>
+            <div class="auth-anim auth-anim-1 mt-5">
+                <span class="w-14 h-14 rounded-2xl bg-zest text-forest-900 flex items-center justify-center">
+                    <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 9h18l-1.5-5h-15zM5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 20v-5h4v5"/></svg>
+                </span>
+                <h1 class="mt-6 text-[32px] sm:text-[36px] leading-[1.1] font-bold tracking-[-0.025em]">Beri nama {{ mb_strtolower($storeTerm) }} Anda</h1>
+                <p class="mt-2 text-[15px] text-forest-900/55">Nama ini tampil di aplikasi, struk, dan pengaturan. Bisa diubah nanti.</p>
+            </div>
+
+            <div class="mt-8 space-y-5">
+                <label class="auth-anim auth-anim-2 block">
+                    <span class="text-[13px] font-semibold text-forest-900/80">Nama {{ mb_strtolower($storeTerm) }}<x-ui.req /></span>
+                    <div class="relative mt-1.5">
+                        <svg class="w-5 h-5 text-forest-900/35 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 9h18l-1.5-5h-15zM5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        <input type="text" wire:model.live="name"
+                               placeholder="{{ $isFnb ? 'Warung Bu Sri' : 'Toko Berkah' }}"
+                               autofocus
+                               class="auth-input pl-12">
+                    </div>
+                    @error('name') <span class="text-rose-600 text-[13px] mt-1.5 block">{{ $message }}</span> @enderror
+                </label>
+
+                <label class="auth-anim auth-anim-3 block">
+                    <span class="flex items-center justify-between">
+                        <span class="text-[13px] font-semibold text-forest-900/80">Nomor HP {{ mb_strtolower($storeTerm) }}</span>
+                        <span class="text-[12px] text-forest-900/40">opsional</span>
+                    </span>
+                    <div class="relative mt-1.5">
+                        <svg class="w-5 h-5 text-forest-900/35 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>
+                        <input type="tel" wire:model.live="phone" inputmode="tel"
+                               placeholder="0812-xxxx-xxxx"
+                               class="auth-input pl-12">
+                    </div>
+                    <span class="mt-1.5 block text-[12px] text-forest-900/45">Muncul di header struk untuk dihubungi pelanggan.</span>
+                </label>
+
+                <x-ui.address-map class="auth-anim auth-anim-4" :label="'Alamat '.mb_strtolower($storeTerm)" placeholder="Jl. Mawar No. 12" />
+
+                <button wire:click="next" type="button"
+                        class="auth-anim auth-anim-5 group tap relative w-full h-[52px] mt-2 rounded-full bg-forest-900 hover:bg-forest-800 text-white font-semibold text-[15px] shadow-xl shadow-forest-900/15 transition">
+                    Lanjut Pilih Paket
+                    <span class="absolute right-1.5 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-zest text-forest-900 flex items-center justify-center">
+                        <svg class="w-4 h-4 -rotate-45 group-hover:rotate-0 transition-transform duration-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">{!! $arrowPath !!}</svg>
+                    </span>
+                </button>
+            </div>
+        </div>
+    @endif
+
+    {{-- ===== STEP 3: PILIH PAKET ===== --}}
+    @if($step === 3)
+        <div wire:key="step-2">
+            <div class="auth-anim auth-anim-1 mt-8">
+                <span class="w-14 h-14 rounded-2xl bg-zest text-forest-900 flex items-center justify-center">
+                    <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18M12 8S10.5 3 7.5 3a2.5 2.5 0 0 0 0 5M12 8s1.5-5 4.5-5a2.5 2.5 0 0 1 0 5" stroke-linecap="round"/></svg>
+                </span>
+                <h1 class="mt-6 text-[32px] sm:text-[36px] leading-[1.1] font-bold tracking-[-0.025em]">Pilih paket untuk mulai</h1>
+                <p class="mt-2 text-[15px] text-forest-900/55">Pilih paket berbayar untuk langsung lanjut ke pembayaran, atau mulai dari trial gratis 14 hari.</p>
+            </div>
+
+            <div class="mt-8 space-y-3" role="radiogroup" aria-label="Paket">
+                @foreach($plans as $i => $p)
+                    @php $active = $plan === $p['key']; @endphp
+                    <button type="button" wire:click="$set('plan', '{{ $p['key'] }}')"
+                            role="radio" aria-checked="{{ $active ? 'true' : 'false' }}"
+                            class="auth-anim auth-anim-{{ min($i + 2, 5) }} relative w-full text-left rounded-[22px] border p-4 pr-5 transition-all duration-300
+                                   {{ $active ? 'bg-forest-900 border-forest-900 text-white shadow-xl shadow-forest-900/20' : 'bg-white border-forest-900/10 hover:border-forest-900/30' }}">
+
+                        @if($p['badge'])
+                            <span class="absolute -top-2.5 left-[4.25rem] px-2.5 py-0.5 rounded-full bg-zest text-forest-900 text-[10px] font-bold tracking-wide">
+                                {{ strtoupper($p['badge']) }}
+                            </span>
+                        @endif
+
+                        <div class="flex items-start gap-3.5">
+                            <span class="w-11 h-11 shrink-0 rounded-full flex items-center justify-center transition-colors
+                                         {{ $active ? 'bg-zest text-forest-900' : 'bg-zest-soft text-forest-800' }}">
+                                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">{!! $p['icon'] !!}</svg>
+                            </span>
+
+                            <span class="min-w-0 flex-1">
+                                <span class="flex items-start justify-between gap-3">
+                                    <span>
+                                        <span class="block font-bold text-[15px]">{{ $p['name'] }}</span>
+                                        <span class="block text-[12px] mt-0.5 {{ $active ? 'text-white/60' : 'text-forest-900/55' }}">{{ $p['desc'] }}</span>
+                                    </span>
+                                    <span class="text-right shrink-0">
+                                        @if(! empty($p['normal']))
+                                            <span class="block text-[11px] line-through {{ $active ? 'text-white/45' : 'text-forest-900/40' }}">{{ $p['normal'] }}</span>
+                                        @endif
+                                        <span class="block font-extrabold text-[16px] {{ $active ? 'text-zest' : '' }}">{{ $p['price'] }}</span>
+                                        <span class="block text-[11px] {{ $active ? 'text-white/50' : 'text-forest-900/45' }}">{{ $p['period'] }}</span>
+                                    </span>
+                                </span>
+
+                                <span class="mt-3 flex flex-wrap gap-1.5">
+                                    @foreach($p['features'] as $feat)
+                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px]
+                                                     {{ $active ? 'bg-white/10 text-white/80' : 'bg-canvas text-forest-900/60' }}">
+                                            <svg class="w-3 h-3 shrink-0 {{ $active ? 'text-zest' : 'text-forest-700' }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l4 4L19 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                                            {{ $feat }}
+                                        </span>
+                                    @endforeach
+                                </span>
+                            </span>
+
+                            {{-- Indikator radio --}}
+                            <span class="mt-0.5 w-5 h-5 shrink-0 rounded-full border-2 flex items-center justify-center transition
+                                         {{ $active ? 'border-zest bg-zest' : 'border-forest-900/20' }}">
+                                @if($active)
+                                    <span class="w-2 h-2 rounded-full bg-forest-900"></span>
+                                @endif
+                            </span>
+                        </div>
+                    </button>
+                @endforeach
+            </div>
+
+            <div class="auth-anim auth-anim-5 mt-7 flex gap-2">
+                <button wire:click="back" type="button" aria-label="Kembali"
+                        class="tap w-[52px] h-[52px] shrink-0 rounded-full border border-forest-900/15 bg-white hover:border-forest-900/30 text-forest-900 transition">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M19 12H5M11 6l-6 6 6 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+                <button wire:click="submit" type="button"
+                        class="group tap relative flex-1 h-[52px] rounded-full bg-forest-900 hover:bg-forest-800 text-white font-semibold text-[15px] shadow-xl shadow-forest-900/15 transition disabled:opacity-70"
+                        wire:loading.attr="disabled" wire:target="submit">
+                    {{-- Satu pembungkus: wire:loading menimpa display elemen yang ditandai, jadi jangan taruh di elemen flex --}}
+                    <span wire:loading.remove wire:target="submit">
+                        {{ $plan === 'trial' ? 'Buat Toko Saya' : 'Buat Toko & Bayar' }}
+                        <span class="absolute right-1.5 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-zest text-forest-900 flex items-center justify-center">
+                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M5 12l4 4L19 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        </span>
+                    </span>
+                    <span wire:loading.flex wire:target="submit" class="items-center gap-2">
+                        <svg class="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9" opacity=".25"/><path d="M21 12a9 9 0 0 0-9-9" stroke-linecap="round"/></svg>
+                        Membuat…
+                    </span>
+                </button>
+            </div>
+
+            <p class="auth-anim auth-anim-6 mt-5 text-center text-[12px] text-forest-900/45">
+                @if($plan === 'trial')
+                    Setelah trial, {{ mb_strtolower($storeTerm) }} tetap bisa dipakai di Paket Gratis (1 pengguna, ada iklan). Tidak ada tagihan otomatis.
+                @else
+                    Toko dibuat dengan trial dulu. Paket {{ $selected['name'] }} aktif setelah pembayaran terkonfirmasi.
+                @endif
+            </p>
+        </div>
+    @endif
+
+    {{-- ===== PANEL KANAN: pratinjau struk live ===== --}}
+    <x-slot:aside>
+        <div class="auth-anim auth-anim-2">
+            <span class="inline-flex items-center gap-2 text-[12px] font-medium text-zest bg-zest/10 border border-zest/25 px-3.5 py-1.5 rounded-full">
+                <span class="relative flex h-2 w-2">
+                    <span class="absolute inline-flex h-full w-full rounded-full bg-zest opacity-70 animate-ping"></span>
+                    <span class="relative inline-flex rounded-full h-2 w-2 bg-zest"></span>
+                </span>
+                Pratinjau langsung
+            </span>
+        </div>
+
+        <h2 class="auth-anim auth-anim-3 mt-6 text-[40px] xl:text-[48px] font-bold leading-[1.05] tracking-[-0.025em]">
+            Toko Anda,<br><span class="text-zest">siap dalam 1 menit.</span>
+        </h2>
+
+        <div class="auth-anim auth-anim-4 mt-10 flex items-start gap-6">
+            {{-- Struk --}}
+            <div class="relative w-[270px] shrink-0 rotate-[-3deg]">
+                <div class="rounded-t-2xl bg-white text-forest-900 px-6 pt-6 pb-5 shadow-2xl shadow-black/30 font-mono text-[11px]">
+                    <div class="text-center">
+                        <div class="font-display font-extrabold text-[17px] tracking-tight break-words {{ trim($name) === '' ? 'text-forest-900/30' : '' }}">{{ $storeName }}</div>
+                        @if(trim($address) !== '')
+                            <div class="mt-1 text-forest-900/60 break-words">{{ $address }}</div>
+                        @endif
+                        @if(trim($phone) !== '')
+                            <div class="text-forest-900/60">Telp. {{ $phone }}</div>
+                        @endif
+                    </div>
+                    <div class="my-3 border-t border-dashed border-forest-900/25"></div>
+                    <div class="flex justify-between text-forest-900/55">
+                        <span>INV-0001</span><span>{{ now()->translatedFormat('d M Y H:i') }}</span>
+                    </div>
+                    <div class="my-3 border-t border-dashed border-forest-900/25"></div>
+                    <div class="space-y-1.5">
+                        @foreach([['Indomie Goreng', '2 x 3.500', '7.000'], ['Aqua 600ml', '1 x 4.000', '4.000'], ['Teh Pucuk', '1 x 5.000', '5.000']] as $it)
+                            <div>
+                                <div>{{ $it[0] }}</div>
+                                <div class="flex justify-between text-forest-900/55"><span>{{ $it[1] }}</span><span class="text-forest-900">{{ $it[2] }}</span></div>
+                            </div>
+                        @endforeach
+                    </div>
+                    <div class="my-3 border-t border-dashed border-forest-900/25"></div>
+                    <div class="flex justify-between font-bold text-[13px]"><span>TOTAL</span><span>Rp 16.000</span></div>
+                    <div class="flex justify-between text-forest-900/55 mt-1"><span>Tunai</span><span>20.000</span></div>
+                    <div class="flex justify-between text-forest-900/55"><span>Kembali</span><span>4.000</span></div>
+                    <div class="mt-4 text-center text-forest-900/50">Terima kasih sudah belanja!</div>
+                </div>
+                {{-- Sobekan bawah struk --}}
+                <div class="h-3 bg-white [mask-image:linear-gradient(135deg,#000_50%,transparent_50%),linear-gradient(-135deg,#000_50%,transparent_50%)] [mask-size:12px_12px] [mask-repeat:repeat-x] [-webkit-mask-image:linear-gradient(135deg,#000_50%,transparent_50%),linear-gradient(-135deg,#000_50%,transparent_50%)] [-webkit-mask-size:12px_12px] [-webkit-mask-repeat:repeat-x]"></div>
+            </div>
+
+            {{-- Ringkasan sesuai langkah --}}
+            <div class="hidden xl:block flex-1 min-w-0 pt-6 space-y-3">
+                @if($step !== 3)
+                    @foreach([
+                        ['Nama toko', 'Tampil di struk & aplikasi.', trim($name) !== ''],
+                        ['Nomor HP', 'Untuk dihubungi pelanggan.', trim($phone) !== ''],
+                        ['Alamat', 'Muncul di bawah nama toko.', trim($address) !== ''],
+                    ] as $c)
+                        <div class="flex items-start gap-3 rounded-2xl p-3.5 border transition-colors {{ $c[2] ? 'bg-white/10 border-white/15' : 'border-white/10' }}">
+                            <span class="mt-0.5 w-5 h-5 shrink-0 rounded-full flex items-center justify-center transition-colors {{ $c[2] ? 'bg-zest text-forest-900' : 'border border-white/25' }}">
+                                @if($c[2])
+                                    <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2"><path d="M5 12l4 4L19 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                                @endif
+                            </span>
+                            <span>
+                                <span class="block text-[14px] font-semibold">{{ $c[0] }}</span>
+                                <span class="block text-[12px] text-white/50">{{ $c[1] }}</span>
+                            </span>
+                        </div>
+                    @endforeach
+                @else
+                    <div class="rounded-[22px] bg-zest text-forest-900 p-5">
+                        <div class="text-[12px] font-semibold text-forest-900/60">Paket dipilih</div>
+                        <div class="mt-1 text-[22px] font-extrabold leading-tight">{{ $selected['name'] }}</div>
+                        <div class="text-[14px] font-semibold">{{ $selected['price'] }} <span class="font-normal text-forest-900/60">/ {{ $selected['period'] }}</span></div>
+                    </div>
+                    <div class="rounded-[22px] bg-white/5 border border-white/10 p-5 text-[13px] text-white/70 leading-relaxed">
+                        @if($plan === 'trial')
+                            Trial berakhir <span class="font-semibold text-white">{{ now()->addDays(\App\Support\PlanLimits::trialDays())->translatedFormat('j F Y') }}</span>. Setelah itu, pilih paket berbayar kapan saja.
+                        @else
+                            Setelah toko dibuat, Anda lanjut ke pembayaran. Paket aktif 30 hari sejak pembayaran terkonfirmasi — sampai saat itu toko tetap bisa dipakai dengan trial.
+                        @endif
+                    </div>
+                @endif
+            </div>
+        </div>
+    </x-slot:aside>
+</x-layouts.auth>

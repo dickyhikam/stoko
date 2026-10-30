@@ -12,16 +12,22 @@ class PaymentFlowTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withActivePromo();
+    }
+
     public function test_create_checkout_membuat_payment_pending(): void
     {
         [$owner, $tenant] = $this->makeUserWithTenant('owner');
 
         $service = app(PaymentService::class);
-        $payment = $service->createCheckout($tenant, 'basic');
+        $payment = $service->createCheckout($tenant, 'lengkap');
 
         $this->assertSame('pending', $payment->status);
-        $this->assertSame('basic', $payment->plan);
-        $this->assertSame(25000, $payment->amount);
+        $this->assertSame('lengkap', $payment->plan);
+        $this->assertSame(35000, $payment->amount); // harga perkenalan (promo s.d. 31 Des 2026)
         $this->assertSame($tenant->id, $payment->tenant_id);
         $this->assertStringStartsWith('ORD-', $payment->order_id);
     }
@@ -34,13 +40,25 @@ class PaymentFlowTest extends TestCase
         app(PaymentService::class)->createCheckout($tenant, 'trial');
     }
 
+    public function test_checkout_demo_ditolak_jika_demo_dan_gateway_produksi_tidak_aktif(): void
+    {
+        [$owner, $tenant] = $this->makeUserWithTenant('owner');
+        config([
+            'services.payments.demo_enabled' => false,
+            'services.midtrans.enabled' => false,
+        ]);
+
+        $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+        app(PaymentService::class)->createCheckout($tenant, 'lengkap');
+    }
+
     public function test_mark_paid_aktivasi_paket_dan_set_subscription_ends_at(): void
     {
         [$owner, $tenant] = $this->makeUserWithTenant('owner');
         $tenant->update(['subscription_plan' => 'trial', 'subscription_status' => 'trial', 'trial_ends_at' => now()->addDays(1)]);
 
         $service = app(PaymentService::class);
-        $payment = $service->createCheckout($tenant, 'pro');
+        $payment = $service->createCheckout($tenant, 'lengkap');
         $service->markPaid($payment);
 
         $tenant->refresh();
@@ -48,7 +66,7 @@ class PaymentFlowTest extends TestCase
 
         $this->assertSame('paid', $payment->status);
         $this->assertNotNull($payment->paid_at);
-        $this->assertSame('pro', $tenant->subscription_plan);
+        $this->assertSame('lengkap', $tenant->subscription_plan);
         $this->assertSame('active', $tenant->subscription_status);
         $this->assertNull($tenant->trial_ends_at);
         $this->assertTrue($tenant->subscription_ends_at->isFuture());
@@ -60,10 +78,11 @@ class PaymentFlowTest extends TestCase
         [$owner, $tenant] = $this->makeUserWithTenant('owner');
 
         $this->actingAs($owner)
-            ->get('/billing/checkout?plan=basic')
+            ->get('/billing/checkout?plan=lengkap')
             ->assertOk()
-            ->assertSee('Basic')
-            ->assertSee('Rp 25.000');
+            ->assertSee('Lengkap')
+            ->assertSee('Rp 35.000')
+            ->assertSee('Rp 50.000');
 
         $this->assertSame(1, Payment::where('tenant_id', $tenant->id)->count());
     }
@@ -74,12 +93,12 @@ class PaymentFlowTest extends TestCase
         $tenant->update(['subscription_plan' => 'trial', 'trial_ends_at' => now()->subDay(), 'subscription_status' => 'expired']);
 
         Livewire::actingAs($owner)
-            ->test('billing.checkout', ['plan' => 'pro'])
+            ->test('billing.checkout', ['plan' => 'lengkap'])
             ->call('markPaidDemo')
             ->assertRedirect(route('dashboard'));
 
         $tenant->refresh();
-        $this->assertSame('pro', $tenant->subscription_plan);
+        $this->assertSame('lengkap', $tenant->subscription_plan);
         $this->assertSame('active', $tenant->subscription_status);
     }
 
@@ -91,9 +110,8 @@ class PaymentFlowTest extends TestCase
         $this->actingAs($owner)
             ->get('/paket-habis')
             ->assertOk()
-            ->assertSee('Basic')
-            ->assertSee('Pro')
-            ->assertSee('Premium')
+            ->assertSee('Paket Lengkap')
+            ->assertSee('Rp 35.000')
             ->assertDontSee('Coba Gratis');
     }
 
@@ -101,7 +119,7 @@ class PaymentFlowTest extends TestCase
     {
         [$owner, $tenant] = $this->makeUserWithTenant('owner');
         $service = app(PaymentService::class);
-        $payment = $service->createCheckout($tenant, 'basic');
+        $payment = $service->createCheckout($tenant, 'lengkap');
         $service->markPaid($payment);
 
         $this->actingAs($owner)
@@ -111,10 +129,45 @@ class PaymentFlowTest extends TestCase
             ->assertSee('Lunas');
     }
 
+    public function test_riwayat_pembayaran_menampilkan_batas_bayar_dan_kedaluwarsa(): void
+    {
+        [$owner, $tenant] = $this->makeUserWithTenant('owner');
+        $service = app(PaymentService::class);
+        $baru = $service->createCheckout($tenant, 'lengkap');
+        $lama = $service->createCheckout($tenant, 'lengkap');
+        $lama->forceFill(['created_at' => now()->subHours(\App\Models\Payment::EXPIRES_HOURS + 1)])->save();
+
+        $this->assertTrue($baru->fresh()->isAwaitingPayment());
+        $this->assertTrue($lama->fresh()->isExpired());
+        $this->actingAs($owner)->get('/lainnya/riwayat-bayar')->assertOk()
+            ->assertSee('Menunggu bayar')
+            ->assertSeeText('Bayar sebelum '.$baru->fresh()->expiresAt()->translatedFormat('j M, H:i'))
+            ->assertSee('Kedaluwarsa');
+    }
+
+    public function test_lanjut_bayar_memakai_tagihan_lama_yang_masih_berlaku(): void
+    {
+        [$owner, $tenant] = $this->makeUserWithTenant('owner');
+        $payment = app(PaymentService::class)->createCheckout($tenant, 'lengkap');
+
+        $this->actingAs($owner)->get('/lainnya/riwayat-bayar')
+            ->assertSee(route('billing.checkout', ['plan' => 'lengkap', 'order' => $payment->order_id]));
+
+        Livewire::withQueryParams(['plan' => 'lengkap', 'order' => $payment->order_id])->actingAs($owner)
+            ->test('billing.checkout')->assertSet('payment.id', $payment->id)->assertSee($payment->order_id);
+        $this->assertSame(1, \App\Models\Payment::count());
+
+        // Lewat batas waktu: tagihan baru dibuat
+        $payment->forceFill(['created_at' => now()->subDays(2)])->save();
+        Livewire::withQueryParams(['plan' => 'lengkap', 'order' => $payment->order_id])->actingAs($owner)
+            ->test('billing.checkout')->assertNotSet('payment.id', $payment->id);
+        $this->assertSame(2, \App\Models\Payment::count());
+    }
+
     public function test_payment_terikat_pada_tenant_scope(): void
     {
         [$ownerA, $tenantA] = $this->makeUserWithTenant('owner', 'Toko A');
-        app(PaymentService::class)->createCheckout($tenantA, 'basic');
+        app(PaymentService::class)->createCheckout($tenantA, 'lengkap');
 
         [$ownerB, $tenantB] = $this->makeUserWithTenant('owner', 'Toko B');
         // context sekarang tenantB — tidak boleh lihat payment Toko A

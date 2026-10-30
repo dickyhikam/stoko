@@ -53,7 +53,7 @@ class ReceiptPrintTest extends TestCase
     public function test_struk_menampilkan_diskon_jika_ada(): void
     {
         [$user, $tenant] = $this->makeUserWithTenant('owner');
-        $tenant->update(['subscription_plan' => 'pro', 'subscription_status' => 'active', 'subscription_ends_at' => now()->addDay()]);
+        $tenant->update(['subscription_plan' => 'lengkap', 'subscription_status' => 'active', 'subscription_ends_at' => now()->addDay()]);
         $sale = $this->createSale($user->id, 2000);
 
         $this->actingAs($user)

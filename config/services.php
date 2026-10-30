@@ -22,6 +22,17 @@ return [
         'key' => env('RESEND_API_KEY'),
     ],
 
+    'payments' => [
+        'demo_enabled' => env('PAYMENT_DEMO_ENABLED', env('APP_ENV') !== 'production'),
+    ],
+
+    'midtrans' => [
+        'enabled'       => env('MIDTRANS_ENABLED', false),
+        'server_key'    => env('MIDTRANS_SERVER_KEY'),
+        'client_key'    => env('MIDTRANS_CLIENT_KEY'),
+        'is_production' => env('MIDTRANS_IS_PRODUCTION', false),
+    ],
+
     'ses' => [
         'key' => env('AWS_ACCESS_KEY_ID'),
         'secret' => env('AWS_SECRET_ACCESS_KEY'),
@@ -32,6 +43,18 @@ return [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),
             'channel' => env('SLACK_BOT_USER_DEFAULT_CHANNEL'),
+        ],
+    ],
+
+
+    // Google AdSense untuk slot iklan toko Paket Gratis. Kosong = hanya iklan sendiri.
+    // Slot ID dibuat per unit iklan di dashboard AdSense (tipe "Display", responsif).
+    'adsense' => [
+        'client' => env('ADSENSE_CLIENT'), // ca-pub-xxxxxxxxxxxxxxxx
+        'slots'  => [
+            'dashboard' => env('ADSENSE_SLOT_DASHBOARD'),
+            'reports'   => env('ADSENSE_SLOT_REPORTS'),
+            'more'      => env('ADSENSE_SLOT_MORE'),
         ],
     ],
 

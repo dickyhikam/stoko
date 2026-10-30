@@ -1,4 +1,9 @@
 import collapse from '@alpinejs/collapse';
+import { fnbCart, selfOrderCart } from './fnb-cart';
+import { addressMap } from './address-map';
+import { posScanner } from './barcode-scanner';
+import { visualTeacher } from './visual-recognizer';
+import { guideTour } from './guide-tour';
 
 // Catatan: jangan import alpinejs di sini.
 // Livewire 4 sudah membundel Alpine + plugin `navigate`.
@@ -6,6 +11,12 @@ import collapse from '@alpinejs/collapse';
 
 document.addEventListener('alpine:init', () => {
     Alpine.plugin(collapse);
+    Alpine.data('fnbCart', fnbCart);
+    Alpine.data('selfOrderCart', selfOrderCart);
+    Alpine.data('addressMap', addressMap);
+    Alpine.data('posScanner', posScanner);
+    Alpine.data('visualTeacher', visualTeacher);
+    Alpine.data('guideTour', guideTour);
 
     Alpine.store('toast', {
         items: [],
@@ -18,11 +29,29 @@ document.addEventListener('alpine:init', () => {
             this.items = this.items.filter((i) => i.id !== id);
         },
     });
+
+    Alpine.store('session', { expired: false });
 });
 
 // Jembatan Livewire dispatch('toast', ...) ke store di atas.
 document.addEventListener('livewire:init', () => {
     Livewire.on('toast', ({ message, type }) => {
         Alpine.store('toast').push(message, type || 'success');
+    });
+
+    // Token CSRF kedaluwarsa (419): ganti confirm() bawaan browser dengan modal sendiri.
+    // Sesi dikeluarkan (401, mis. akun kasir masuk di perangkat lain): langsung ke halaman masuk,
+    // pesannya sudah disiapkan server di session flash.
+    Livewire.interceptRequest(({ onError }) => {
+        onError(({ response, preventDefault }) => {
+            if (response.status === 401) {
+                preventDefault();
+                window.location.href = document.querySelector('meta[name=login-url]')?.content || '/';
+                return;
+            }
+            if (response.status !== 419) return;
+            preventDefault();
+            Alpine.store('session').expired = true;
+        });
     });
 });

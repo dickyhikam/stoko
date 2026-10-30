@@ -51,7 +51,7 @@ class extends Component
 <div class="space-y-4">
     <div class="flex items-center justify-between gap-2">
         <div class="flex items-center gap-2 min-w-0">
-            <a href="{{ route('opname') }}" wire:navigate class="tap w-9 h-9 rounded-full bg-surface-soft flex items-center justify-center shrink-0">
+            <a href="{{ route('opname') }}" wire:navigate class="tap w-10 h-10 rounded-2xl bg-white border border-forest-900/5 hover:border-forest-900/15 transition flex items-center justify-center shrink-0">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M15 6l-6 6 6 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </a>
             <div class="min-w-0">
@@ -73,7 +73,7 @@ class extends Component
 
     {{-- Ringkasan --}}
     <div class="grid grid-cols-3 gap-2">
-        <div class="rounded-md bg-surface border border-line p-3 text-center">
+        <div class="rounded-xl bg-white border border-forest-900/10 hover:border-forest-900/25 transition p-3 text-center">
             <div class="text-[11px] text-muted">Total Item</div>
             <div class="font-semibold mt-0.5">{{ $opname->items->count() }}</div>
         </div>
@@ -88,13 +88,13 @@ class extends Component
     </div>
 
     @if($opname->note)
-        <div class="rounded-lg bg-surface border border-line p-3 text-sm text-muted">{{ $opname->note }}</div>
+        <div class="rounded-[22px] bg-white border border-forest-900/5 shadow-[0_1px_2px_rgba(12,38,41,0.04)] p-3 text-sm text-muted">{{ $opname->note }}</div>
     @endif
 
     {{-- Items --}}
-    <div class="rounded-lg bg-surface border border-line overflow-hidden">
+    <div class="rounded-[22px] bg-white border border-forest-900/5 shadow-[0_1px_2px_rgba(12,38,41,0.04)] overflow-hidden">
         <div class="px-4 py-3 border-b border-line font-semibold">Hasil Hitung</div>
-        <ul class="divide-y divide-line">
+        <ul class="divide-y divide-forest-900/5">
             @foreach($opname->items as $it)
                 <li class="px-4 py-3">
                     <div class="flex justify-between items-center gap-3">

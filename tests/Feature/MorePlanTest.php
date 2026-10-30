@@ -27,10 +27,11 @@ class MorePlanTest extends TestCase
 
         Livewire::actingAs($user)
             ->test('more.plan')
-            ->assertSee('Batasan Paket Anda')
-            ->assertSee('Kasir')
-            ->assertSee('Admin')
-            ->assertSee('Barang');
+            ->assertSee('Paket aktif')
+            ->assertSee('Kasir & admin')
+            ->assertSee('Riwayat laporan')
+            ->assertSee('Barang')
+            ->assertSee('Paket Gratis');
     }
 
     public function test_halaman_paket_menampilkan_tombol_upgrade_untuk_paket_non_aktif(): void
@@ -39,7 +40,7 @@ class MorePlanTest extends TestCase
 
         Livewire::actingAs($user)
             ->test('more.plan')
-            ->assertSee('Pilih Paket Ini')
-            ->assertSee(route('billing.checkout', ['plan' => 'basic']));
+            ->assertSee('Berlangganan')
+            ->assertSee(route('billing.checkout', ['plan' => 'lengkap']));
     }
 }

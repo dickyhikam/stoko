@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\PlanLimits;
 use App\Support\TenantContext;
 use Closure;
 use Illuminate\Http\Request;
@@ -17,16 +18,15 @@ class EnsureSubscriptionActive
             return $next($request);
         }
 
-        // Auto-update status jika trial / langganan sudah lewat
-        if ($tenant->isOnTrial() && $tenant->trial_ends_at && $tenant->trial_ends_at->isPast()) {
-            $tenant->forceFill(['subscription_status' => 'expired'])->save();
-        }
-
-        if (! $tenant->isOnTrial() && $tenant->subscription_ends_at && $tenant->subscription_ends_at->isPast()) {
-            $tenant->forceFill(['subscription_status' => 'expired'])->save();
-        }
+        // Trial / langganan lewat: usaha pertama turun ke Gratis, lainnya terkunci
+        $tenant->lapse();
 
         if (! $tenant->isActive()) {
+            return redirect()->route('billing.expired');
+        }
+
+        // Paket turun (mis. ke Gratis): karyawan yang tidak kebagian jatah kursi tidak bisa masuk
+        if (! PlanLimits::hasSeat($tenant, $request->user()?->id, TenantContext::role())) {
             return redirect()->route('billing.expired');
         }
 

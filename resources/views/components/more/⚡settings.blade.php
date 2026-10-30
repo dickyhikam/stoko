@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\BusinessType;
 use App\Support\TenantContext;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -13,6 +14,8 @@ class extends Component
     public string $name = '';
     public string $phone = '';
     public string $address = '';
+    public ?float $latitude = null;
+    public ?float $longitude = null;
     public string $receipt_footer = '';
 
     public function mount(): void
@@ -21,6 +24,8 @@ class extends Component
         $this->name = $t->name;
         $this->phone = (string) $t->phone;
         $this->address = (string) $t->address;
+        $this->latitude = $t->latitude !== null ? (float) $t->latitude : null;
+        $this->longitude = $t->longitude !== null ? (float) $t->longitude : null;
         $this->receipt_footer = (string) $t->receipt_footer;
     }
 
@@ -30,6 +35,8 @@ class extends Component
             'name'           => ['required', 'string', 'min:2'],
             'phone'          => ['nullable', 'string', 'max:30'],
             'address'        => ['nullable', 'string', 'max:200'],
+            'latitude'       => ['nullable', 'numeric', 'between:-90,90'],
+            'longitude'      => ['nullable', 'numeric', 'between:-180,180'],
             'receipt_footer' => ['nullable', 'string', 'max:300'],
         ], [], [
             'name'           => 'Nama toko',
@@ -44,33 +51,37 @@ class extends Component
 
         $this->dispatch('toast', message: 'Pengaturan tersimpan');
     }
+
+    public function with(): array
+    {
+        return [
+            'storeTerm' => BusinessType::term('store'),
+        ];
+    }
 };
 ?>
 
 <div class="space-y-4">
     <div class="flex items-center gap-2">
-        <a href="{{ route('more') }}" wire:navigate class="tap w-9 h-9 rounded-full bg-surface-soft flex items-center justify-center">
+        <a href="{{ route('more') }}" wire:navigate class="tap w-10 h-10 rounded-2xl bg-white border border-forest-900/5 hover:border-forest-900/15 transition flex items-center justify-center">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M15 6l-6 6 6 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </a>
-        <h1 class="text-[22px] font-semibold">Pengaturan Toko</h1>
+        <h1 class="text-[24px] font-bold tracking-[-0.02em]">Pengaturan {{ $storeTerm }}</h1>
     </div>
 
-    <form wire:submit="save" class="rounded-lg bg-surface border border-line p-4 space-y-3">
+    <form wire:submit="save" class="rounded-[22px] bg-white border border-forest-900/5 shadow-[0_1px_2px_rgba(12,38,41,0.04)] p-4 space-y-3">
         <label class="block">
-            <span class="text-sm font-medium">Nama toko</span>
-            <input type="text" wire:model.blur="name" class="mt-1 block w-full h-11 rounded-md border-line bg-surface focus:border-primary focus:ring-primary">
-            @error('name') <span class="text-danger text-xs">{{ $message }}</span> @enderror
+            <span class="text-[13px] font-semibold text-forest-900/80">Nama {{ mb_strtolower($storeTerm) }}<x-ui.req /></span>
+            <input type="text" wire:model.blur="name" class="mt-1 block w-full h-12 rounded-xl border-forest-900/10 bg-white placeholder:text-forest-900/35 transition hover:border-forest-900/25 focus:border-forest-900 focus:ring-4 focus:ring-zest/50">
+            @error('name') <span class="text-rose-600 text-xs font-medium mt-1 inline-block">{{ $message }}</span> @enderror
         </label>
 
         <label class="block">
-            <span class="text-sm font-medium">Nomor HP</span>
-            <input type="tel" wire:model.blur="phone" class="mt-1 block w-full h-11 rounded-md border-line bg-surface focus:border-primary focus:ring-primary">
+            <span class="text-[13px] font-semibold text-forest-900/80">Nomor HP</span>
+            <input type="tel" wire:model.blur="phone" class="mt-1 block w-full h-12 rounded-xl border-forest-900/10 bg-white placeholder:text-forest-900/35 transition hover:border-forest-900/25 focus:border-forest-900 focus:ring-4 focus:ring-zest/50">
         </label>
 
-        <label class="block">
-            <span class="text-sm font-medium">Alamat</span>
-            <input type="text" wire:model.blur="address" class="mt-1 block w-full h-11 rounded-md border-line bg-surface focus:border-primary focus:ring-primary">
-        </label>
+        <x-ui.address-map :optional="false" />
 
         <label class="block">
             <span class="text-sm font-medium flex items-center justify-between">
@@ -81,16 +92,26 @@ class extends Component
                       rows="3"
                       maxlength="300"
                       placeholder="Contoh: Terima kasih sudah belanja. Barang yang sudah dibeli tidak dapat ditukar."
-                      class="mt-1 block w-full rounded-md border-line bg-surface focus:border-primary focus:ring-primary text-sm"></textarea>
+                      class="mt-1 block w-full rounded-xl border-forest-900/10 bg-white placeholder:text-forest-900/35 transition hover:border-forest-900/25 focus:border-forest-900 focus:ring-4 focus:ring-zest/50 text-sm"></textarea>
             <span class="text-[11px] text-muted block mt-1">
                 Muncul di bawah struk. Boleh berisi ucapan terima kasih, jam buka, atau kebijakan toko. Kosongkan jika tidak ingin tampil.
             </span>
-            @error('receipt_footer') <span class="text-danger text-xs">{{ $message }}</span> @enderror
+            @error('receipt_footer') <span class="text-rose-600 text-xs font-medium mt-1 inline-block">{{ $message }}</span> @enderror
         </label>
+
+        <a href="{{ route('more.receipt') }}" wire:navigate
+           class="flex items-center gap-3 rounded-xl border border-forest-900/10 hover:border-forest-900/25 px-3.5 py-3 transition">
+            <span class="w-9 h-9 shrink-0 rounded-xl bg-zest-soft text-forest-800 flex items-center justify-center"><x-icon name="receipt" class="w-[18px] h-[18px]" /></span>
+            <span class="min-w-0 flex-1">
+                <span class="block text-[14px] font-semibold">Tampilan struk</span>
+                <span class="block text-[12px] text-muted">Logo, ukuran kertas, QR, dan info yang dicetak</span>
+            </span>
+            <x-icon name="chevron-right" class="w-4 h-4 text-forest-900/40" />
+        </a>
 
         {{-- Preview struk mini --}}
         @if(trim($receipt_footer) !== '')
-            <div class="rounded-md bg-surface-soft p-3 border border-dashed border-line">
+            <div class="rounded-xl bg-canvas hover:bg-forest-900/[0.06] transition p-3 border border-dashed border-line">
                 <div class="text-[11px] text-muted font-medium mb-2">Preview struk</div>
                 <div class="font-mono text-[11px] leading-relaxed text-center whitespace-pre-line border-t border-dashed border-line pt-2">{{ $receipt_footer }}</div>
             </div>
@@ -102,4 +123,15 @@ class extends Component
             <span wire:loading wire:target="save">Menyimpan…</span>
         </button>
     </form>
+
+    {{-- QRIS sekarang diatur bersama metode bayar lain --}}
+    <a href="{{ route('more.payments') }}" wire:navigate
+       class="flex items-center gap-3 rounded-[22px] bg-white border border-forest-900/5 hover:border-forest-900/15 p-4 transition">
+        <span class="w-10 h-10 shrink-0 rounded-xl bg-zest-soft text-forest-800 flex items-center justify-center"><x-icon name="qr" class="w-5 h-5" /></span>
+        <span class="min-w-0 flex-1">
+            <span class="block font-semibold">QRIS & metode pembayaran</span>
+            <span class="block text-xs text-muted">Gambar QRIS, rekening transfer, dan kartu</span>
+        </span>
+        <x-icon name="chevron-right" class="w-4 h-4 text-forest-900/40" />
+    </a>
 </div>

@@ -77,4 +77,26 @@ class ReportsTest extends TestCase
             ->test('reports.index')
             ->assertSee('Belum ada transaksi');
     }
+
+    public function test_laporan_grafik_dan_perbandingan_periode_sebelumnya(): void
+    {
+        $this->travelTo(now()->setTime(15, 0));
+        [$user] = $this->makeUserWithTenant('owner');
+
+        $this->createSale(30000, 500, 3);
+        $this->createSale(10000, 500, 1)->forceFill(['created_at' => now()->subDay()->setTime(10, 0)])->save();
+        // Kemarin setelah jam sekarang: tidak ikut pembanding "sampai jam yang sama"
+        $this->createSale(90000, 500, 1)->forceFill(['created_at' => now()->subDay()->setTime(20, 0)])->save();
+
+        $c = Livewire::actingAs($user)->test('reports.index');
+        $this->assertSame(200, $c->viewData('delta'));         // 30.000 vs 10.000
+        $this->assertSame(3, $c->viewData('itemsSold'));
+        $this->assertSame(30000, $c->viewData('chart')->firstWhere('label', '15')['value']);
+        $c->assertSee('+200% vs kemarin');
+
+        $c->set('range', 'week');
+        $this->assertCount(7, $c->viewData('chart'));
+        $c->set('range', 'month');
+        $this->assertCount(now()->daysInMonth, $c->viewData('chart'));
+    }
 }

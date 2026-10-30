@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\BusinessType;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
 use Livewire\Attributes\Layout;
@@ -21,10 +22,10 @@ class extends Component
 ?>
 
 <div class="space-y-4">
-    <h1 class="text-[22px] font-semibold">Lainnya</h1>
+    <h1 class="text-[24px] font-bold tracking-[-0.02em]">Lainnya</h1>
 
     {{-- Profile card --}}
-    <div class="rounded-lg bg-surface border border-line p-4 flex items-center gap-3">
+    <div class="rounded-[22px] bg-white border border-forest-900/5 shadow-[0_1px_2px_rgba(12,38,41,0.04)] p-4 flex items-center gap-3">
         <div class="w-12 h-12 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-lg">
             {{ strtoupper(substr(auth()->user()->name, 0, 1)) }}
         </div>
@@ -37,26 +38,30 @@ class extends Component
 
     {{-- Menu --}}
     @php
-        $isOwner = ($currentRole ?? '') === 'owner';
+        $role = $currentRole ?? '';
+        $isOwner = $role === 'owner';
         $canMultiOutlet = $currentTenant && \App\Support\PlanLimits::can($currentTenant, 'multi_outlet');
         $items = collect([
-            ['route' => 'customers',      'label' => 'Pelanggan',          'desc' => 'Daftar & hutang pelanggan',  'icon' => 'people', 'owner' => false, 'show' => true],
-            ['route' => 'suppliers',      'label' => 'Supplier',           'desc' => 'Daftar pemasok barang',      'icon' => 'people', 'owner' => false, 'show' => true],
-            ['route' => 'purchases',      'label' => 'Pembelian',          'desc' => 'Catat restok dari supplier', 'icon' => 'box',    'owner' => false, 'show' => true],
-            ['route' => 'opname',         'label' => 'Stok Opname',        'desc' => 'Audit fisik vs sistem',      'icon' => 'box',    'owner' => false, 'show' => true],
-            ['route' => 'reports.stock',  'label' => 'Riwayat Stok',       'desc' => 'Pergerakan stok masuk/keluar','icon' => 'chart', 'owner' => false, 'show' => true],
-            ['route' => 'outlets.create', 'label' => 'Tambah Outlet',      'desc' => 'Buat outlet/cabang baru',    'icon' => 'shop',   'owner' => true,  'show' => $canMultiOutlet],
-            ['route' => 'more.settings',  'label' => 'Pengaturan Toko',    'desc' => 'Nama, alamat, kontak',       'icon' => 'shop',   'owner' => true,  'show' => true],
-            ['route' => 'more.users',     'label' => 'Kasir & Admin',      'desc' => 'Atur siapa yang bisa pakai', 'icon' => 'people', 'owner' => true,  'show' => true],
-            ['route' => 'more.plan',      'label' => 'Paket Langganan',    'desc' => 'Paket aktif & ganti paket',  'icon' => 'star',   'owner' => true,  'show' => true],
-            ['route' => 'billing.history','label' => 'Riwayat Pembayaran', 'desc' => 'Daftar pembayaran toko',     'icon' => 'star',   'owner' => true,  'show' => true],
-        ])->filter(fn($i) => $i['show'] && (!$i['owner'] || $isOwner));
+            ['route' => 'more.payments',  'label' => 'Metode Pembayaran',  'desc' => 'QRIS, transfer & kartu',     'icon' => 'star',   'roles' => ['owner', 'admin'], 'show' => true],
+            ['route' => 'customers',      'label' => 'Pelanggan',          'desc' => 'Daftar & hutang pelanggan',  'icon' => 'people', 'roles' => ['owner', 'admin'], 'show' => true],
+            ['route' => 'suppliers',      'label' => 'Supplier',           'desc' => 'Daftar pemasok barang',      'icon' => 'people', 'roles' => ['owner', 'admin'], 'show' => BusinessType::allows('suppliers')],
+            ['route' => 'purchases',      'label' => 'Pembelian',          'desc' => 'Catat restok dari supplier', 'icon' => 'box',    'roles' => ['owner', 'admin'], 'show' => BusinessType::allows('purchases')],
+            ['route' => 'opname',         'label' => 'Stok Opname',        'desc' => 'Audit fisik vs sistem',      'icon' => 'box',    'roles' => ['owner', 'admin'], 'show' => BusinessType::allows('opname')],
+            ['route' => 'reports.stock',  'label' => 'Riwayat Stok',       'desc' => 'Pergerakan stok masuk/keluar','icon' => 'chart', 'roles' => ['owner', 'admin'], 'show' => BusinessType::allows('stock_movements')],
+            ['route' => 'outlets.create', 'label' => 'Tambah Cabang',      'desc' => 'Cabang dari toko ini',       'icon' => 'shop',   'roles' => ['owner'], 'show' => $canMultiOutlet],
+            ['route' => 'businesses.create', 'label' => 'Tambah Usaha Baru', 'desc' => 'Toko atau warung terpisah', 'icon' => 'shop',   'roles' => ['owner'], 'show' => $canMultiOutlet],
+            ['route' => 'more.settings',  'label' => 'Pengaturan '.BusinessType::term('store'), 'desc' => 'Nama, alamat, kontak, QRIS',       'icon' => 'shop',   'roles' => ['owner'], 'show' => true],
+            ['route' => 'more.receipt',   'label' => 'Tampilan Struk',     'desc' => 'Logo, kertas, QR & info struk', 'icon' => 'shop', 'roles' => ['owner'], 'show' => true],
+            ['route' => 'more.users',     'label' => 'Kasir & Admin',      'desc' => 'Atur siapa yang bisa pakai', 'icon' => 'people', 'roles' => ['owner'], 'show' => true],
+            ['route' => 'more.plan',      'label' => 'Paket Langganan',    'desc' => 'Paket aktif & ganti paket',  'icon' => 'star',   'roles' => ['owner'], 'show' => true],
+            ['route' => 'billing.history','label' => 'Riwayat Pembayaran', 'desc' => 'Daftar pembayaran toko',     'icon' => 'star',   'roles' => ['owner'], 'show' => true],
+        ])->filter(fn($i) => $i['show'] && in_array($role, $i['roles'], true));
     @endphp
 
-    <div class="rounded-lg bg-surface border border-line overflow-hidden divide-y divide-line">
+    <div class="rounded-[22px] bg-white border border-forest-900/5 shadow-[0_1px_2px_rgba(12,38,41,0.04)] overflow-hidden divide-y divide-forest-900/5">
         @foreach($items as $it)
             <a href="{{ route($it['route']) }}" class="tap flex items-center gap-3 px-4 py-3.5">
-                <div class="w-9 h-9 rounded-md bg-surface-soft flex items-center justify-center text-ink">
+                <div class="w-9 h-9 rounded-xl bg-canvas hover:bg-forest-900/[0.06] transition flex items-center justify-center text-ink">
                     @if($it['icon']==='shop')
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="w-5 h-5"><path d="M3 9h18l-1.5-5h-15zM5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9" stroke-linecap="round" stroke-linejoin="round"/></svg>
                     @elseif($it['icon']==='people')
@@ -78,9 +83,23 @@ class extends Component
         @endforeach
     </div>
 
-    <button wire:click="logout" class="tap w-full h-12 rounded-md bg-surface border border-line text-danger font-medium">
+    {{-- Ulangi tur panduan (layar kasir, halaman barang) & daftar langkah awal --}}
+    <form method="post" action="{{ route('guide.reset') }}">@csrf
+        <button type="submit" class="tap w-full rounded-[22px] bg-white border border-forest-900/5 px-4 py-3.5 flex items-center gap-3 text-left">
+            <span class="w-9 h-9 rounded-xl bg-zest-soft text-forest-800 flex items-center justify-center"><x-icon name="sparkles" class="w-[18px] h-[18px]" /></span>
+            <span class="flex-1 min-w-0">
+                <span class="block font-medium text-[15px]">Ulangi panduan</span>
+                <span class="block text-xs text-muted">Tampilkan lagi tur singkat di layar kasir & halaman {{ mb_strtolower(BusinessType::term('product')) }}</span>
+            </span>
+            <x-icon name="refresh" class="w-4 h-4 text-muted" />
+        </button>
+    </form>
+
+    <livewire:ads.slot placement="more" :key="'ad-more'" />
+
+    <button wire:click="logout" class="tap w-full h-12 rounded-xl bg-white border border-forest-900/10 hover:border-forest-900/25 transition text-danger font-medium">
         Keluar
     </button>
 
-    <div class="text-center text-xs text-muted pt-2">Stoko · v0.1</div>
+    <div class="text-center text-xs text-muted pt-2">Tosellba · {{ BusinessType::label() }} · v0.1</div>
 </div>

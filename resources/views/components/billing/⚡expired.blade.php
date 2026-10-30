@@ -1,5 +1,8 @@
 <?php
 
+use App\Models\Customer;
+use App\Models\Product;
+use App\Models\Sale;
 use App\Support\PlanLimits;
 use App\Support\TenantContext;
 use Livewire\Component;
@@ -11,53 +14,218 @@ new
 #[Title('Paket Sudah Habis')]
 class extends Component
 {
+    public function mount(): void
+    {
+        // Halaman ini hanya untuk toko yang paketnya habis. Kalau dibuka manual
+        // (atau dari tab lama setelah bayar) saat paket masih aktif, balik ke beranda.
+        $tenant = TenantContext::current();
+        if ($tenant?->isActive() && PlanLimits::hasSeat($tenant, auth()->id(), TenantContext::role())) {
+            $this->redirectRoute('dashboard', navigate: true);
+        }
+    }
+
     public function with(): array
     {
         return [
             'tenant' => TenantContext::current(),
-            'plans'  => collect(PlanLimits::plans())->except('trial')->all(),
+            'plans'  => PlanLimits::paidPlans(),
+            // Data yang "menunggu" di toko — pengingat bahwa tidak ada yang hilang
+            'stats'  => [
+                'products'  => Product::count(),
+                'sales'     => Sale::count(),
+                'customers' => Customer::count(),
+            ],
         ];
     }
 };
 ?>
 
-<div class="min-h-screen flex items-start sm:items-center justify-center bg-bg px-5 py-10">
-    <div class="w-full max-w-md">
-        <div class="flex items-center justify-between mb-5">
-            <div class="flex items-center gap-2">
-                <div class="w-9 h-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center font-bold">S</div>
-                <div class="font-semibold">Stoko</div>
-            </div>
-            <a href="{{ route('logout') }}"
-               onclick="event.preventDefault(); document.getElementById('lo').submit();"
-               class="text-sm text-muted">Keluar</a>
-            <form id="lo" action="{{ route('logout') }}" method="post" class="hidden">@csrf</form>
-        </div>
+@php
+    $rp = fn ($n) => 'Rp '.number_format((int) $n, 0, ',', '.');
+    $isTrial   = ! $tenant?->subscription_plan || $tenant->subscription_plan === 'trial';
+    $endedAt   = $isTrial ? $tenant?->trial_ends_at : $tenant?->subscription_ends_at;
+    $lastPlan  = \App\Support\PlanLimits::plan($tenant?->subscription_plan ?: 'trial')['name'] ?? '';
+    $isOwner   = \App\Support\TenantContext::role() === 'owner';
+    $firstName = explode(' ', auth()->user()->name)[0];
+    $featureLabels = config('plans.features', []);
+    // Toko aktif tapi karyawan ini tidak kebagian jatah (mis. toko turun ke Paket Gratis)
+    $noSeat    = $tenant?->isActive();
+    $suspended = $tenant?->isSuspended();
+@endphp
 
-        <div class="rounded-lg bg-warning/10 border border-warning/30 p-5">
-            <div class="w-10 h-10 rounded-md bg-warning text-white flex items-center justify-center mb-3">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5"><path d="M12 9v4 M12 17h.01 M10.3 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            </div>
-            <h1 class="text-[20px] font-semibold leading-tight">Paket {{ $tenant?->name ?? 'Toko' }} sudah habis</h1>
-            <p class="text-muted text-sm mt-1">Untuk lanjut pakai aplikasi, silakan pilih paket di bawah ini.</p>
+<x-layouts.auth>
+    <x-slot:topAction>
+        <div class="flex items-center gap-1.5 rounded-full border border-forest-900/10 bg-white/70 p-1">
+            <span class="w-8 h-8 rounded-full bg-zest text-forest-900 flex items-center justify-center text-[13px] font-bold">{{ mb_strtoupper(mb_substr($firstName, 0, 1)) }}</span>
+            <span class="hidden xs:block text-[13px] font-medium pr-1">Halo, {{ $firstName }}</span>
+            <form method="POST" action="{{ route('logout') }}">
+                @csrf
+                <button type="submit" class="h-8 px-3 rounded-full text-[12px] font-medium text-forest-900/55 hover:text-forest-900 hover:bg-forest-900/5 transition">Keluar</button>
+            </form>
         </div>
+    </x-slot:topAction>
 
-        <div class="mt-4 space-y-2">
+    @if($noSeat || $suspended)
+        <div class="auth-anim auth-anim-1">
+            <span class="inline-flex items-center gap-2 text-[12px] font-semibold px-3 py-1 rounded-full border {{ $suspended ? 'text-rose-700 bg-rose-50 border-rose-200' : 'text-amber-800 bg-amber-100 border-amber-200' }}">
+                <x-icon :name="$suspended ? 'ban' : 'lock'" class="w-3.5 h-3.5" />
+                {{ $suspended ? 'Toko disuspend' : 'Paket '.$lastPlan }}
+            </span>
+            <h1 class="mt-4 text-[30px] sm:text-[34px] leading-[1.1] font-bold tracking-[-0.025em]">
+                {{ $suspended ? $tenant->name.' sedang disuspend' : 'Akun Anda belum bisa masuk ke '.$tenant->name }}
+            </h1>
+            <p class="mt-2 text-[15px] text-forest-900/55">
+                @if($suspended)
+                    Akses toko dihentikan sementara oleh tim Tosellba. Data tetap aman. Hubungi kami untuk informasi lebih lanjut.
+                @else
+                    {{ $tenant->name }} memakai Paket {{ $lastPlan }} yang hanya untuk pemilik toko. Minta pemilik naik ke Paket Lengkap supaya kasir & admin bisa masuk lagi.
+                @endif
+            </p>
+            <a href="{{ route('dashboard') }}" class="mt-6 inline-flex items-center gap-1.5 text-[13px] font-semibold text-forest-900 underline decoration-zest decoration-2 underline-offset-4">Cek lagi</a>
+        </div>
+    @else
+    <div class="auth-anim auth-anim-1">
+        <span class="inline-flex items-center gap-2 text-[12px] font-semibold text-amber-800 bg-amber-100 border border-amber-200 px-3 py-1 rounded-full">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2" stroke-linecap="round"/></svg>
+            {{ $isTrial ? 'Masa trial berakhir' : 'Paket '.$lastPlan.' berakhir' }}
+            @if($endedAt) · {{ $endedAt->translatedFormat('j M Y') }} @endif
+        </span>
+        <h1 class="mt-4 text-[30px] sm:text-[34px] leading-[1.1] font-bold tracking-[-0.025em]">
+            Paket {{ $tenant?->name ?? 'toko' }} sudah habis
+        </h1>
+        <p class="mt-2 text-[15px] text-forest-900/55">
+            @if($isOwner)
+                Data toko tetap aman. Pilih paket di bawah untuk lanjut jualan.
+            @else
+                Data toko tetap aman. Minta pemilik toko memperpanjang paket supaya Anda bisa lanjut jualan.
+            @endif
+        </p>
+    </div>
+
+    @if($isOwner)
+        <div class="mt-7 space-y-3">
             @foreach($plans as $key => $p)
+                @php
+                    $popular = true; // hanya ada satu paket berbayar
+                    $limits = $p['limits'] ?? [];
+                    $chips = [
+                        ($limits['products'] ?? null) === null ? 'Barang tanpa batas' : number_format($limits['products'], 0, ',', '.').' barang',
+                        ($limits['kasir'] ?? null) === null ? 'Kasir tanpa batas' : $limits['kasir'].' kasir',
+                    ];
+                    foreach (($p['features'] ?? []) as $f => $on) {
+                        if ($on && $f !== 'print_receipt') $chips[] = $featureLabels[$f] ?? $f;
+                    }
+                @endphp
                 <a href="{{ route('billing.checkout', ['plan' => $key]) }}"
-                   class="tap w-full flex items-center justify-between rounded-lg border-2 border-line bg-surface p-4 hover:border-primary">
-                    <div>
-                        <div class="font-semibold">{{ $p['name'] }}</div>
-                        <div class="text-muted text-[13px] mt-0.5">{{ $p['desc'] }}</div>
+                   class="auth-anim auth-anim-{{ min($loop->index + 2, 5) }} group relative block rounded-[22px] border p-5 transition-all duration-300
+                          {{ $popular ? 'bg-forest-900 border-forest-900 text-white shadow-xl shadow-forest-900/20' : 'bg-white border-forest-900/10 hover:border-forest-900/30 hover:-translate-y-0.5' }}">
+                    @if($popular)
+                        @php $pr = \App\Support\PlanLimits::pricing($key, $tenant); @endphp
+                        @if($pr['discounted'])
+                            <span class="absolute -top-2.5 left-5 px-2.5 py-0.5 rounded-full bg-zest text-forest-900 text-[10px] font-bold tracking-wide uppercase">{{ $pr['locked'] ? 'Harga Anda' : $pr['label'] }}</span>
+                        @endif
+                    @endif
+
+                    <div class="flex items-start justify-between gap-4">
+                        <div class="min-w-0">
+                            <div class="font-bold text-[17px]">Paket {{ $p['name'] }}</div>
+                            <div class="mt-0.5 text-[13px] {{ $popular ? 'text-white/60' : 'text-forest-900/55' }}">{{ $p['desc'] }}</div>
+                        </div>
+                        <div class="text-right shrink-0">
+                            <x-plan-price :plan="$key" :tenant="$tenant" :dark="$popular" size="sm" :show-label="false" />
+                        </div>
                     </div>
-                    <div class="text-right">
-                        <div class="font-semibold text-primary text-sm">{{ $p['price_label'] }}</div>
-                        <div class="text-[11px] text-primary mt-1">Pilih</div>
+
+                    <div class="mt-4 flex items-end justify-between gap-3">
+                        <div class="flex flex-wrap gap-1.5">
+                            @foreach($chips as $chip)
+                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] {{ $popular ? 'bg-white/10 text-white/80' : 'bg-canvas text-forest-900/60' }}">
+                                    <svg class="w-3 h-3 shrink-0 {{ $popular ? 'text-zest' : 'text-forest-700' }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l4 4L19 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                                    {{ $chip }}
+                                </span>
+                            @endforeach
+                        </div>
+                        <span class="w-10 h-10 shrink-0 rounded-full flex items-center justify-center transition-transform duration-300 group-hover:translate-x-0.5
+                                     {{ $popular ? 'bg-zest text-forest-900' : 'bg-forest-900 text-zest' }}">
+                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12h14M13 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        </span>
                     </div>
                 </a>
             @endforeach
         </div>
 
-        <p class="mt-5 text-center text-xs text-muted">Butuh bantuan? Hubungi tim Stoko.</p>
-    </div>
-</div>
+        @if($plans)
+            <div class="auth-anim auth-anim-6 mt-3"><livewire:billing.voucher /></div>
+        @endif
+
+        <p class="auth-anim auth-anim-6 mt-6 text-center text-[12px] text-forest-900/45">
+            Paket aktif 30 hari sejak pembayaran terkonfirmasi.
+            <a href="{{ route('billing.history') }}" class="font-semibold text-forest-900/70 underline decoration-zest decoration-2 underline-offset-4 hover:text-forest-900">Riwayat pembayaran</a>
+        </p>
+    @else
+        <div class="auth-anim auth-anim-2 mt-7 rounded-[22px] bg-white border border-forest-900/10 p-5 flex items-start gap-4">
+            <span class="w-11 h-11 shrink-0 rounded-full bg-zest-soft text-forest-800 flex items-center justify-center">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="8" r="3.2"/><path d="M4 21c0-4 3.5-6 8-6s8 2 8 6"/></svg>
+            </span>
+            <div>
+                <div class="font-bold text-[15px]">Hanya pemilik toko yang bisa membayar</div>
+                <p class="mt-1 text-[13px] text-forest-900/55 leading-relaxed">
+                    Setelah paket diperpanjang, muat ulang halaman ini dan Anda bisa langsung masuk lagi.
+                </p>
+                <a href="{{ route('dashboard') }}" class="mt-3 inline-flex items-center gap-1.5 text-[13px] font-semibold text-forest-900 underline decoration-zest decoration-2 underline-offset-4">
+                    Cek lagi
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </a>
+            </div>
+        </div>
+    @endif
+
+    @endif
+
+    {{-- ===== Panel kanan ===== --}}
+    <x-slot:aside>
+        <div class="auth-anim auth-anim-2 relative w-24 h-24">
+            <span class="absolute inset-0 rounded-[28px] bg-zest/20 rotate-6"></span>
+            <span class="relative w-24 h-24 rounded-[28px] bg-zest text-forest-900 flex items-center justify-center shadow-2xl shadow-zest/20">
+                <svg class="w-11 h-11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">
+                    <path d="M3 9h18l-1.5-5h-15zM5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9"/><path d="M10 20v-5h4v5"/>
+                </svg>
+            </span>
+        </div>
+
+        <h2 class="auth-anim auth-anim-3 mt-10 text-[40px] xl:text-[48px] font-bold leading-[1.05] tracking-[-0.025em]">
+            Toko Anda<br><span class="text-zest">tinggal satu langkah lagi.</span>
+        </h2>
+        <p class="auth-anim auth-anim-4 mt-5 text-white/65 text-[17px] leading-relaxed max-w-md">
+            Semua data tersimpan utuh dan siap dipakai lagi begitu paket aktif.
+        </p>
+
+        <div class="auth-anim auth-anim-5 mt-10 grid grid-cols-3 gap-3 max-w-md">
+            @foreach([
+                [number_format($stats['products'], 0, ',', '.'), 'Barang'],
+                [number_format($stats['sales'], 0, ',', '.'), 'Transaksi'],
+                [number_format($stats['customers'], 0, ',', '.'), 'Pelanggan'],
+            ] as $s)
+                <div class="rounded-2xl bg-white/5 border border-white/10 p-4">
+                    <div class="text-[26px] font-extrabold tracking-tight leading-none">{{ $s[0] }}</div>
+                    <div class="mt-1.5 text-[12px] text-white/55">{{ $s[1] }}</div>
+                </div>
+            @endforeach
+        </div>
+
+        <ul class="auth-anim auth-anim-6 mt-8 max-w-md space-y-3">
+            @foreach([
+                'Data barang, stok & laporan tidak dihapus',
+                'Aktif lagi otomatis setelah pembayaran terkonfirmasi',
+                'Bisa ganti paket kapan saja',
+            ] as $item)
+                <li class="flex items-center gap-3 text-[14px] text-white/80">
+                    <span class="w-5 h-5 shrink-0 rounded-full bg-zest text-forest-900 flex items-center justify-center">
+                        <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2"><path d="M5 12l4 4L19 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </span>
+                    {{ $item }}
+                </li>
+            @endforeach
+        </ul>
+    </x-slot:aside>
+</x-layouts.auth>

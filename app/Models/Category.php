@@ -10,7 +10,19 @@ class Category extends Model
 {
     use BelongsToTenant;
 
-    protected $fillable = ['tenant_id', 'name'];
+    public const MODE_GRID = 'grid';
+    public const MODE_PRASMANAN = 'prasmanan';
+
+    protected $fillable = ['tenant_id', 'name', 'display_mode'];
+
+    protected $attributes = [
+        'display_mode' => self::MODE_GRID,
+    ];
+
+    public function isPrasmanan(): bool
+    {
+        return $this->display_mode === self::MODE_PRASMANAN;
+    }
 
     public function products(): HasMany
     {
