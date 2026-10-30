@@ -61,6 +61,8 @@ Route::livewire('/testimoni/{token}', 'testimonial-submit')->name('testimonial.s
 // Webhook pembayaran langganan (tanpa login & tanpa CSRF; keaslian dicek lewat signature_key)
 Route::post('/billing/midtrans/notification', \App\Http\Controllers\MidtransWebhookController::class)
     ->name('billing.midtrans.notify')->middleware('throttle:120,1');
+Route::post('/billing/duitku/callback', \App\Http\Controllers\DuitkuCallbackController::class)
+    ->name('billing.duitku.callback')->middleware('throttle:120,1');
 
 // Pesan dari meja (scan QR, tanpa login). Token meja menentukan warungnya.
 Route::livewire('/m/{token}', 'self-order.menu')->name('self-order')->middleware('throttle:60,1');

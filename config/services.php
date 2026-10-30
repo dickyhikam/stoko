@@ -26,6 +26,14 @@ return [
         'demo_enabled' => env('PAYMENT_DEMO_ENABLED', env('APP_ENV') !== 'production'),
     ],
 
+    // Duitku POP: halaman bayar Duitku + callback. Diutamakan kalau aktif bersamaan dengan Midtrans.
+    'duitku' => [
+        'enabled'       => env('DUITKU_ENABLED', false),
+        'merchant_code' => env('DUITKU_MERCHANT_CODE'),
+        'api_key'       => env('DUITKU_API_KEY'),
+        'sandbox'       => env('DUITKU_SANDBOX', true),
+    ],
+
     'midtrans' => [
         'enabled'       => env('MIDTRANS_ENABLED', false),
         'server_key'    => env('MIDTRANS_SERVER_KEY'),

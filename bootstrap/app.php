@@ -30,7 +30,7 @@ return Application::configure(basePath: dirname(__DIR__))
             : route('dashboard'));
 
         // Midtrans memanggil dari server mereka (tanpa token CSRF); keasliannya dicek lewat signature_key
-        $middleware->validateCsrfTokens(except: ['billing/midtrans/notification']);
+        $middleware->validateCsrfTokens(except: ['billing/midtrans/notification', 'billing/duitku/callback']);
 
         $middleware->alias([
             'tenant'       => \App\Http\Middleware\ResolveTenant::class,

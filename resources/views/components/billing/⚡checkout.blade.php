@@ -262,12 +262,12 @@ class extends Component
                 <span wire:loading wire:target="markPaidDemo">Memproses…</span>
             </button>
         @elseif($payment?->redirect_url)
-            {{-- Halaman bayar Midtrans (QRIS, e-wallet, VA, kartu). Setelah bayar kembali ke billing.finish --}}
+            {{-- Halaman bayar Duitku / Midtrans (QRIS, e-wallet, VA, kartu). Setelah bayar kembali ke billing.finish --}}
             <a href="{{ $payment->redirect_url }}"
                class="tap mt-4 w-full h-12 rounded-md bg-primary hover:bg-primary-hover text-white font-semibold flex items-center justify-center">
                 Lanjut Bayar
             </a>
-            <p class="mt-2 text-center text-[12px] text-muted">QRIS, GoPay, ShopeePay, transfer bank (VA), atau kartu. Diproses oleh Midtrans.</p>
+            <p class="mt-2 text-center text-[12px] text-muted">QRIS, e-wallet, transfer bank (VA), atau kartu. Diproses oleh {{ $payment->gateway === 'duitku' ? 'Duitku' : 'Midtrans' }}.</p>
         @else
             {{-- Gateway belum dipasang (atau order belum punya halaman bayar) --}}
             <div class="mt-4 rounded-lg bg-warning/10 border border-warning/30 p-4 text-[13px] text-warning">

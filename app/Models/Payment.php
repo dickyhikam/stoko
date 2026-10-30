@@ -12,7 +12,7 @@ class Payment extends Model
 
     protected $fillable = [
         'tenant_id', 'order_id', 'plan', 'voucher_id', 'amount', 'discount', 'days',
-        'status', 'gateway', 'snap_token', 'redirect_url', 'payment_type', 'gateway_status', 'paid_at',
+        'status', 'gateway', 'snap_token', 'reference', 'redirect_url', 'payment_type', 'gateway_status', 'paid_at',
     ];
 
     protected $casts = [

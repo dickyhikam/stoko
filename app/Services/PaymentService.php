@@ -14,6 +14,8 @@ use Illuminate\Support\Str;
 
 /**
  * Pembayaran langganan.
+ * - Duitku POP (DUITKU_ENABLED=true): pemilik dibawa ke halaman bayar Duitku,
+ *   status lunas datang dari callback (handleDuitkuCallback) atau cek status (syncStatus).
  * - Midtrans Snap (MIDTRANS_ENABLED=true): pemilik dibawa ke halaman bayar Midtrans,
  *   status lunas datang dari webhook (handleNotification) atau cek status (syncStatus).
  * - Demo (PAYMENTS_DEMO_ENABLED=true): tombol "Tandai Sudah Bayar" untuk development.
@@ -51,7 +53,7 @@ class PaymentService
             return $this->redeemFree($tenant, $plan, $voucher, $quote);
         }
 
-        $midtransEnabled = (bool) config('services.midtrans.enabled', false);
+        $gateway = $this->gateway();
 
         abort_if(! $this->available(), 503,
             'Pembayaran belum tersedia. Hubungi tim Tosellba.');
@@ -65,13 +67,15 @@ class PaymentService
             'discount'   => $quote['discount'],
             'days'       => $quote['days'],
             'status'     => 'pending',
-            'gateway'    => $midtransEnabled ? 'midtrans' : 'demo',
-            'snap_token' => $midtransEnabled ? null : 'DEMO-' . Str::random(20),
+            'gateway'    => $gateway,
+            'snap_token' => $gateway === 'demo' ? 'DEMO-' . Str::random(20) : null,
         ]);
 
-        if ($midtransEnabled) {
-            $this->createSnapTransaction($payment, $tenant, $planConfig['name']);
-        }
+        match ($gateway) {
+            'duitku'   => $this->createDuitkuInvoice($payment, $tenant, $planConfig['name']),
+            'midtrans' => $this->createSnapTransaction($payment, $tenant, $planConfig['name']),
+            default    => null,
+        };
 
         return $payment;
     }
@@ -106,10 +110,20 @@ class PaymentService
         });
     }
 
-    /** Ada jalur bayar (Midtrans atau demo)? Voucher Rp 0 tetap bisa dipakai tanpa keduanya. */
+    /** Ada jalur bayar (Duitku, Midtrans, atau demo)? Voucher Rp 0 tetap bisa dipakai tanpa semuanya. */
     public function available(): bool
     {
-        return (bool) config('services.midtrans.enabled', false) || (bool) config('services.payments.demo_enabled', false);
+        return $this->gateway() !== 'demo' || (bool) config('services.payments.demo_enabled', false);
+    }
+
+    /** Gateway untuk tagihan baru: Duitku diutamakan, lalu Midtrans, selain itu demo. */
+    private function gateway(): string
+    {
+        return match (true) {
+            (bool) config('services.duitku.enabled', false)   => 'duitku',
+            (bool) config('services.midtrans.enabled', false) => 'midtrans',
+            default                                           => 'demo',
+        };
     }
 
     private function assertUsable(Voucher $voucher, Tenant $tenant, string $plan): void
@@ -167,6 +181,122 @@ class PaymentService
     }
 
     /**
+     * Buat invoice Duitku POP; URL halaman bayar & reference disimpan di payment.
+     * Signature header: HMAC-SHA256(merchantCode + timestamp, apiKey), timestamp dalam milidetik.
+     */
+    private function createDuitkuInvoice(Payment $payment, Tenant $tenant, string $planName): void
+    {
+        $owner = $tenant->owner;
+        $merchantCode = (string) config('services.duitku.merchant_code');
+        $timestamp = (string) (int) round(microtime(true) * 1000);
+
+        $response = Http::withHeaders([
+                'x-duitku-signature'    => hash_hmac('sha256', $merchantCode.$timestamp, (string) config('services.duitku.api_key')),
+                'x-duitku-timestamp'    => $timestamp,
+                'x-duitku-merchantcode' => $merchantCode,
+            ])
+            ->acceptJson()
+            ->timeout(15)
+            ->post($this->duitkuApiUrl().'/api/merchant/createInvoice', array_filter([
+                'paymentAmount'   => $payment->amount,
+                'merchantOrderId' => $payment->order_id,
+                'productDetails'  => mb_substr('Tosellba '.$planName.' '.$payment->days.' hari'.($payment->discount ? ' (voucher)' : ''), 0, 255),
+                'email'           => $owner?->email ?: config('mail.from.address'),
+                'phoneNumber'     => $owner?->phone ?: $tenant->phone,
+                'customerVaName'  => mb_substr($tenant->name, 0, 20),
+                'callbackUrl'     => route('billing.duitku.callback'),
+                'returnUrl'       => route('billing.finish'),
+                'expiryPeriod'    => Payment::EXPIRES_HOURS * 60,
+            ], fn ($v) => $v !== null && $v !== ''));
+
+        if (! $response->successful() || $response->json('statusCode') !== '00' || ! $response->json('paymentUrl')) {
+            Log::warning('Duitku createInvoice gagal', ['order_id' => $payment->order_id, 'status' => $response->status(), 'body' => $response->json() ?? $response->body()]);
+            $payment->forceFill(['status' => 'failed'])->save();
+            abort(502, 'Halaman pembayaran belum bisa dibuka. Coba lagi beberapa saat.');
+        }
+
+        $payment->forceFill([
+            'reference'    => mb_substr((string) $response->json('reference'), 0, 64) ?: null,
+            'redirect_url' => $response->json('paymentUrl'),
+        ])->save();
+    }
+
+    /**
+     * Callback Duitku (POST form). Signature = HMAC-SHA256(merchantCode + amount + merchantOrderId, apiKey);
+     * nominal dicocokkan dengan tagihan. resultCode 00 = lunas; selain itu status dipastikan lewat cek status.
+     *
+     * @return Payment|null  null = tanda tangan/nominal tidak valid
+     */
+    public function handleDuitkuCallback(array $data): ?Payment
+    {
+        $merchantCode = (string) ($data['merchantCode'] ?? '');
+        $amount = (string) ($data['amount'] ?? '');
+        $orderId = (string) ($data['merchantOrderId'] ?? '');
+        $expected = hash_hmac('sha256', $merchantCode.$amount.$orderId, (string) config('services.duitku.api_key'));
+        if ($orderId === '' || $merchantCode !== (string) config('services.duitku.merchant_code')
+            || ! hash_equals($expected, strtolower((string) ($data['signature'] ?? '')))) {
+            return null;
+        }
+
+        // Callback tidak punya TenantContext → query tidak ter-scope tenant, cari langsung lewat order_id
+        $payment = Payment::where('order_id', $orderId)->where('gateway', 'duitku')->first();
+        if (! $payment || (int) round((float) $amount) !== (int) $payment->amount) {
+            return null;
+        }
+
+        $resultCode = (string) ($data['resultCode'] ?? '');
+        $payment->forceFill([
+            'gateway_status' => $resultCode ?: null,
+            'payment_type'   => mb_substr((string) ($data['paymentCode'] ?? ''), 0, 40) ?: $payment->payment_type,
+            'reference'      => mb_substr((string) ($data['reference'] ?? ''), 0, 64) ?: $payment->reference,
+        ])->save();
+
+        if ($resultCode === '00') {
+            $this->markPaid($payment);
+        } else {
+            // Kode gagal di dokumentasi Duitku tidak konsisten (01/02): tanya status resminya sekali
+            $payment = $this->syncStatus($payment);
+        }
+
+        return $payment->fresh();
+    }
+
+    /** Cek status Duitku. Duitku melarang pemanggilan berulang otomatis, jadi dipanggil hemat. */
+    private function syncDuitku(Payment $payment): void
+    {
+        $merchantCode = (string) config('services.duitku.merchant_code');
+        $response = Http::acceptJson()->timeout(10)->post($this->duitkuStatusUrl(), [
+            'merchantCode'    => $merchantCode,
+            'merchantOrderId' => $payment->order_id,
+            'signature'       => hash_hmac('sha256', $merchantCode.$payment->order_id, (string) config('services.duitku.api_key')),
+        ]);
+
+        if (! $response->successful() || (int) round((float) $response->json('amount', 0)) !== (int) $payment->amount) {
+            return;
+        }
+
+        $status = (string) $response->json('statusCode');
+        $payment->forceFill(['gateway_status' => $status ?: null])->save();
+        if ($status === '00') {
+            $this->markPaid($payment);
+        } elseif ($status === '02') {
+            $this->markFailed($payment);
+        }
+    }
+
+    private function duitkuApiUrl(): string
+    {
+        return config('services.duitku.sandbox', true) ? 'https://api-sandbox.duitku.com' : 'https://api-prod.duitku.com';
+    }
+
+    private function duitkuStatusUrl(): string
+    {
+        return config('services.duitku.sandbox', true)
+            ? 'https://sandbox.duitku.com/webapi/api/merchant/transactionStatus'
+            : 'https://passport.duitku.com/webapi/api/merchant/transactionStatus';
+    }
+
+    /**
      * Webhook Midtrans (HTTP notification). Tanda tangan diverifikasi dengan server key,
      * nominal dicocokkan dengan tagihan — data dari luar tidak dipercaya mentah.
      *
@@ -191,10 +321,19 @@ class PaymentService
         return $payment;
     }
 
-    /** Tanya status ke Midtrans (halaman selesai bayar / webhook terlewat). */
+    /** Tanya status ke gateway (halaman selesai bayar / webhook terlewat). */
     public function syncStatus(Payment $payment): Payment
     {
-        if ($payment->gateway !== 'midtrans' || $payment->status !== 'pending') {
+        if ($payment->status !== 'pending') {
+            return $payment;
+        }
+        if ($payment->gateway === 'duitku') {
+            if (config('services.duitku.enabled')) {
+                $this->syncDuitku($payment);
+            }
+            return $payment->fresh();
+        }
+        if ($payment->gateway !== 'midtrans') {
             return $payment;
         }
 

@@ -7,7 +7,7 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
-/** Halaman kembali dari Midtrans. Status lunas tetap dari server (webhook / cek status), bukan dari URL. */
+/** Halaman kembali dari Midtrans / Duitku. Status lunas tetap dari server (webhook / cek status), bukan dari URL. */
 new
 #[Layout('components.layouts.guest')]
 #[Title('Status Pembayaran')]
@@ -16,9 +16,16 @@ class extends Component
     #[Locked]
     public string $orderId = '';
 
-    public function mount(): void
+    public function mount(PaymentService $service): void
     {
-        $this->orderId = (string) request()->query('order_id', '');
+        // Midtrans mengirim ?order_id=, Duitku ?merchantOrderId=
+        $this->orderId = (string) request()->query('order_id', request()->query('merchantOrderId', ''));
+
+        // Duitku melarang cek status berulang: cukup sekali saat kembali, berikutnya menunggu callback
+        $payment = Payment::where('order_id', $this->orderId)->firstOrFail();
+        if ($payment->gateway === 'duitku') {
+            $service->syncStatus($payment);
+        }
     }
 
     public function with(PaymentService $service): array
@@ -26,7 +33,7 @@ class extends Component
         // Payment ter-scope ke toko yang sedang login: order milik toko lain tidak bisa diintip
         $payment = Payment::where('order_id', $this->orderId)->firstOrFail();
 
-        return ['payment' => $service->syncStatus($payment)];
+        return ['payment' => $payment->gateway === 'midtrans' ? $service->syncStatus($payment) : $payment];
     }
 };
 ?>
@@ -46,7 +53,7 @@ class extends Component
         @else
             <div class="mx-auto w-10 h-10 rounded-full border-4 border-forest-900/10 border-t-forest-900 animate-spin"></div>
             <h1 class="mt-4 text-[20px] font-bold">Menunggu pembayaran</h1>
-            <p class="mt-1 text-sm text-muted">Halaman ini otomatis berubah setelah pembayaran diterima. Kalau belum bayar, selesaikan di halaman Midtrans.</p>
+            <p class="mt-1 text-sm text-muted">Halaman ini otomatis berubah setelah pembayaran diterima. Kalau belum bayar, selesaikan di halaman pembayaran.</p>
             @if($payment->redirect_url)
                 <a href="{{ $payment->redirect_url }}" class="tap mt-5 inline-flex h-11 px-5 rounded-full border border-forest-900/15 font-semibold items-center">Buka halaman bayar</a>
             @endif
