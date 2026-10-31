@@ -52,6 +52,28 @@ abstract class TestCase extends BaseTestCase
         return [$user, $tenant];
     }
 
+    /**
+     * Simpan transaksi kasir warung lewat POST /kasir/sync, seperti cart di HP.
+     * $entry menimpa isian bawaan (paid, order_type, label, table_id, later, channel, customer_id, ...).
+     * Mengembalikan hasil transaksi: ['ok' => true, 'sale' => [...]] atau ['ok' => false, 'message' => ...].
+     */
+    protected function fnbCheckout(User $user, array $items, array $entry = [], bool $offline = false, ?int $sentAt = null): array
+    {
+        $sale = $entry + [
+            'uuid'      => (string) Str::uuid(),
+            'tenant_id' => $user->current_tenant_id,
+            'items'     => $items,
+            'method'    => 'tunai',
+            'paid'      => 0,
+            'later'     => false,
+        ];
+
+        return $this->actingAs($user)
+            ->postJson(route('cashier.sync'), ['sales' => [$sale], 'offline' => $offline, 'sent_at' => $sentAt])
+            ->assertOk()
+            ->json('results.0');
+    }
+
     /** Pastikan harga perkenalan sedang berlaku, supaya test tidak bergantung tanggal hari ini. */
     protected function withActivePromo(): void
     {

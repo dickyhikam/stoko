@@ -57,6 +57,14 @@
             .btn-ghost { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.18); }
             .btn-ghost:hover { background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.3); }
 
+            /* Pilihan cara cetak (Android): dialog cetak browser / printer Bluetooth lewat RawBT */
+            .printer-mode { width: 100%; display: flex; justify-content: center; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: rgba(255,255,255,.6); }
+            .seg { display: inline-flex; padding: 3px; border-radius: 999px; background: rgba(255,255,255,.08); }
+            .seg button { height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: rgba(255,255,255,.7); font: inherit; font-weight: 600; cursor: pointer; }
+            .seg button[aria-pressed="true"] { background: #fff; color: #0c2629; }
+            .printer-mode a { color: #cdf065; }
+            [hidden] { display: none !important; }
+
             .stage { display: flex; flex-direction: column; align-items: center; padding: 40px 16px 72px; }
             @media (min-width: 480px) { .stage { zoom: 1.3; } }
 
@@ -139,6 +147,14 @@
             Kirim WA
         </a>
         <a href="{{ url()->previous() }}" class="btn btn-ghost">Tutup</a>
+        <div class="printer-mode" id="printer-mode" hidden>
+            Cetak lewat
+            <span class="seg" role="group" aria-label="Cara cetak di HP ini">
+                <button type="button" data-mode="browser">Dialog cetak</button>
+                <button type="button" data-mode="rawbt">Printer Bluetooth</button>
+            </span>
+            <span id="rawbt-hint" hidden>Butuh aplikasi <a href="https://play.google.com/store/apps/details?id=ru.a402d.rawbtprinter" target="_blank" rel="noopener">RawBT</a> yang sudah terhubung ke printer.</span>
+        </div>
     </div>
 
     <main class="stage printing" id="stage">
@@ -152,6 +168,31 @@
     </main>
 
     <script>
+        // Printer Bluetooth lewat RawBT (Android): kunci & format sama dengan resources/js/receipt-printer.js
+        const ESCPOS = @js($escpos);
+        const KEY = 'tosellba.printer';
+        const android = /Android/i.test(navigator.userAgent);
+        const getMode = () => { try { return android && localStorage.getItem(KEY) === 'rawbt' ? 'rawbt' : 'browser'; } catch (e) { return 'browser'; } };
+        const printReceipt = () => getMode() === 'rawbt'
+            ? (location.href = 'intent:base64,' + ESCPOS + '#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;')
+            : window.print();
+
+        if (android) {
+            const box = document.getElementById('printer-mode');
+            const paint = () => {
+                box.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === getMode())));
+                document.getElementById('rawbt-hint').hidden = getMode() !== 'rawbt';
+            };
+            box.hidden = false;
+            box.addEventListener('click', (e) => {
+                const mode = e.target.closest('[data-mode]')?.dataset.mode;
+                if (! mode) return;
+                try { localStorage.setItem(KEY, mode); } catch (err) {}
+                paint();
+            });
+            paint();
+        }
+
         // Kertas keluar dulu (animasi), baru dialog cetak muncul. Tanpa animasi (reduced motion) langsung cetak.
         const stage = document.getElementById('stage');
         const paper = stage.querySelector('.receipt');
@@ -166,15 +207,15 @@
 
         afterFeed(() => {
             // Auto-trigger print dialog kalau diakses via ?auto=1
-            if (new URLSearchParams(location.search).get('auto') === '1') window.print();
+            if (new URLSearchParams(location.search).get('auto') === '1') printReceipt();
         });
 
         document.querySelector('[data-print]').addEventListener('click', () => {
-            if (reduced) return window.print();
+            if (reduced) return printReceipt();
             stage.classList.remove('reprint');
             void paper.offsetWidth; // mulai ulang animasi
             stage.classList.add('reprint', 'printing');
-            afterFeed(() => window.print());
+            afterFeed(printReceipt);
         });
     </script>
 </body>

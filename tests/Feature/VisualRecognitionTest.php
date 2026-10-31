@@ -148,4 +148,21 @@ class VisualRecognitionTest extends TestCase
         [$kasir] = $this->makeUserWithTenant('kasir');
         $this->actingAs($kasir)->get('/barang')->assertForbidden();
     }
+
+    public function test_warung_tidak_punya_ajari_kamera(): void
+    {
+        // Kasir warung memakai tombol menu, tidak ada mode kenali barang dari kamera
+        [$owner, $tenant] = $this->makeUserWithTenant('owner');
+        $tenant->update(['business_type' => 'fnb']);
+        $mie = $this->product('Mie Ayam', ['track_stock' => false]);
+
+        $this->actingAs($owner)->get(route('products'))->assertOk()
+            ->assertSee('Mie Ayam')
+            ->assertDontSee('aria-label="Ajari kamera"', false);
+
+        Livewire::actingAs($owner)->test('products.index')
+            ->call('saveVisuals', $mie->id, [$this->vec(3)])
+            ->assertForbidden();
+        $this->assertSame(0, ProductVisual::count());
+    }
 }

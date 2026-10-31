@@ -9,7 +9,6 @@ use App\Models\Sale;
 use App\Services\SaleService;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Livewire\Livewire;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -49,12 +48,10 @@ class FnbPosTest extends TestCase
         $l5 = $level->modifiers()->where('name', 'Level 5')->first();
         $bakso = $extra->modifiers()->where('name', 'Bakso')->first();
 
-        $res = Livewire::actingAs($user)->test('fnb.cashier')
-            ->call('checkout', [[
-                'product_id' => $mie->id, 'qty' => 2, 'note' => 'tanpa sayur', 'group_no' => null,
-                'modifiers' => [$l5->id => 1, $bakso->id => 1],
-            ]], 'tunai', 40000, 'takeaway', 'Pak Budi')
-            ->effects['returns'][0] ?? null;
+        $res = $this->fnbCheckout($user, [[
+            'product_id' => $mie->id, 'qty' => 2, 'note' => 'tanpa sayur', 'group_no' => null,
+            'modifiers' => [$l5->id => 1, $bakso->id => 1],
+        ]], ['paid' => 40000, 'order_type' => 'takeaway', 'label' => 'Pak Budi']);
 
         $this->assertTrue($res['ok'] ?? false, json_encode($res));
         $sale = Sale::with('items.modifiers')->first();
@@ -142,9 +139,7 @@ class FnbPosTest extends TestCase
     {
         [$user, , $mie] = $this->warung();
 
-        $res = Livewire::actingAs($user)->test('fnb.cashier')
-            ->call('checkout', [['product_id' => $mie->id, 'qty' => 1, 'modifiers' => []]], 'tunai', 12000)
-            ->effects['returns'][0] ?? null;
+        $res = $this->fnbCheckout($user, [['product_id' => $mie->id, 'qty' => 1, 'modifiers' => []]], ['paid' => 12000]);
 
         $this->assertFalse($res['ok']);
         $this->assertStringContainsString('Level', $res['message']);

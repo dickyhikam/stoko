@@ -110,6 +110,11 @@ Route::middleware('auth')->group(function () {
 
         Route::livewire('/jual',            'sales.pos')->name('pos');
         Route::livewire('/kasir',           'fnb.cashier')->name('fnb.cashier')->middleware('module:fnb_cashier');
+        // Simpan transaksi dari HP: kasir warung (selalu), dan kasir darurat toko saat offline
+        Route::post('/kasir/sync', \App\Http\Controllers\CashierSyncController::class)
+            ->name('cashier.sync')->middleware('throttle:60,1');
+        // Salinan katalog untuk kasir darurat toko (disimpan service worker, dipakai saat offline)
+        Route::get('/jual/katalog', \App\Http\Controllers\PosCatalogController::class)->name('pos.catalog');
         Route::livewire('/jual/{id}',       'sales.detail')->name('sales.detail');
         Route::get('/jual/{id}/struk', [\App\Http\Controllers\ReceiptController::class, 'show'])->name('sales.receipt');
 
@@ -182,6 +187,8 @@ Route::middleware('auth')->group(function () {
 
             // Laporan
             Route::livewire('/laporan',                'reports.index')->name('reports');
+            Route::get('/laporan/unduh', [\App\Http\Controllers\ReportExportController::class, 'excel'])->name('reports.excel');
+            Route::get('/laporan/cetak', [\App\Http\Controllers\ReportExportController::class, 'print'])->name('reports.print');
 
             // Metode bayar kasir (QRIS, transfer, kartu): owner & admin toko
             Route::livewire('/lainnya/pembayaran',     'more.payments')->name('more.payments');

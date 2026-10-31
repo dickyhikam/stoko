@@ -1,6 +1,9 @@
 // Cart kasir F&B — sepenuhnya di sisi client (docs/SPEC.md asumsi #6).
 // Tap menu, topping, dan modifier TIDAK memanggil server. Server hanya dipanggil
-// saat transaksi disimpan ($wire.checkout), dan di sana harga dihitung ulang.
+// saat transaksi disimpan (POST /kasir/sync), dan di sana harga dihitung ulang.
+// Kalau tidak terkirim (offline), transaksi disimpan di HP lewat offline-queue.js.
+
+import { offlineScope, newUuid, sendSales, SendError } from './offline-queue'
 
 const rupiah = (n) => 'Rp ' + new Intl.NumberFormat('id-ID').format(Math.max(0, Math.round(n || 0)))
 
@@ -36,6 +39,7 @@ export function fnbCart(menu, opts = {}) {
         memberOpen: false,
         memberQuery: '',
         memberResults: [],
+        memberHint: '',
         activeCat: menu.categories[0]?.id ?? null,
         search: '',
         lines: [],
@@ -247,7 +251,13 @@ export function fnbCart(menu, opts = {}) {
         // ---------- member (satu request cari; tap di cart tetap tanpa server) ----------
         async searchMembers() {
             const q = this.memberQuery.trim()
+            this.memberHint = ''
             if (q.length < 2) return (this.memberResults = [])
+            if (!navigator.onLine) {
+                this.memberResults = []
+                this.memberHint = 'Cari member butuh internet'
+                return
+            }
             this.memberResults = await this.$wire.searchMembers(q)
         },
         pickMember(m) {
@@ -278,37 +288,86 @@ export function fnbCart(menu, opts = {}) {
         },
 
         // ---------- simpan (satu-satunya request ke server) ----------
+        // Tidak terkirim (offline, sinyal lemah, sesi habis): disimpan di HP, dikirim otomatis nanti.
+        // Ditolak server (stok habis, pilihan wajib kosong, ...): pesan ditampilkan, cart tetap.
         async pay(method, paid, later = false) {
             if (!this.lines.length || this.saving) return
+            const scope = offlineScope()
+            if (!scope) {
+                this.error = 'Muat ulang halaman lalu coba lagi'
+                return
+            }
+            const entry = {
+                uuid: newUuid(),
+                tenant_id: scope.tenant,
+                user_id: scope.user,
+                items: this.payload(),
+                method,
+                paid,
+                order_type: this.orderType,
+                label: this.customerLabel.trim() || null,
+                table_id: Number(this.tableId) || null,
+                later,
+                channel: this.channel,
+                customer_id: this.member?.id ?? null,
+                redeem_points: this.redeemPoints,
+                occurred_at: Date.now(),
+                // Untuk layar berhasil & daftar "belum terkirim" (tidak dipakai server)
+                display: {
+                    total: this.total,
+                    items: this.itemCount,
+                    label: this.customerLabel.trim() || null,
+                    channel: this.activeChannel?.name ?? null,
+                },
+            }
+
             this.saving = true
             this.error = ''
             try {
-                const res = await this.$wire.checkout(
-                    this.payload(),
-                    method,
-                    paid,
-                    this.orderType,
-                    this.customerLabel.trim() || null,
-                    this.tableId || null,
-                    later,
-                    this.channel,
-                    this.member?.id ?? null,
-                    this.redeemPoints,
-                )
+                if (!navigator.onLine) throw new SendError('network')
+                const [res] = await sendSales(scope.url, [entry], false)
                 if (!res?.ok) {
                     this.error = res?.message || 'Transaksi gagal disimpan'
                     return
                 }
-                this.success = res.sale
-                this.cashOpen = false
-                this.qrisOpen = false
-                this.cartOpen = false
-                this.clear()
+                this.done(res.sale)
             } catch (e) {
-                this.error = 'Koneksi bermasalah. Cek internet lalu coba lagi.'
+                if (!(e instanceof SendError)) throw e
+                await this.saveOffline(entry, e.kind)
             } finally {
                 this.saving = false
             }
+        },
+
+        async saveOffline(entry, kind) {
+            const store = this.$store.offline
+            try {
+                await store.queue(entry)
+            } catch (e) {
+                this.error = 'Koneksi bermasalah dan transaksi tidak bisa disimpan di HP. Coba lagi.'
+                return
+            }
+            if (kind === 'auth') store.needLogin = true
+            const d = entry.display
+            this.done({
+                offline: true,
+                needLogin: kind === 'auth',
+                invoice: 'Belum terkirim',
+                total: d.total,
+                change: entry.later || entry.channel ? 0 : Math.max(0, entry.paid - d.total),
+                method: entry.method,
+                open: entry.later,
+                points: 0,
+                channel: d.channel,
+            })
+        },
+
+        done(sale) {
+            this.success = sale
+            this.cashOpen = false
+            this.qrisOpen = false
+            this.cartOpen = false
+            this.clear()
         },
     }
 }

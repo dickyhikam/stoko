@@ -99,7 +99,7 @@ class extends Component
      */
     public function saveVisuals(int $productId, array $vectors): array
     {
-        abort_unless(PlanLimits::can(TenantContext::current(), 'visual_scan'), 403);
+        abort_unless(PlanLimits::can(TenantContext::current(), 'visual_scan') && ! \App\Support\BusinessType::isFnb(), 403);
         $product = Product::findOrFail($productId); // terbatas ke toko aktif (global scope)
         abort_if(count($vectors) < 1 || count($vectors) > VisualMatcher::TEACH_MAX, 422);
 
@@ -190,7 +190,8 @@ class extends Component
             'counts'     => $counts,
             'groupByCategory' => $groupByCategory,
             'visualCounts' => app(VisualMatcher::class)->counts(TenantContext::id()),
-            'canVisual'    => PlanLimits::can(TenantContext::current(), 'visual_scan'),
+            // Kenali dari kamera hanya ada di kasir toko; kasir warung memakai tombol menu
+            'canVisual'    => PlanLimits::can(TenantContext::current(), 'visual_scan') && ! \App\Support\BusinessType::isFnb(),
         ];
     }
 };
@@ -247,6 +248,26 @@ class extends Component
             </a>
         </div>
     </div>
+
+    {{-- Fitur baru "kenali barang dari kamera": banner sampai cara pakainya dibuka atau ditutup --}}
+    @if($canVisual && ! \App\Support\Guide::hasSeen(auth()->user(), 'visual'))
+        <div x-data="{ hide: false }" x-show="! hide" @visual-howto-closed.window="hide = true"
+             class="enter-rise relative overflow-hidden rounded-[22px] bg-forest-900 text-white p-4 pr-12 flex items-start gap-3.5">
+            <span class="w-11 h-11 shrink-0 rounded-2xl bg-zest text-forest-900 flex items-center justify-center"><x-icon name="camera" class="w-5 h-5" /></span>
+            <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span class="text-[10px] font-extrabold tracking-wide px-2 py-0.5 rounded-full bg-zest text-forest-900">BARU</span>
+                    <span class="font-bold text-[15px] leading-snug">Barang tanpa barcode? Ajari kamera</span>
+                </div>
+                <p class="mt-1 text-[13px] text-white/65 leading-snug">Gorengan, rokok ketengan, atau barang curah bisa dikenali kamera HP di layar jual. Mulai dari ikon kamera di tiap barang.</p>
+                <button type="button" @click="$dispatch('visual-howto')" class="tap mt-3 h-9 px-4 rounded-full bg-zest hover:bg-zest-hover text-forest-900 text-[13px] font-semibold transition">Lihat caranya</button>
+            </div>
+            <button type="button" @click="hide = true; $dispatch('visual-howto-dismiss')" aria-label="Tutup"
+                    class="absolute top-3 right-3 w-8 h-8 rounded-full text-white/50 hover:text-white hover:bg-white/10 flex items-center justify-center">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6 6 18" stroke-linecap="round"/></svg>
+            </button>
+        </div>
+    @endif
 
     {{-- ===== Ringkasan stok = filter ===== --}}
     @if($filters->count() > 1)
@@ -599,48 +620,58 @@ class extends Component
         </div>
     </div>
 
-    {{-- ===== Ajari kamera: ambil beberapa foto barang dari berbagai sisi ===== --}}
-    <div x-data="visualTeacher()" @teach-visual.window="start($event.detail)" @keydown.escape.window="open && close()">
-        <div x-show="open" x-cloak x-transition.opacity.duration.200ms class="fixed inset-0 z-[70] bg-black text-white">
-            <video x-ref="video" class="absolute inset-0 w-full h-full object-cover" playsinline muted></video>
-            <div class="absolute inset-0 bg-gradient-to-b from-black/70 via-transparent to-black/85 pointer-events-none"></div>
+    @if($canVisual)
+        {{-- ===== Ajari kamera: ambil beberapa foto barang dari berbagai sisi ===== --}}
+        <div x-data="visualTeacher()" @teach-visual.window="start($event.detail)" @keydown.escape.window="open && close()">
+            <div x-show="open" x-cloak x-transition.opacity.duration.200ms class="fixed inset-0 z-[70] bg-black text-white">
+                <video x-ref="video" class="absolute inset-0 w-full h-full object-cover" playsinline muted></video>
+                <div class="absolute inset-0 bg-gradient-to-b from-black/70 via-transparent to-black/85 pointer-events-none"></div>
 
-            <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
-                <div class="relative w-[72vw] max-w-[340px] aspect-square rounded-[32px] shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]">
-                    <svg class="absolute -inset-3 w-[calc(100%+24px)] h-[calc(100%+24px)] -rotate-90" viewBox="0 0 100 100" preserveAspectRatio="none">
-                        <rect x="1" y="1" width="98" height="98" rx="12" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="1.2" />
-                        <rect x="1" y="1" width="98" height="98" rx="12" fill="none" stroke="#cdf065" stroke-width="1.8" pathLength="100"
-                              stroke-dasharray="100" :stroke-dashoffset="100 - (shots / total) * 100" style="transition: stroke-dashoffset .35s ease" />
-                    </svg>
+                <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
+                    <div class="relative w-[72vw] max-w-[340px] aspect-square rounded-[32px] shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]">
+                        <svg class="absolute -inset-3 w-[calc(100%+24px)] h-[calc(100%+24px)] -rotate-90" viewBox="0 0 100 100" preserveAspectRatio="none">
+                            <rect x="1" y="1" width="98" height="98" rx="12" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="1.2" />
+                            <rect x="1" y="1" width="98" height="98" rx="12" fill="none" stroke="#cdf065" stroke-width="1.8" pathLength="100"
+                                  stroke-dasharray="100" :stroke-dashoffset="100 - (shots / total) * 100" style="transition: stroke-dashoffset .35s ease" />
+                        </svg>
+                    </div>
                 </div>
-            </div>
 
-            <div class="absolute top-0 inset-x-0 p-4 flex items-start justify-between gap-3">
-                <div class="min-w-0">
-                    <div class="text-[12px] font-semibold text-zest">Ajari kamera</div>
-                    <div class="text-[18px] font-bold truncate" x-text="productName"></div>
-                    <div class="mt-1 text-[12px] text-white/70">Taruh barang di tengah bingkai. Saat merekam, putar pelan supaya terlihat dari beberapa sisi.</div>
+                <div class="absolute top-0 inset-x-0 p-4 flex items-start justify-between gap-3">
+                    <div class="min-w-0">
+                        <div class="text-[12px] font-semibold text-zest">Ajari kamera</div>
+                        <div class="text-[18px] font-bold truncate" x-text="productName"></div>
+                        <div class="mt-1 text-[12px] text-white/70">Taruh barang di tengah bingkai. Saat merekam, putar pelan supaya terlihat dari beberapa sisi.</div>
+                        <button type="button" @click="$dispatch('visual-howto')" class="mt-1.5 text-[12px] font-semibold text-zest underline underline-offset-2">Cara pakai</button>
+                    </div>
+                    <button type="button" @click="close()" class="tap w-11 h-11 shrink-0 rounded-full bg-white/15 backdrop-blur flex items-center justify-center" aria-label="Tutup">
+                        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18M6 6l12 12" stroke-linecap="round"/></svg>
+                    </button>
                 </div>
-                <button type="button" @click="close()" class="tap w-11 h-11 shrink-0 rounded-full bg-white/15 backdrop-blur flex items-center justify-center" aria-label="Tutup">
-                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18M6 6l12 12" stroke-linecap="round"/></svg>
-                </button>
-            </div>
 
-            <div class="absolute bottom-0 inset-x-0 p-4 pb-safe space-y-3">
-                <div x-show="phase === 'error'" x-cloak class="rounded-2xl bg-rose-500/90 px-4 py-3 text-[13px] font-medium" x-text="error"></div>
-                <div x-show="phase === 'loading'" class="text-center text-[13px] text-white/75">Menyiapkan kamera & pengenal barang… (sekali saja, ±8 MB)</div>
-                <div x-show="phase === 'capturing' || phase === 'saving'" x-cloak class="text-center text-[15px] font-semibold"
-                     x-text="phase === 'saving' ? 'Menyimpan…' : `Merekam ${shots}/${total} — putar barang pelan-pelan`"></div>
-                <div x-show="phase === 'done'" x-cloak class="rounded-2xl bg-zest text-forest-900 px-4 py-3 text-[14px] font-bold text-center">Selesai! Barang ini sudah dikenali kamera.</div>
+                <div class="absolute bottom-0 inset-x-0 p-4 pb-safe space-y-3">
+                    <div x-show="phase === 'error'" x-cloak class="rounded-2xl bg-rose-500/90 px-4 py-3 text-[13px] font-medium" x-text="error"></div>
+                    <div x-show="phase === 'loading'" class="text-center text-[13px] text-white/75">Menyiapkan kamera & pengenal barang… (sekali saja, ±8 MB)</div>
+                    <div x-show="phase === 'capturing' || phase === 'saving'" x-cloak class="text-center text-[15px] font-semibold"
+                         x-text="phase === 'saving' ? 'Menyimpan…' : `Merekam ${shots}/${total} — putar barang pelan-pelan`"></div>
+                    <div x-show="phase === 'done'" x-cloak class="rounded-2xl bg-zest text-forest-900 px-4 py-3 text-[14px] font-bold text-center">Selesai! Barang ini sudah dikenali kamera.</div>
 
-                <button type="button" x-show="phase === 'ready'" @click="capture()" class="tap w-full h-14 rounded-2xl bg-zest text-forest-900 font-extrabold text-[16px]"><span x-text="`Mulai rekam ${total} foto`"></span></button>
-                <div x-show="phase === 'ready' && count" x-cloak class="flex items-center justify-between text-[12px] text-white/70">
-                    <span x-text="'Sudah punya ' + count + ' foto. Rekam lagi untuk menambah akurasi.'"></span>
-                    <button type="button" @click="$wire.clearVisuals(productId); close()" class="font-semibold text-rose-300">Hapus data</button>
+                    <div x-show="phase === 'ready'" class="flex flex-wrap justify-center gap-1.5 text-[11px] font-semibold">
+                        @foreach(['Cahaya terang', 'Latar polos', 'Satu barang di bingkai'] as $tip)
+                            <span class="px-2.5 py-1 rounded-full bg-white/15 backdrop-blur">{{ $tip }}</span>
+                        @endforeach
+                    </div>
+                    <button type="button" x-show="phase === 'ready'" @click="capture()" class="tap w-full h-14 rounded-2xl bg-zest text-forest-900 font-extrabold text-[16px]"><span x-text="`Mulai rekam ${total} foto`"></span></button>
+                    <div x-show="phase === 'ready' && count" x-cloak class="flex items-center justify-between text-[12px] text-white/70">
+                        <span x-text="'Sudah punya ' + count + ' foto. Rekam lagi untuk menambah akurasi.'"></span>
+                        <button type="button" @click="$wire.clearVisuals(productId); close()" class="font-semibold text-rose-300">Hapus data</button>
+                    </div>
                 </div>
             </div>
         </div>
-    </div>
+
+        @include('partials.guide.visual-howto', ['canTeach' => true])
+    @endif
 
     {{-- Panduan pertama kali membuka halaman barang/menu --}}
     @php $t = mb_strtolower($term); @endphp

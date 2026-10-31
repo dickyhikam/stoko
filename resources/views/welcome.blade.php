@@ -340,11 +340,19 @@
             [data-tilt], [data-magnetic] { transform: none !important; }
             .strike-draw::after { transform: scaleX(1); transition: none; }
         }
+
+        /* Garis pindai di kartu "Arahkan kamera" */
+        .scan-line { top: 18%; animation: scan-move 2.4s ease-in-out infinite alternate; }
+        @keyframes scan-move { to { top: 80%; } }
+        @media (prefers-reduced-motion: reduce) { .scan-line { animation: none; top: 50%; } }
     </style>
 
     @php
         $check = '<path d="M5 12l4 4L19 6" stroke-linecap="round" stroke-linejoin="round"/>';
         $arrow = '<path d="M5 12h14M13 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/>';
+        // Label jenis usaha di kartu fitur (section Bedanya & Fitur)
+        $bizTag = fn ($for) => collect($for)->map(fn ($f) => '<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full '.($f === 'warung' ? 'bg-amber-100 text-amber-800' : 'bg-sky-100 text-sky-800').'">'.ucfirst($f).'</span>')->implode('');
+        $bizTagDark = fn ($for) => collect($for)->map(fn ($f) => '<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white/10 text-white/70">'.ucfirst($f).'</span>')->implode('');
     @endphp
 
     <div id="scroll-progress" class="fixed top-0 inset-x-0 h-[3px] z-50 bg-zest"></div>
@@ -353,6 +361,7 @@
     @php
         $navLinks = [
             'untuk-siapa' => 'Untuk Siapa',
+            'beda'       => 'Bedanya',
             'cara-kerja' => 'Cara Kerja',
             'fitur'      => 'Fitur',
             'harga'      => 'Harga',
@@ -381,7 +390,7 @@
                 </a>
 
                 {{-- Nav desktop dengan penanda section aktif --}}
-                <nav class="hidden md:flex items-center gap-0.5 text-[14px] font-medium">
+                <nav class="hidden lg:flex items-center gap-0.5 text-[14px] font-medium">
                     @foreach($navLinks as $id => $label)
                         <a href="#{{ $id }}"
                            class="relative px-4 py-2 rounded-full transition-colors duration-200"
@@ -414,7 +423,7 @@
 
                     {{-- Toggle menu mobile --}}
                     <button type="button" @click="open = !open"
-                            class="md:hidden tap w-11 h-11 rounded-full bg-white/10 hover:bg-white/15 text-white flex items-center justify-center transition"
+                            class="lg:hidden tap w-11 h-11 rounded-full bg-white/10 hover:bg-white/15 text-white flex items-center justify-center transition"
                             :aria-expanded="open.toString()" aria-label="Menu">
                         <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
                             <path x-show="!open" d="M4 8h16M4 16h10"/>
@@ -432,7 +441,7 @@
                  x-transition:leave="transition ease-in duration-150"
                  x-transition:leave-start="opacity-100"
                  x-transition:leave-end="opacity-0 -translate-y-2"
-                 class="md:hidden absolute inset-x-0 top-full mt-2 rounded-[28px] bg-forest-950/95 border border-white/10 backdrop-blur-xl shadow-2xl shadow-black/30 p-2 origin-top">
+                 class="lg:hidden absolute inset-x-0 top-full mt-2 rounded-[28px] bg-forest-950/95 border border-white/10 backdrop-blur-xl shadow-2xl shadow-black/30 p-2 origin-top">
                 @foreach($navLinks as $id => $label)
                     <a href="#{{ $id }}" @click="open = false"
                        class="flex items-center justify-between px-4 py-3.5 rounded-2xl text-[15px] font-medium transition-colors"
@@ -939,6 +948,153 @@
             </div>
         </section>
 
+        {{-- ===== BEDANYA: hal yang jarang ada di aplikasi kasir lain ===== --}}
+        @php $bedaPrice = \App\Support\PlanLimits::pricing('lengkap')['price']; @endphp
+        <section id="beda" class="relative px-5 pb-20 md:pb-24">
+            <div class="max-w-6xl mx-auto">
+                <div class="md:flex md:items-end md:justify-between gap-10">
+                    <div class="max-w-2xl">
+                        <span class="reveal inline-flex text-xs font-semibold text-forest-800 bg-zest-soft border border-zest px-3.5 py-1.5 rounded-full">Bedanya Tosellba</span>
+                        <h2 class="reveal reveal-1 mt-5 text-[30px] md:text-[42px] font-bold leading-[1.1] tracking-[-0.02em]">Dibuat untuk warung &amp; toko kecil, bukan restoran besar</h2>
+                    </div>
+                    <p class="reveal reveal-2 mt-4 md:mt-0 max-w-sm text-forest-900/60 leading-relaxed">Tosellba dimulai dari warung seblak dan toko kelontong. Yang diutamakan: hal yang sehari-hari bikin repot di sana.</p>
+                </div>
+
+                <div class="mt-12 grid md:grid-cols-2 gap-4">
+
+                    {{-- 1. Offline --}}
+                    <div data-tilt class="reveal fx-card relative overflow-hidden rounded-[28px] bg-forest-900 text-white p-6 md:p-8 flex flex-col">
+                        <span class="glare"></span>
+                        <div aria-hidden="true" class="absolute inset-0 dot-pattern opacity-40 pointer-events-none"></div>
+                        <div aria-hidden="true" class="absolute -top-24 -right-16 w-72 h-72 rounded-full bg-zest/15 blur-3xl pointer-events-none"></div>
+                        <div class="relative flex items-start justify-between gap-3">
+                            <span class="w-12 h-12 rounded-2xl bg-zest text-forest-900 flex items-center justify-center"><x-icon name="wifi-off" class="w-6 h-6" /></span>
+                            <div class="flex gap-1">{!! $bizTagDark(['warung']) !!}</div>
+                        </div>
+                        <h3 class="relative mt-5 text-[22px] font-bold tracking-[-0.01em]">Internet putus, tetap jualan</h3>
+                        <p class="relative mt-1.5 text-[14px] text-white/60 leading-relaxed">Sinyal hilang di jam ramai? Kasir tetap jalan. Transaksi disimpan di HP lalu terkirim sendiri saat internet kembali, tanpa tercatat dua kali.</p>
+                        <div class="relative mt-6 rounded-2xl bg-white/[0.06] border border-white/10 p-4">
+                            <div class="flex items-center justify-between text-[12px]">
+                                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-400/15 text-amber-300 font-semibold"><span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span> Offline</span>
+                                <span class="text-white/45">2 belum terkirim</span>
+                            </div>
+                            <div class="mt-3 space-y-2 text-[13px]">
+                                @foreach([['12.04', 'Mie ayam ×2', 'Rp 30.000', true], ['12.06', 'Es teh ×3', 'Rp 15.000', false], ['12.09', 'Seblak level 3', 'Rp 18.000', false]] as [$t, $item, $amt, $sent])
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="min-w-0 truncate"><b class="tabular-nums text-white/50 font-semibold mr-1.5">{{ $t }}</b>{{ $item }}</span>
+                                        <span class="shrink-0 flex items-center gap-2">
+                                            <b>{{ $amt }}</b>
+                                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full {{ $sent ? 'bg-zest text-forest-900' : 'bg-white/10 text-white/70' }}">{{ $sent ? 'Terkirim' : 'Di HP' }}</span>
+                                        </span>
+                                    </div>
+                                @endforeach
+                            </div>
+                        </div>
+                    </div>
+
+                    {{-- 2. Kenali barang dari kamera --}}
+                    <div data-tilt class="reveal reveal-1 fx-card relative overflow-hidden rounded-[28px] bg-white border border-forest-900/5 p-6 md:p-8 flex flex-col">
+                        <span class="glare"></span>
+                        <div class="flex items-start justify-between gap-3">
+                            <span class="w-12 h-12 rounded-2xl bg-canvas text-forest-800 flex items-center justify-center"><x-icon name="camera" class="w-6 h-6" /></span>
+                            <div class="flex gap-1">{!! $bizTag(['toko']) !!}</div>
+                        </div>
+                        <h3 class="mt-5 text-[22px] font-bold tracking-[-0.01em]">Barang tanpa barcode? Arahkan kamera</h3>
+                        <p class="mt-1.5 text-[14px] text-forest-900/60 leading-relaxed">Ajari kamera mengenali gorengan, rokok ketengan, atau barang curah. Kasir tinggal arahkan HP dan pilih tebakan yang benar. Foto barang tidak diunggah.</p>
+                        <div class="mt-6 flex items-center gap-4">
+                            <div class="relative w-28 h-28 shrink-0 rounded-2xl bg-gradient-to-br from-amber-100 to-amber-200 overflow-hidden">
+                                <span class="absolute inset-0 flex items-center justify-center text-[30px] font-extrabold text-amber-800" aria-hidden="true">PI</span>
+                                @foreach(['top-2 left-2 border-t-2 border-l-2 rounded-tl-lg', 'top-2 right-2 border-t-2 border-r-2 rounded-tr-lg', 'bottom-2 left-2 border-b-2 border-l-2 rounded-bl-lg', 'bottom-2 right-2 border-b-2 border-r-2 rounded-br-lg'] as $corner)
+                                    <span class="absolute w-5 h-5 border-forest-900 {{ $corner }}"></span>
+                                @endforeach
+                                <span class="absolute inset-x-3 h-0.5 bg-zest shadow-[0_0_12px_2px_rgba(205,240,101,0.9)] scan-line"></span>
+                            </div>
+                            <div class="min-w-0 flex-1 space-y-2">
+                                <div class="rounded-xl bg-canvas px-3 py-2 text-[13px] flex items-center justify-between gap-2">
+                                    <span class="font-semibold truncate">Pastel isi</span><span class="text-[11px] font-bold text-forest-700">92%</span>
+                                </div>
+                                <div class="rounded-xl bg-canvas/60 px-3 py-2 text-[13px] flex items-center justify-between gap-2 text-forest-900/50">
+                                    <span class="truncate">Risoles</span><span class="text-[11px] font-bold">61%</span>
+                                </div>
+                                <div class="h-9 rounded-full bg-forest-900 text-white text-[12px] font-semibold flex items-center justify-center">Masuk keranjang</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {{-- 3. Prasmanan --}}
+                    <div data-tilt class="reveal fx-card relative overflow-hidden rounded-[28px] bg-white border border-forest-900/5 p-6 md:p-8 flex flex-col">
+                        <span class="glare"></span>
+                        <div class="flex items-start justify-between gap-3">
+                            <span class="w-12 h-12 rounded-2xl bg-canvas text-forest-800 flex items-center justify-center"><x-icon name="soup" class="w-6 h-6" /></span>
+                            <div class="flex gap-1">{!! $bizTag(['warung']) !!}</div>
+                        </div>
+                        <h3 class="mt-5 text-[22px] font-bold tracking-[-0.01em]">Prasmanan tanpa hitung manual</h3>
+                        <p class="mt-1.5 text-[14px] text-forest-900/60 leading-relaxed">Tap topping yang diambil pembeli, pilih level dan kuah, total langsung keluar. Satu pesanan bisa beberapa mangkuk, dapur dapat rinciannya.</p>
+                        <div class="mt-6 rounded-2xl bg-canvas p-4">
+                            <div class="flex items-center gap-1.5 text-[11px] font-bold">
+                                <span class="px-2 py-0.5 rounded-full bg-amber-400 text-forest-900">Mangkuk 1</span>
+                                <span class="px-2 py-0.5 rounded-full bg-white text-forest-900/50">Mangkuk 2</span>
+                                <span class="ml-auto text-forest-900/50 font-semibold">Level 3 · Kuah</span>
+                            </div>
+                            <div class="mt-3 grid grid-cols-3 gap-2">
+                                @foreach([['Kerupuk', 2], ['Bakso', 3], ['Sosis', 1]] as [$top, $n])
+                                    <div class="relative rounded-xl bg-white px-2 py-3 text-center text-[12px] font-semibold">
+                                        {{ $top }}
+                                        <span class="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-forest-900 text-zest text-[10px] font-bold flex items-center justify-center">{{ $n }}</span>
+                                    </div>
+                                @endforeach
+                            </div>
+                            <div class="mt-3 flex items-baseline justify-between text-[13px]">
+                                <span class="text-forest-900/55">Total</span><span class="text-[18px] font-extrabold tracking-tight">Rp 18.000</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    {{-- 4. Satu harga --}}
+                    <div data-tilt class="reveal reveal-1 fx-card relative overflow-hidden rounded-[28px] bg-zest p-6 md:p-8 flex flex-col">
+                        <span class="glare"></span>
+                        <div class="flex items-start justify-between gap-3">
+                            <span class="w-12 h-12 rounded-2xl bg-forest-900 text-zest flex items-center justify-center"><x-icon name="layers" class="w-6 h-6" /></span>
+                            <div class="flex gap-1">{!! $bizTag(['toko', 'warung']) !!}</div>
+                        </div>
+                        <h3 class="mt-5 text-[22px] font-bold tracking-[-0.01em]">Semua fitur, satu harga</h3>
+                        <p class="mt-1.5 text-[14px] text-forest-900/70 leading-relaxed">Tidak ada paket bertingkat atau biaya tambahan per fitur. Trial habis pun kasir tetap jalan di Paket Gratis, bukan dikunci.</p>
+                        <div class="mt-6 rounded-2xl bg-white/70 p-4">
+                            <div class="flex items-baseline gap-1.5">
+                                <span class="text-[30px] font-extrabold tracking-[-0.03em]">Rp {{ number_format($bedaPrice, 0, ',', '.') }}</span>
+                                <span class="text-[13px] font-semibold text-forest-900/55">/bulan per outlet</span>
+                            </div>
+                            <div class="mt-3 grid sm:grid-cols-2 gap-x-3 gap-y-1.5 text-[12px] font-semibold">
+                                @foreach(['Pesan dari meja (QR)', 'HPP menu otomatis', 'Harga ojol otomatis', 'Kasir tanpa batas'] as $inc)
+                                    <span class="flex items-center gap-1.5">
+                                        <span class="w-4 h-4 shrink-0 rounded-full bg-forest-900 text-zest flex items-center justify-center"><svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5">{!! $check !!}</svg></span>
+                                        {{ $inc }}
+                                    </span>
+                                @endforeach
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {{-- Bukti kecil --}}
+                <div class="reveal mt-4 grid sm:grid-cols-3 gap-3">
+                    @foreach([
+                        ['phone', 'Tanpa install', 'Buka dari browser HP, bisa dipasang ke layar utama.'],
+                        ['qr', 'Pembeli tanpa aplikasi', 'Scan QR di meja, pesan dari HP sendiri.'],
+                        ['users', 'Kasir baru langsung bisa', 'Tombol besar, istilah sehari-hari, ada panduan di layar.'],
+                    ] as [$ic, $title, $desc])
+                        <div class="flex items-start gap-3.5 rounded-[20px] bg-white border border-forest-900/5 p-4">
+                            <span class="w-10 h-10 shrink-0 rounded-xl bg-canvas text-forest-800 flex items-center justify-center"><x-icon :name="$ic" class="w-5 h-5" /></span>
+                            <span class="min-w-0">
+                                <span class="block font-bold text-[15px]">{{ $title }}</span>
+                                <span class="block mt-0.5 text-[13px] text-forest-900/55 leading-snug">{{ $desc }}</span>
+                            </span>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+        </section>
+
         {{-- ===== ANGKA: panel gelap, sparkline tergambar & angka naik saat terlihat ===== --}}
         @php $sparks = ['2,20 14,15 26,17 38,9 50,11 62,3', '2,12 14,18 26,8 38,14 50,5 62,9', '2,21 14,19 26,14 38,15 50,8 62,4', '2,16 14,10 26,13 38,6 50,9 62,2']; @endphp
         <section class="px-5 pb-20 md:pb-24">
@@ -1081,10 +1237,6 @@
                     </div>
                 </div>
 
-                @php
-                    $tag = fn ($for) => collect($for)->map(fn ($f) => '<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full '.($f === 'warung' ? 'bg-amber-100 text-amber-800' : 'bg-sky-100 text-sky-800').'">'.ucfirst($f).'</span>')->implode('');
-                    $tagDark = fn ($for) => collect($for)->map(fn ($f) => '<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white/10 text-white/70">'.ucfirst($f).'</span>')->implode('');
-                @endphp
 
                 {{-- ===== Bento: 8 sorotan dengan mini demo bergerak (jalan saat terlihat) ===== --}}
                 <div class="mt-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
@@ -1096,7 +1248,7 @@
                         <div aria-hidden="true" class="absolute -top-24 -right-16 w-72 h-72 rounded-full bg-zest/15 blur-3xl pointer-events-none"></div>
                         <div class="relative flex items-start justify-between gap-3">
                             <span class="w-12 h-12 rounded-2xl bg-zest text-forest-900 flex items-center justify-center"><x-icon name="zap" class="w-6 h-6" /></span>
-                            <div class="flex gap-1">{!! $tagDark(['toko', 'warung']) !!}</div>
+                            <div class="flex gap-1">{!! $bizTagDark(['toko', 'warung']) !!}</div>
                         </div>
                         <h3 class="relative mt-5 text-[24px] md:text-[28px] font-bold leading-tight tracking-[-0.02em]">Kasir cepat, layar fokus</h3>
                         <p class="relative mt-2 max-w-md text-[14px] text-white/60 leading-relaxed">Scan atau tap, terima bayar, selesai. Akun kasir langsung masuk layar khusus transaksi: kartu barang bisa diperbesar, timer shift berjalan, hanya aktif di satu perangkat.</p>
@@ -1151,7 +1303,7 @@
                         <span class="glare"></span>
                         <div class="flex items-start justify-between gap-3">
                             <span class="w-11 h-11 rounded-2xl bg-forest-900 text-zest flex items-center justify-center"><x-icon name="card" class="w-5 h-5" /></span>
-                            <div class="flex gap-1">{!! $tag(['toko', 'warung']) !!}</div>
+                            <div class="flex gap-1">{!! $bizTag(['toko', 'warung']) !!}</div>
                         </div>
                         <h3 class="mt-4 text-[18px] font-bold">QRIS, transfer & kartu</h3>
                         <p class="mt-1 text-[13px] text-forest-900/65 leading-relaxed">Atur sendiri cara bayar. Rekening tampil di kasir, tinggal salin.</p>
@@ -1172,7 +1324,7 @@
                         <span class="glare"></span>
                         <div class="flex items-start justify-between gap-3">
                             <span class="w-11 h-11 rounded-2xl bg-zest-soft text-forest-800 flex items-center justify-center"><x-icon name="receipt" class="w-5 h-5" /></span>
-                            <div class="flex gap-1">{!! $tag(['toko', 'warung']) !!}</div>
+                            <div class="flex gap-1">{!! $bizTag(['toko', 'warung']) !!}</div>
                         </div>
                         <h3 class="mt-4 text-[18px] font-bold">Struk sesuai toko</h3>
                         <p class="mt-1 text-[13px] text-forest-900/60 leading-relaxed">Printer 58/80 mm dengan logo & QR Instagram, atau kirim lewat WhatsApp.</p>
@@ -1196,7 +1348,7 @@
                         <span class="glare"></span>
                         <div class="flex items-start justify-between gap-3">
                             <span class="w-11 h-11 rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center"><x-icon name="layers" class="w-5 h-5" /></span>
-                            <div class="flex gap-1">{!! $tag(['warung']) !!}</div>
+                            <div class="flex gap-1">{!! $bizTag(['warung']) !!}</div>
                         </div>
                         <h3 class="mt-4 text-[18px] font-bold">Denah meja & reservasi</h3>
                         <p class="mt-1 text-[13px] text-forest-900/60 leading-relaxed">Susun letak meja & kursi per area. Kosong, dipesan, terisi kelihatan sekilas.</p>
@@ -1224,7 +1376,7 @@
                         <div aria-hidden="true" class="absolute -bottom-24 -left-16 w-64 h-64 rounded-full bg-forest-600/40 blur-3xl pointer-events-none"></div>
                         <div class="relative flex items-start justify-between gap-3">
                             <span class="w-11 h-11 rounded-2xl bg-white/[0.08] border border-white/10 text-zest flex items-center justify-center"><x-icon name="cart" class="w-5 h-5" /></span>
-                            <div class="flex gap-1">{!! $tagDark(['warung']) !!}</div>
+                            <div class="flex gap-1">{!! $bizTagDark(['warung']) !!}</div>
                         </div>
                         <h3 class="relative mt-4 text-[18px] font-bold">Belanja bahan & HPP otomatis</h3>
                         <p class="relative mt-1 text-[13px] text-white/55 leading-relaxed">Catat belanja di pasar atau pesan ke supplier. Harga per gram & HPP menu ikut harga terbaru.</p>
@@ -1248,7 +1400,7 @@
                         <span class="glare"></span>
                         <div class="flex items-start justify-between gap-3">
                             <span class="w-11 h-11 rounded-2xl bg-zest-soft text-forest-800 flex items-center justify-center"><x-icon name="clock" class="w-5 h-5" /></span>
-                            <div class="flex gap-1">{!! $tag(['toko', 'warung']) !!}</div>
+                            <div class="flex gap-1">{!! $bizTag(['toko', 'warung']) !!}</div>
                         </div>
                         <h3 class="mt-4 text-[18px] font-bold">Shift kasir</h3>
                         <p class="mt-1 text-[13px] text-forest-900/60 leading-relaxed">Modal laci dicatat. Saat tutup, selisih uang langsung kelihatan.</p>
@@ -1264,7 +1416,7 @@
                         <span class="glare"></span>
                         <div class="flex items-start justify-between gap-3">
                             <span class="w-11 h-11 rounded-2xl bg-sky-100 text-sky-800 flex items-center justify-center"><x-icon name="package" class="w-5 h-5" /></span>
-                            <div class="flex gap-1">{!! $tag(['toko']) !!}</div>
+                            <div class="flex gap-1">{!! $bizTag(['toko']) !!}</div>
                         </div>
                         <h3 class="mt-4 text-[18px] font-bold">Stok jalan sendiri</h3>
                         <p class="mt-1 text-[13px] text-forest-900/60 leading-relaxed">Turun tiap terjual. Barang menipis & mau expired ketahuan duluan.</p>
@@ -1283,7 +1435,7 @@
                         <span class="glare"></span>
                         <div class="flex items-start justify-between gap-3">
                             <span class="w-11 h-11 rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center"><x-icon name="clipboard" class="w-5 h-5" /></span>
-                            <div class="flex gap-1">{!! $tag(['warung']) !!}</div>
+                            <div class="flex gap-1">{!! $bizTag(['warung']) !!}</div>
                         </div>
                         <h3 class="mt-4 text-[18px] font-bold">Gudang & hitung sisa</h3>
                         <p class="mt-1 text-[13px] text-forest-900/60 leading-relaxed">Keluarkan bahan ke dapur, hitung sisa saat tutup. Susut ketahuan dalam rupiah.</p>
@@ -1305,7 +1457,9 @@
                         ['for' => ['warung'], 'icon' => 'qr', 'title' => 'Pesan dari meja (QR)', 'desc' => 'Pembeli scan QR di meja dan pesan sendiri.'],
                         ['for' => ['warung'], 'icon' => 'flame', 'title' => 'Papan pesanan dapur', 'desc' => 'Menunggu, dimasak, siap. Dapur tidak ketinggalan pesanan.'],
                         ['for' => ['warung'], 'icon' => 'truck', 'title' => 'Harga ojol otomatis', 'desc' => 'Harga GoFood/GrabFood naik sendiri sesuai persen.'],
+                        ['for' => ['warung'], 'icon' => 'wifi-off', 'title' => 'Tetap jalan offline', 'desc' => 'Transaksi disimpan di HP, terkirim sendiri saat internet kembali.'],
                         ['for' => ['toko'], 'icon' => 'barcode', 'title' => 'Barcode & pembelian', 'desc' => 'Scan masuk keranjang. Catat restok dan stok opname.'],
+                        ['for' => ['toko'], 'icon' => 'camera', 'title' => 'Kenali barang dari kamera', 'desc' => 'Barang tanpa barcode cukup diarahkan ke kamera HP.'],
                         ['for' => ['warung'], 'icon' => 'notebook', 'title' => 'Bahan & resep', 'desc' => 'Stok bahan berkurang sendiri per porsi sesuai resep.'],
                         ['for' => ['toko'], 'icon' => 'alert', 'title' => 'Peringatan expired', 'desc' => 'Barang yang mau kedaluwarsa muncul duluan di dashboard.'],
                         ['for' => ['toko', 'warung'], 'icon' => 'wallet', 'title' => 'Hutang pelanggan', 'desc' => 'Catat bon, cicilan dialokasi otomatis.'],

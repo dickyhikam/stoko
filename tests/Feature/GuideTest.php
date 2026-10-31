@@ -4,6 +4,9 @@ namespace Tests\Feature;
 
 use App\Models\DiningTable;
 use App\Models\Product;
+use App\Models\TenantUser;
+use App\Models\User;
+use App\Services\VisualMatcher;
 use App\Support\Guide;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -78,5 +81,50 @@ class GuideTest extends TestCase
         Guide::markSeen($owner, 'products');
         TenantContext::clear();
         $this->actingAs($owner->fresh())->get(route('products'))->assertOk()->assertDontSee('Punya daftar di Excel?');
+    }
+
+    public function test_panduan_kamera_barang_di_halaman_barang_toko(): void
+    {
+        [$owner] = $this->makeUserWithTenant('owner');
+        $this->actingAs($owner)->get(route('products'))->assertOk()
+            ->assertSee('Barang tanpa barcode? Ajari kamera')
+            ->assertSee('Kenali barang tanpa barcode');
+
+        $this->post(route('guide.seen', 'visual'))->assertNoContent();
+        TenantContext::clear();
+        // Banner hilang, cara pakai tetap bisa dibuka dari layar "Ajari kamera"
+        $this->actingAs($owner->fresh())->get(route('products'))->assertOk()
+            ->assertDontSee('Barang tanpa barcode? Ajari kamera')
+            ->assertSee('Kenali barang tanpa barcode');
+
+        [$warung, $tenant] = $this->makeUserWithTenant('owner');
+        $tenant->update(['business_type' => 'fnb']);
+        $this->actingAs($warung)->get(route('products'))->assertOk()
+            ->assertDontSee('Barang tanpa barcode? Ajari kamera')
+            ->assertDontSee('Kenali barang tanpa barcode');
+    }
+
+    public function test_mode_barang_di_kasir_mengajak_mengajari_kamera_dulu(): void
+    {
+        [$owner, $tenant] = $this->makeUserWithTenant('owner');
+        $this->actingAs($owner)->get(route('pos'))->assertOk()
+            ->assertSee('Kamera belum kenal barang Anda')
+            ->assertSee('Ajari di halaman Barang');
+
+        $kasir = User::create(['name' => 'Kasir', 'email' => 'kasir-visual@example.test', 'password' => 'password', 'current_tenant_id' => $tenant->id]);
+        TenantUser::create(['tenant_id' => $tenant->id, 'user_id' => $kasir->id, 'role' => 'kasir']);
+        TenantContext::clear();
+        $this->actingAs($kasir)->get(route('pos'))->assertOk()
+            ->assertSee('Minta pemilik atau admin mengajari kamera')
+            ->assertDontSee('Ajari di halaman Barang');
+
+        // Sudah ada barang yang diajarkan: tombol Kenali, tanpa ajakan
+        TenantContext::set($tenant, 'owner');
+        $p = Product::create(['name' => 'Pastel', 'unit' => 'pcs', 'purchase_price' => 0, 'selling_price' => 2000, 'stock' => 10, 'min_stock' => 0]);
+        app(VisualMatcher::class)->store($p, [array_fill(0, 256, 1 / 16)], 'teach');
+        TenantContext::clear();
+        $this->actingAs($kasir)->get(route('pos'))->assertOk()
+            ->assertDontSee('Kamera belum kenal barang Anda')
+            ->assertSee('aria-label="Kenali barang"', false);
     }
 }

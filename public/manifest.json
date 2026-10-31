@@ -1,0 +1,14 @@
+{
+    "name": "Tosellba Kasir",
+    "short_name": "Tosellba",
+    "description": "Kasir warung dan toko kecil dari HP. Tetap bisa jualan saat internet putus.",
+    "lang": "id",
+    "start_url": "/beranda",
+    "scope": "/",
+    "display": "standalone",
+    "background_color": "#f5f6f2",
+    "theme_color": "#0c2629",
+    "icons": [
+        { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+    ]
+}

@@ -1,0 +1,114 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Sale;
+use App\Support\BusinessType;
+use App\Support\SalesReport;
+use App\Support\TenantContext;
+use App\Support\XlsxWriter;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
+
+/** Laporan penjualan: unduh Excel untuk pembukuan, atau halaman cetak (simpan PDF lewat browser). */
+class ReportExportController extends Controller
+{
+    public function excel(Request $request)
+    {
+        $r = $this->report($request);
+        $term = BusinessType::term('product');
+        $tenant = TenantContext::current();
+
+        $summary = [
+            [XlsxWriter::bold('Laporan penjualan'), $tenant->name],
+            ['Periode', SalesReport::periodLabel($r['start'], $r['end'])],
+            ['Dibuat', now()],
+        ];
+        if ($r['clipped']) {
+            $summary[] = ['Catatan', 'Paket Gratis: hanya transaksi mulai '.$r['historyFrom']->translatedFormat('j M Y')];
+        }
+        array_push($summary,
+            [],
+            ['Total penjualan', XlsxWriter::bold($r['total'])],
+            ['Jumlah transaksi', $r['count']],
+            ['Rata-rata per transaksi', $r['average']],
+            ['Total diskon', $r['discount']],
+            [$term.' terjual', $r['itemsSold']],
+            ['Estimasi untung', $r['profit'] ?? 'Harga modal belum diisi'],
+            ['Transaksi dibatalkan', $r['voidCount']],
+            [],
+            [XlsxWriter::bold('Metode bayar'), XlsxWriter::bold('Transaksi'), XlsxWriter::bold('Total')],
+        );
+        foreach ($r['byPayment'] as $method => $row) {
+            $summary[] = [Sale::paymentLabel($method), $row['count'], $row['total']];
+        }
+        if ($r['byOrderType']->isNotEmpty()) {
+            $summary[] = [];
+            $summary[] = [XlsxWriter::bold('Jenis pesanan'), XlsxWriter::bold('Transaksi'), XlsxWriter::bold('Total')];
+            foreach ($r['byOrderType'] as $label => $row) {
+                $summary[] = [$label, $row['count'], $row['total']];
+            }
+        }
+
+        $sales = [array_map([XlsxWriter::class, 'bold'], ['Tanggal', 'No. transaksi', 'Kasir', 'Pelanggan', 'Meja / nama', 'Jenis pesanan', 'Metode bayar', 'Subtotal', 'Diskon', 'Total', 'Dibayar', 'Kembali', 'Hutang', 'Status', 'Alasan batal'])];
+        foreach ($r['sales'] as $s) {
+            $sales[] = [
+                $s->created_at, $s->invoice_number, $s->user?->name, $s->customer?->name,
+                trim(($s->diningTable?->name ?? '').' '.($s->customer_label ?? '')),
+                $s->orderLabel(), Sale::paymentLabel($s->payment_method),
+                (int) $s->subtotal_amount, (int) $s->discount_amount, (int) $s->total_amount,
+                (int) $s->paid_amount, (int) $s->change_amount, (int) $s->debt_amount,
+                $s->isVoid() ? 'Dibatalkan' : 'Selesai', $s->void_reason,
+            ];
+        }
+
+        $items = [array_map([XlsxWriter::class, 'bold'], ['Tanggal', 'No. transaksi', $term, 'Pilihan / catatan', 'Jumlah', 'Harga satuan', 'Subtotal', 'Modal satuan', 'Untung'])];
+        foreach ($r['items'] as $i) {
+            $extra = $i->modifiers->map(fn ($m) => $m->name.($m->quantity > 1 ? ' x'.$m->quantity : ''))->push($i->note)->filter()->implode(', ');
+            $items[] = [
+                Carbon::parse($i->sold_at), $i->invoice_number, $i->product_name, $extra,
+                (int) $i->quantity, (int) $i->selling_price, (int) $i->subtotal, (int) $i->purchase_price,
+                (int) (($i->selling_price - $i->purchase_price) * $i->quantity),
+            ];
+        }
+
+        $products = [array_map([XlsxWriter::class, 'bold'], [$term, 'Terjual', 'Penjualan', 'Untung'])];
+        foreach ($r['products'] as $p) {
+            $products[] = [$p['name'], $p['qty'], $p['amount'], $p['profit']];
+        }
+
+        $path = tempnam(sys_get_temp_dir(), 'lap');
+        (new XlsxWriter)
+            ->sheet('Ringkasan', $summary, [26, 30, 16])
+            ->sheet('Transaksi', $sales, [17, 20, 16, 18, 18, 15, 14, 12, 10, 12, 12, 10, 10, 12, 28], freeze: true)
+            ->sheet('Rincian '.Str::lower($term), $items, [17, 20, 28, 30, 9, 13, 13, 13, 13], freeze: true)
+            ->sheet($term.' terlaris', $products, [30, 10, 14, 14], freeze: true)
+            ->save($path);
+
+        $name = 'penjualan-'.Str::slug($tenant->name).'-'.$r['start']->format('Ymd').($r['start']->isSameDay($r['end']) ? '' : '-'.$r['end']->format('Ymd')).'.xlsx';
+
+        return response()->download($path, $name, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ])->deleteFileAfterSend();
+    }
+
+    public function print(Request $request)
+    {
+        return view('reports.print', $this->report($request) + [
+            'tenant' => TenantContext::current(),
+            'term'   => BusinessType::term('product'),
+        ]);
+    }
+
+    private function report(Request $request): array
+    {
+        $data = $request->validate([
+            'period' => ['nullable', 'in:'.implode(',', array_keys(SalesReport::PERIODS))],
+            'from'   => ['nullable', 'date_format:Y-m-d'],
+            'to'     => ['nullable', 'date_format:Y-m-d'],
+        ]);
+
+        return SalesReport::build(...SalesReport::range($data['period'] ?? 'today', $data['from'] ?? null, $data['to'] ?? null));
+    }
+}

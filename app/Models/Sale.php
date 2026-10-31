@@ -13,7 +13,7 @@ class Sale extends Model
     use BelongsToTenant;
 
     protected $fillable = [
-        'tenant_id', 'invoice_number', 'user_id', 'customer_id',
+        'tenant_id', 'invoice_number', 'client_uuid', 'user_id', 'customer_id',
         'subtotal_amount', 'discount_amount', 'discount_note',
         'total_amount', 'paid_amount', 'change_amount', 'payment_method',
         'debt_amount', 'is_paid_off', 'paid_at', 'paid_by', 'points_earned', 'points_redeemed',

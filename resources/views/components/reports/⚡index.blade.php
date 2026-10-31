@@ -139,16 +139,52 @@ class extends Component
             <h1 class="text-[24px] sm:text-[28px] font-bold tracking-[-0.02em] leading-tight">Penjualan & laba</h1>
             <p class="text-[13px] text-forest-900/50">{{ $ranges[$range] }} · {{ $period }}</p>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
             @if(\App\Support\BusinessType::allows('stock_movements'))
                 <a href="{{ route('reports.stock') }}" wire:navigate class="tap h-10 px-4 rounded-full bg-white border border-forest-900/10 hover:border-forest-900/25 text-[13px] font-semibold flex items-center gap-2 transition">
                     <x-icon name="history" class="w-4 h-4 text-forest-900/60" /> Riwayat stok
                 </a>
             @endif
-            <div class="flex gap-1 p-1 rounded-full bg-white border border-forest-900/5" role="radiogroup" aria-label="Periode">
+            {{-- Unduh Excel / cetak PDF untuk pembukuan (ReportExportController) --}}
+            <div x-data="{ open: false, period: @js($range), from: @js(now()->startOfMonth()->toDateString()), to: @js(now()->toDateString()),
+                           get query() { return new URLSearchParams(this.period === 'custom' ? { period: this.period, from: this.from, to: this.to } : { period: this.period }).toString() } }"
+                 @keydown.escape.window="open = false">
+                <button type="button" @click="open = true" class="tap h-10 px-4 rounded-full bg-white border border-forest-900/10 hover:border-forest-900/25 text-[13px] font-semibold flex items-center gap-2 transition">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4 text-forest-900/60"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    Unduh
+                </button>
+                <template x-teleport="body">
+                    <div x-show="open" x-cloak x-transition.opacity class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-forest-950/50 sm:px-4">
+                        <div @click.outside="open = false" class="w-full sm:max-w-sm bg-white text-forest-900 font-display rounded-t-[28px] sm:rounded-[28px] shadow-2xl p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+                            <div class="text-[18px] font-bold">Unduh laporan</div>
+                            <p class="text-[13px] text-forest-900/55">Untuk pembukuan: semua transaksi, rincian {{ mb_strtolower(\App\Support\BusinessType::term('product')) }}, dan ringkasannya.</p>
+                            <div class="mt-4 grid grid-cols-2 gap-2">
+                                @foreach(\App\Support\SalesReport::PERIODS as $k => $l)
+                                    <button type="button" @click="period = '{{ $k }}'"
+                                            class="tap h-10 rounded-xl text-[13px] font-semibold border transition {{ $k === 'custom' ? 'col-span-2' : '' }}"
+                                            :class="period === '{{ $k }}' ? 'bg-forest-900 border-forest-900 text-white' : 'border-forest-900/10 hover:border-forest-900/25'">{{ $l }}</button>
+                                @endforeach
+                            </div>
+                            <div x-show="period === 'custom'" x-cloak class="mt-3 grid grid-cols-2 gap-2">
+                                <label class="text-[12px] font-semibold text-forest-900/60">Dari
+                                    <input type="date" x-model="from" class="mt-1 w-full h-10 rounded-xl border-forest-900/10 text-[14px] focus:border-forest-700 focus:ring-zest/50">
+                                </label>
+                                <label class="text-[12px] font-semibold text-forest-900/60">Sampai
+                                    <input type="date" x-model="to" class="mt-1 w-full h-10 rounded-xl border-forest-900/10 text-[14px] focus:border-forest-700 focus:ring-zest/50">
+                                </label>
+                            </div>
+                            <div class="mt-5 grid grid-cols-2 gap-2">
+                                <a :href="@js(route('reports.print')) + '?' + query" target="_blank" class="tap h-12 rounded-full border border-forest-900/15 text-[14px] font-semibold flex items-center justify-center">Cetak / PDF</a>
+                                <a :href="@js(route('reports.excel')) + '?' + query" @click="open = false" class="tap h-12 rounded-full bg-forest-900 text-white text-[14px] font-semibold flex items-center justify-center">Excel</a>
+                            </div>
+                        </div>
+                    </div>
+                </template>
+            </div>
+            <div class="order-first sm:order-none w-full sm:w-auto flex gap-1 p-1 rounded-full bg-white border border-forest-900/5" role="radiogroup" aria-label="Periode">
                 @foreach($ranges as $k => $l)
                     <button type="button" wire:click="$set('range', '{{ $k }}')" role="radio" aria-checked="{{ $range === $k ? 'true' : 'false' }}"
-                            class="tap h-8 px-3.5 rounded-full text-[13px] font-semibold transition-colors {{ $range === $k ? 'bg-forest-900 text-white shadow-md shadow-forest-900/15' : 'text-forest-900/55 hover:text-forest-900' }}">{{ $l }}</button>
+                            class="tap flex-1 sm:flex-none h-8 px-3.5 rounded-full text-[13px] font-semibold whitespace-nowrap transition-colors {{ $range === $k ? 'bg-forest-900 text-white shadow-md shadow-forest-900/15' : 'text-forest-900/55 hover:text-forest-900' }}">{{ $l }}</button>
                 @endforeach
             </div>
         </div>

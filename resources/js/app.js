@@ -4,6 +4,9 @@ import { addressMap } from './address-map';
 import { posScanner } from './barcode-scanner';
 import { visualTeacher } from './visual-recognizer';
 import { guideTour } from './guide-tour';
+import { offlineStore, guardLogout } from './offline-queue';
+import { bindReceiptLinks, printerSetting } from './receipt-printer';
+import { offlineSell } from './offline-sell';
 
 // Catatan: jangan import alpinejs di sini.
 // Livewire 4 sudah membundel Alpine + plugin `navigate`.
@@ -17,6 +20,8 @@ document.addEventListener('alpine:init', () => {
     Alpine.data('posScanner', posScanner);
     Alpine.data('visualTeacher', visualTeacher);
     Alpine.data('guideTour', guideTour);
+    Alpine.data('printerSetting', printerSetting);
+    Alpine.data('offlineSell', offlineSell);
 
     Alpine.store('toast', {
         items: [],
@@ -31,7 +36,14 @@ document.addEventListener('alpine:init', () => {
     });
 
     Alpine.store('session', { expired: false });
+
+    // Kasir warung offline: antrian transaksi + pengiriman ulang otomatis (lihat offline-queue.js)
+    Alpine.store('offline', offlineStore());
+    guardLogout(() => Alpine.store('offline'));
 });
+
+// Link "Cetak" dengan data-escpos: langsung ke printer Bluetooth kalau HP ini memilih RawBT
+bindReceiptLinks();
 
 // Jembatan Livewire dispatch('toast', ...) ke store di atas.
 document.addEventListener('livewire:init', () => {

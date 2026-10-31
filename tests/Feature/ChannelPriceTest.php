@@ -60,9 +60,8 @@ class ChannelPriceTest extends TestCase
         $this->gofood(20, 500);
         $bakso = $extra->modifiers()->first();
 
-        $res = Livewire::actingAs($owner)->test('fnb.cashier')
-            ->call('checkout', [['product_id' => $mie->id, 'qty' => 2, 'modifiers' => [$bakso->id => 1]]], 'gofood', 1, 'takeaway', 'GF-123', null, false, 'gofood')
-            ->effects['returns'][0] ?? null;
+        $res = $this->fnbCheckout($owner, [['product_id' => $mie->id, 'qty' => 2, 'modifiers' => [$bakso->id => 1]]],
+            ['method' => 'gofood', 'paid' => 1, 'order_type' => 'takeaway', 'label' => 'GF-123', 'channel' => 'gofood']);
         $this->assertTrue($res['ok'] ?? false, json_encode($res));
         $this->assertSame('GoFood', $res['sale']['channel']);
 

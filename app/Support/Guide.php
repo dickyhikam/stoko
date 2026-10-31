@@ -13,13 +13,14 @@ use App\Models\User;
 /**
  * Panduan pengguna baru:
  * - daftar "Mulai di sini" di Beranda pemilik (langkah tercentang otomatis dari data toko),
- * - tur singkat saat pertama membuka layar kasir & halaman barang (per pengguna, termasuk kasir).
+ * - tur singkat saat pertama membuka layar kasir & halaman barang (per pengguna, termasuk kasir),
+ * - cara pakai "kenali barang dari kamera" (tur 'visual', partials/guide/visual-howto).
  * Status disimpan di users.guide.
  */
 class Guide
 {
     /** Tur yang dikenal. Kunci dipakai di route guide.seen. */
-    public const TOURS = ['pos', 'fnb_cashier', 'products'];
+    public const TOURS = ['pos', 'fnb_cashier', 'products', 'visual'];
 
     /** Daftar langkah hanya untuk usaha yang masih baru. */
     public const CHECKLIST_DAYS = 30;

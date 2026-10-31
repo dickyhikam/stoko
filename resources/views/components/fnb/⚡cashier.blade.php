@@ -2,11 +2,8 @@
 
 use App\Models\Sale;
 use App\Models\DiningTable;
-use App\Services\SaleService;
 use App\Support\BusinessType;
 use App\Support\FnbMenu;
-use App\Support\PlanLimits;
-use App\Support\ReceiptText;
 use App\Support\TenantContext;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Renderless;
@@ -18,58 +15,8 @@ new
 #[Title('Kasir')]
 class extends Component
 {
-    /**
-     * Satu-satunya request saat transaksi. Renderless: state cart ada di Alpine,
-     * jadi komponen tidak perlu di-render ulang.
-     *
-     * @param  array<int, array{product_id:int, qty:int, note:?string, group_no:?int, modifiers:array<int,int>}>  $items
-     */
-    #[Renderless]
-    public function checkout(array $items, string $paymentMethod, int $paid, ?string $orderType = null, ?string $customerLabel = null, ?int $tableId = null, bool $payLater = false, ?string $channel = null, ?int $customerId = null, int $redeemPoints = 0): array
-    {
-        $tenant = TenantContext::current();
-
-        try {
-            // Uang pas & QRIS: nominal dihitung server dari total (bukan dari angka client)
-            $sale = app(SaleService::class)->checkout(
-                items: $items,
-                paidAmount: $paid,
-                meta: [
-                    'payment_method'  => $paymentMethod,
-                    'order_type'      => $orderType,
-                    'customer_label'  => $customerLabel,
-                    'dining_table_id' => $tableId,
-                    'pay_later'       => $payLater,
-                    'channel'         => $channel,
-                    'customer_id'     => $customerId,
-                    'redeem_points'   => $payLater || $channel ? 0 : $redeemPoints,
-                    'kitchen'         => BusinessType::allows('order_board'),
-                ],
-            );
-        } catch (\RuntimeException $e) {
-            return ['ok' => false, 'message' => $e->getMessage()];
-        }
-
-        $sale->load('items.modifiers', 'customer');
-
-        return [
-            'ok'   => true,
-            'sale' => [
-                'id'      => $sale->id,
-                'invoice' => $sale->invoice_number,
-                'total'   => (int) $sale->total_amount,
-                'paid'    => (int) $sale->paid_amount,
-                'change'  => (int) $sale->change_amount,
-                'method'  => $sale->payment_method,
-                'open'    => $sale->isOpen(),
-                'points'  => (int) $sale->points_earned,
-                'channel' => \App\Models\SalesChannel::label($sale->channel),
-                'wa'      => ReceiptText::whatsappUrl($sale, $tenant),
-                'receipt' => PlanLimits::can($tenant, 'print_receipt') ? route('sales.receipt', $sale->id).'?auto=1' : null,
-                'detail'  => route('sales.detail', $sale->id),
-            ],
-        ];
-    }
+    // Simpan transaksi: POST /kasir/sync (CashierSyncController), bukan lewat Livewire,
+    // supaya cart bisa disimpan di HP saat offline lalu dikirim ulang dengan ID yang sama.
 
     /** Cari member (nama / HP). Satu-satunya request selain simpan transaksi. */
     #[Renderless]
@@ -122,6 +69,7 @@ class extends Component
                     <div class="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
                         <p class="text-[13px] text-forest-900/50 whitespace-nowrap">{{ now()->translatedFormat('l, j F Y') }}</p>
                         @include('partials.shift-status')
+                        @include('partials.offline.status')
                     </div>
                 </div>
                 <div class="sell-tools flex items-center gap-2">
@@ -218,6 +166,7 @@ class extends Component
                             <div x-show="memberOpen" class="relative">
                                 <input type="search" x-ref="memberInput" x-model="memberQuery" @input.debounce.300ms="searchMembers()" @keydown.escape.stop="memberOpen = false"
                                        placeholder="Cari nama / no. HP member" class="w-full h-9 rounded-xl border-forest-900/10 text-[13px] focus:border-forest-700 focus:ring-zest/50">
+                                <p x-show="memberHint" x-text="memberHint" class="mt-1 text-[12px] text-amber-700"></p>
                                 <div x-show="memberResults.length" class="absolute z-20 mt-1 w-full rounded-xl bg-white border border-forest-900/10 shadow-xl max-h-56 overflow-y-auto">
                                     <template x-for="m in memberResults" :key="m.id">
                                         <button type="button" @click="pickMember(m)" class="w-full px-3 py-2 text-left hover:bg-canvas flex justify-between gap-2 text-[13px]">
@@ -401,9 +350,13 @@ class extends Component
                 <span class="mx-auto w-16 h-16 rounded-full bg-zest text-forest-900 flex items-center justify-center">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" class="w-7 h-7"><path d="M5 12l4 4L19 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 </span>
-                <div class="mt-4 text-[20px] font-bold" x-text="success.open ? 'Pesanan Disimpan' : 'Transaksi Berhasil'"></div>
+                <div class="mt-4 text-[20px] font-bold" x-text="success.offline ? 'Tersimpan di HP' : (success.open ? 'Pesanan Disimpan' : 'Transaksi Berhasil')"></div>
                 <div class="text-[12px] text-forest-900/45 mt-1" x-text="success.invoice + ' · ' + (success.open ? 'Belum bayar' : (success.channel ?? (success.method === 'qris' ? 'QRIS' : 'Tunai')))"></div>
                 <div x-show="success.points" class="mt-2 inline-flex px-2.5 py-1 rounded-full bg-zest-soft text-forest-800 text-[12px] font-bold" x-text="'+' + success.points + ' poin member'"></div>
+                <template x-if="success.offline">
+                    <div class="mt-4 rounded-2xl bg-amber-50 p-3 text-[13px] text-amber-900"
+                         x-text="(success.needLogin ? 'Sesi habis. Transaksi tersimpan di HP ini dan terkirim setelah kamu masuk lagi.' : 'Internet sedang putus. Transaksi tersimpan di HP ini dan dikirim otomatis saat internet kembali.') + ' Struk bisa dicetak dari riwayat setelah terkirim.'"></div>
+                </template>
                 <template x-if="success.open">
                     <div class="mt-5 rounded-2xl bg-amber-50 p-3 text-[13px] text-amber-900">
                         Total <b x-text="rupiah(success.total)"></b>. Terima pembayarannya nanti di menu <b>Meja & tagihan</b>.
@@ -419,13 +372,13 @@ class extends Component
                         <div class="text-[15px] font-bold" x-text="rupiah(success.change)"></div>
                     </div>
                 </div>
-                <div x-show="!success.open" class="mt-5 grid grid-cols-2 gap-2">
+                <div x-show="!success.open && !success.offline" class="mt-5 grid grid-cols-2 gap-2">
                     <a :href="success.wa" target="_blank" rel="noopener" class="h-11 rounded-full border border-forest-900/15 font-semibold text-[14px] flex items-center justify-center gap-1.5">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="w-4 h-4"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" stroke-linejoin="round"/></svg>
                         Kirim WA
                     </a>
                     <template x-if="success.receipt">
-                        <a :href="success.receipt" target="_blank" class="h-11 rounded-full border border-forest-900/15 font-semibold text-[14px] flex items-center justify-center gap-1.5">
+                        <a :href="success.receipt" :data-escpos="success.escpos" target="_blank" class="h-11 rounded-full border border-forest-900/15 font-semibold text-[14px] flex items-center justify-center gap-1.5">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="w-4 h-4"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v7H6z" stroke-linecap="round" stroke-linejoin="round"/></svg>
                             Cetak
                         </a>
@@ -438,6 +391,8 @@ class extends Component
             </div>
         </template>
     </div>
+
+    @include('partials.offline.pending')
 
     {{-- Panduan pertama kali membuka layar kasir --}}
     @include('partials.guide.sell-tour', ['tourId' => 'fnb_cashier'])

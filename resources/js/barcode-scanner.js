@@ -76,7 +76,8 @@ export function posScanner() {
         },
 
         onKey(e) {
-            if (this.cam || e.isComposing) return;
+            // Kasir darurat (offline) menerima scan lewat kolom carinya sendiri
+            if (this.cam || e.isComposing || Alpine.store('offline')?.sellOpen) return;
             const now = performance.now();
 
             if (e.key === 'Enter' || e.key === 'Tab') {
@@ -242,11 +243,12 @@ export function posScanner() {
             this.submit(code);
         },
 
-        setMode(mode) {
+        // `load` = false: belum ada barang yang diajarkan, pengenal (±8 MB) tidak perlu diunduh
+        setMode(mode, load = true) {
             this.mode = mode;
             this.guesses = [];
             this.camLast = null;
-            if (mode === 'visual') this.loadVisual();
+            if (mode === 'visual' && load) this.loadVisual();
         },
 
         async loadVisual() {

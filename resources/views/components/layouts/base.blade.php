@@ -9,6 +9,11 @@
     <title>{{ $title ?? config('app.name', 'Tosellba') }}</title>
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="login-url" content="{{ route('login') }}">
+    @if(auth()->check() && \App\Support\TenantContext::current())
+        {{-- Kasir tetap jalan offline: public/sw.js + resources/js/offline-queue.js. Tanpa meta ini, cache halaman dihapus. --}}
+        <meta name="offline-sync" content="{{ route('cashier.sync') }}" data-tenant="{{ \App\Support\TenantContext::id() }}" data-user="{{ auth()->id() }}">
+        <link rel="manifest" href="{{ asset('manifest.json') }}">
+    @endif
     <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
     <link rel="alternate icon" href="{{ asset('favicon.ico') }}">
     @stack('head')

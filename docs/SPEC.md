@@ -12,7 +12,7 @@ Bagian ini berisi hal yang saya anggap benar. **Koreksi sekarang** kalau ada yan
 1. **Stoko di-rebrand menjadi Tosellba.** Fitur retail/kelontong Stoko tetap ada dan menjadi jenis usaha pertama (`retail`). Brand "Stoko" tidak dipakai lagi di depan pelanggan.
 2. **Satu codebase, beberapa jenis usaha.** Jenis usaha dipilih saat onboarding (`retail`, `fnb`). Jenis usaha menentukan menu, istilah, dan alur kasir yang tampil. Laundry dan cuci motor menyusul sebagai jenis usaha berikutnya, di luar lingkup spec ini.
 3. **Target F&B pertama: warung kuliner kecil**, yaitu seblak prasmanan, mie ayam, bakso, geprek, dan es teh/kopi kecil. Bukan kafe atau restoran besar.
-4. **Web responsif, mobile-first.** Kasir dipakai di HP Android murah atau tablet, lewat browser. Tidak ada aplikasi native dan tidak ada mode offline di fase ini.
+4. **Web responsif, mobile-first.** Kasir dipakai di HP Android murah atau tablet, lewat browser. Tidak ada aplikasi native. Mode offline hanya untuk kasir warung (lihat Status implementasi).
 5. **Stack tetap seperti Stoko**: Laravel 13 + Livewire 4 (single-file component) + Alpine + Tailwind 3 + MySQL (MAMP). Stack tidak diganti.
 6. **Cart kasir F&B berjalan di sisi client (Alpine).** Tap menu atau topping tidak memanggil server. Server hanya dipanggil saat transaksi disimpan. Alasannya, koneksi warung sering lambat. (POS retail Stoko sekarang memanggil server setiap tap. Itu dibiarkan dulu.)
 7. **Multi-tenant tetap memakai pola Stoko**: satu database, kolom `tenant_id`, trait `BelongsToTenant`, `TenantContext`, dan middleware `tenant` + `subscription`.
@@ -96,6 +96,23 @@ Yang sudah jalan:
 Data dummy (2026-10-29): `php artisan migrate:fresh --seed` mengisi semua fitur di atas — Warung Bu Sri (meja, pesanan berjalan, harga ojol + ±380 pesanan ojol, 21 bahan + resep semua menu + riwayat belanja bahan, 8 member, shift 3 minggu), Toko Berkah (poin member + riwayat tukar, shift Ana & Dewi), Kedai Kopi (shift).
 
 - Jumlah test sekarang: **377 lolos** (baru: `FnbTablesTest`, `ChannelPriceTest`, `MidtransPaymentTest`, `Phase4Test`).
+
+**Mode offline kasir warung: selesai (2026-10-31).** Mengubah asumsi #4 untuk kasir warung saja.
+- Simpan transaksi kasir warung lewat `POST /kasir/sync` (`CashierSyncController`), bukan lagi Livewire `checkout`. Tiap transaksi membawa UUID buatan HP (`sales.client_uuid`, unik per tenant): kiriman ulang mengembalikan transaksi yang sama.
+- Tidak terkirim (offline, timeout 12 detik, server galat, sesi habis): transaksi disimpan di IndexedDB HP (`resources/js/offline-queue.js`) lalu dikirim ulang otomatis (saat online, saat halaman dibuka, tiap 30 detik). Ditolak server (mis. menu dinonaktifkan): tetap di HP dengan pesan, bisa dikirim lagi atau dihapus.
+- Transaksi offline: tanggal = saat terjadi (dihitung dari selisih jam HP, maks 30 hari), stok boleh minus, harga yang naik selama offline dicatat lunas, pesanan > 15 menit tidak masuk papan dapur (`served`). Harga tetap dihitung ulang server.
+- `public/sw.js`: halaman `/kasir` network-first dengan salinan di HP (6 detik sinyal lemah → salinan), aset build/Livewire/foto menu/font di-cache. Halaman lain offline → pemberitahuan "Tidak ada internet". Salinan halaman dihapus saat keluar akun. `public/manifest.json` supaya bisa dipasang ke layar utama.
+- Butuh internet: cari member, cetak struk / kirim WA (setelah terkirim), papan pesanan di HP lain, pesan dari meja. Background Sync tidak dipakai (iOS tidak mendukung); pengiriman ulang dari halaman.
+- Service worker hanya jalan di https (atau localhost). Di `http://stoko.test` perlu flag Chrome `--unsafely-treat-insecure-origin-as-secure`.
+- **Kasir darurat toko** (2026-10-31): POS toko tetap memanggil server tiap tap, jadi saat offline layar `partials/offline/sell` (`resources/js/offline-sell.js`) menutupinya: katalog dari `GET /jual/katalog` (disalin service worker), keranjang di HP, scan barcode lewat kolom cari, bayar uang pas / tunai / QRIS, masuk antrian yang sama (`POST /kasir/sync`, sekarang untuk toko & warung). Keranjang POS yang belum dibayar ikut dibawa dan dikosongkan saat online lagi. Diskon, hutang, member, transfer/kartu tetap butuh internet.
+- Belum: cetak struk offline.
+- Jumlah test sekarang: **483 lolos** (baru: `OfflineCashierTest`, `ReportExportTest`).
+
+**Celah dibanding pesaing (2026-10-31):**
+- **Cetak Bluetooth lewat RawBT**: `App\Support\ReceiptEscPos` membuat struk ESC/POS (58/80 mm, ASCII, QR bawaan printer, potong kertas 80 mm, tanpa logo). Tombol Cetak (kasir warung, POS, detail) membawa `data-escpos`; di HP Android yang memilih "Printer Bluetooth" (per HP, localStorage `tosellba.printer`), struk langsung dikirim ke RawBT lewat `intent:`. Pilihan ada di halaman cetak struk dan Tampilan Struk. Web Bluetooth tidak dipakai: hanya BLE, sedangkan printer murah umumnya Bluetooth Classic.
+- **Unduh laporan**: `/laporan/unduh` (Excel, `App\Support\XlsxWriter` tanpa paket tambahan: Ringkasan, Transaksi, Rincian, Terlaris) dan `/laporan/cetak` (A4, simpan PDF lewat browser). Periode: hari/minggu/bulan ini, bulan lalu, atau tanggal sendiri (maks 366 hari). Owner/admin; batas riwayat paket berlaku. Belum dijadikan fitur berbayar.
+- **Kamera di warung**: "Ajari kamera" disembunyikan untuk warung (kasir warung tidak punya mode kenali).
+- Belum: QRIS dinamis (butuh akun merchant per usaha di gateway + keputusan biaya).
 
 ---
 

@@ -128,9 +128,7 @@ class FnbTablesTest extends TestCase
     {
         [$owner, , $mie, $table, $level] = $this->warung();
 
-        $res = Livewire::actingAs($owner)->test('fnb.cashier')
-            ->call('checkout', [$this->line($mie, $level, 2)], 'tunai', 0, 'dine_in', null, $table->id, true)
-            ->effects['returns'][0] ?? null;
+        $res = $this->fnbCheckout($owner, [$this->line($mie, $level, 2)], ['order_type' => 'dine_in', 'table_id' => $table->id, 'later' => true]);
 
         $this->assertTrue($res['ok'] ?? false, json_encode($res));
         $this->assertTrue($res['sale']['open']);
@@ -146,9 +144,7 @@ class FnbTablesTest extends TestCase
     {
         [$owner, , $mie, , $level] = $this->warung();
 
-        $res = Livewire::actingAs($owner)->test('fnb.cashier')
-            ->call('checkout', [$this->line($mie, $level)], 'tunai', 0, 'dine_in', null, null, true)
-            ->effects['returns'][0] ?? null;
+        $res = $this->fnbCheckout($owner, [$this->line($mie, $level)], ['order_type' => 'dine_in', 'later' => true]);
 
         $this->assertFalse($res['ok']);
         $this->assertSame(0, Sale::count());
@@ -377,7 +373,7 @@ class FnbTablesTest extends TestCase
     public function test_transaksi_kasir_warung_masuk_papan_tapi_retail_tidak(): void
     {
         [$owner, , $mie, , $level] = $this->warung();
-        Livewire::actingAs($owner)->test('fnb.cashier')->call('checkout', [$this->line($mie, $level)], 'tunai', 12000, 'takeaway', 'Pak Budi');
+        $this->fnbCheckout($owner, [$this->line($mie, $level)], ['paid' => 12000, 'order_type' => 'takeaway', 'label' => 'Pak Budi']);
         $this->assertSame('waiting', Sale::first()->fulfillment_status);
         $this->assertSame(Sale::STATUS_COMPLETED, Sale::first()->status);
 

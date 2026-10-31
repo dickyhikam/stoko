@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Sale;
 use App\Support\PlanLimits;
+use App\Support\ReceiptEscPos;
 use App\Support\ReceiptSettings;
 use App\Support\TenantContext;
 use Illuminate\Http\Request;
@@ -27,6 +28,7 @@ class ReceiptController extends Controller
             'receipt' => $receipt,
             'logoUrl' => ReceiptSettings::logoUrl($tenant),
             'qrSvg'   => ReceiptSettings::qrSvg($receipt['qr_url']),
+            'escpos'  => ReceiptEscPos::base64($sale, $tenant),
         ]);
     }
 }

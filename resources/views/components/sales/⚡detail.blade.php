@@ -113,7 +113,7 @@ class extends Component
                 WA
             </a>
             @if(PlanLimits::can(TenantContext::current(), 'print_receipt'))
-                <a href="{{ route('sales.receipt', $sale->id) }}" target="_blank"
+                <a href="{{ route('sales.receipt', $sale->id) }}" data-escpos="{{ \App\Support\ReceiptEscPos::base64($sale, \App\Support\TenantContext::current()) }}" target="_blank"
                    class="tap h-11 px-4 rounded-full bg-forest-900 hover:bg-forest-800 text-white transition text-[14px] font-semibold flex items-center gap-2 shadow-lg shadow-forest-900/15">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="w-[18px] h-[18px] text-zest"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v7H6z" stroke-linecap="round" stroke-linejoin="round"/></svg>
                     Cetak

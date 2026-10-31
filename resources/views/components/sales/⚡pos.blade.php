@@ -515,6 +515,7 @@ class extends Component
             'change'  => $sale->change_amount,
             'debt'    => $sale->debt_amount,
             'items'   => count($this->cart),
+            'escpos'  => \App\Support\ReceiptEscPos::base64($sale, TenantContext::current()),   // printer Bluetooth (RawBT)
         ];
         $this->showSuccess = true;
         $this->dispatch('toast', message: $sale->debt_amount > 0 ? 'Transaksi tersimpan (hutang)' : 'Transaksi tersimpan');
@@ -576,7 +577,12 @@ class extends Component
         $payAccounts = \App\Support\PaymentMethods::accounts($tenant);
         $qrisUrl = \App\Support\PaymentMethods::qrisUrl($tenant);
 
-        return compact('products', 'productTotal', 'categories', 'recentSales', 'cartQty', 'customer', 'customerResults', 'payMethods', 'payAccounts', 'qrisUrl');
+        // Kenali barang dari kamera: tanpa barang yang diajarkan, mode Barang menampilkan ajakan mengajari
+        $canVisual = PlanLimits::can($tenant, 'visual_scan');
+        $hasVisuals = $canVisual && ProductVisual::exists();
+        $canTeach = TenantContext::hasRole(['owner', 'admin']);
+
+        return compact('products', 'productTotal', 'categories', 'recentSales', 'cartQty', 'customer', 'customerResults', 'payMethods', 'payAccounts', 'qrisUrl', 'canVisual', 'hasVisuals', 'canTeach');
     }
 };
 ?>
@@ -633,6 +639,7 @@ class extends Component
                     <div class="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
                         <p class="text-[13px] text-forest-900/50 whitespace-nowrap">{{ now()->translatedFormat('l, j F Y') }}</p>
                         @include('partials.shift-status')
+                        @include('partials.offline.status')
                     </div>
                 </div>
                 <div class="sell-tools flex items-center gap-2">
@@ -1261,8 +1268,8 @@ class extends Component
                     <div class="inline-flex p-1 rounded-full bg-white/15 backdrop-blur" role="tablist">
                         <button type="button" @click="setMode('barcode')" role="tab" :aria-selected="mode === 'barcode'"
                                 class="h-9 px-4 rounded-full text-[13px] font-semibold transition" :class="mode === 'barcode' ? 'bg-zest text-forest-900' : 'text-white/80'">Barcode</button>
-                        @if(PlanLimits::can(TenantContext::current(), 'visual_scan'))
-                            <button type="button" @click="setMode('visual')" role="tab" :aria-selected="mode === 'visual'"
+                        @if($canVisual)
+                            <button type="button" @click="setMode('visual', {{ $hasVisuals ? 'true' : 'false' }}); $dispatch('visual-howto', { auto: true })" role="tab" :aria-selected="mode === 'visual'"
                                     class="h-9 px-4 rounded-full text-[13px] font-semibold transition" :class="mode === 'visual' ? 'bg-zest text-forest-900' : 'text-white/80'">Barang</button>
                         @else
                             <button type="button" @click="Alpine.store('toast').push('Kenali barang tanpa barcode ada di Paket Lengkap', 'warning')"
@@ -1272,6 +1279,10 @@ class extends Component
                     <div class="mt-2 text-[12px] text-white/70" x-text="mode === 'barcode'
                         ? 'Arahkan ke barcode. Scan lagi untuk menambah jumlah.'
                         : 'Taruh barang di tengah bingkai, lalu tekan Kenali.'"></div>
+                    @if($canVisual)
+                        <button type="button" x-show="mode === 'visual'" x-cloak @click="$dispatch('visual-howto')"
+                                class="mt-1.5 text-[12px] font-semibold text-zest underline underline-offset-2">Cara pakai</button>
+                    @endif
                 </div>
                 <button type="button" @click="closeCamera()" class="tap w-11 h-11 rounded-full bg-white/15 backdrop-blur flex items-center justify-center" aria-label="Tutup kamera">
                     <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18M6 6l12 12" stroke-linecap="round"/></svg>
@@ -1299,15 +1310,27 @@ class extends Component
                     <button type="button" @click="guesses = []" class="w-full h-9 text-[12px] font-semibold text-forest-900/50">Bukan semuanya — coba lagi</button>
                 </div>
 
-                <div x-show="mode === 'visual' && ! guesses.length" class="flex justify-center">
-                    <button type="button" @click="recognize()" :disabled="! visualReady || recognizing" aria-label="Kenali barang"
-                            class="tap relative w-[76px] h-[76px] rounded-full bg-white/20 backdrop-blur ring-4 ring-white/70 flex items-center justify-center disabled:opacity-60">
-                        <span class="w-[58px] h-[58px] rounded-full bg-zest text-forest-900 flex items-center justify-center text-[11px] font-extrabold">
-                            <span x-show="visualReady && ! recognizing">Kenali</span>
-                            <svg x-show="! visualReady || recognizing" class="w-6 h-6 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="9" opacity=".25"/><path d="M21 12a9 9 0 0 0-9-9" stroke-linecap="round"/></svg>
-                        </span>
-                    </button>
-                </div>
+                @unless($hasVisuals)
+                    <div x-show="mode === 'visual'" x-cloak class="rounded-2xl bg-white text-forest-900 p-4 text-center shadow-2xl">
+                        <div class="text-[15px] font-bold">Kamera belum kenal barang Anda</div>
+                        <p class="mt-1 text-[13px] text-forest-900/60 leading-snug">{{ $canTeach
+                            ? 'Ajari dulu di halaman Barang: ketuk ikon kamera di barang yang tidak punya barcode, lalu rekam beberapa detik.'
+                            : 'Minta pemilik atau admin mengajari kamera di halaman Barang dulu.' }}</p>
+                        @if($canTeach)
+                            <a href="{{ route('products') }}" class="tap mt-3 h-11 px-5 rounded-full bg-forest-900 text-white text-[14px] font-semibold inline-flex items-center">Ajari di halaman Barang</a>
+                        @endif
+                    </div>
+                @else
+                    <div x-show="mode === 'visual' && ! guesses.length" class="flex justify-center">
+                        <button type="button" @click="recognize()" :disabled="! visualReady || recognizing" aria-label="Kenali barang"
+                                class="tap relative w-[76px] h-[76px] rounded-full bg-white/20 backdrop-blur ring-4 ring-white/70 flex items-center justify-center disabled:opacity-60">
+                            <span class="w-[58px] h-[58px] rounded-full bg-zest text-forest-900 flex items-center justify-center text-[11px] font-extrabold">
+                                <span x-show="visualReady && ! recognizing">Kenali</span>
+                                <svg x-show="! visualReady || recognizing" class="w-6 h-6 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="9" opacity=".25"/><path d="M21 12a9 9 0 0 0-9-9" stroke-linecap="round"/></svg>
+                            </span>
+                        </button>
+                    </div>
+                @endunless
                 <div x-show="mode === 'visual' && visualLoading" x-cloak class="text-center text-[12px] text-white/70">Memuat pengenal barang… (sekali saja, ±8 MB)</div>
                 <div x-show="camLast" x-cloak class="rounded-2xl px-4 py-3 text-[14px] font-semibold flex items-center gap-2.5 backdrop-blur"
                      :class="camLast?.ok ? 'bg-zest text-forest-900' : 'bg-amber-400 text-forest-900'">
@@ -1323,6 +1346,14 @@ class extends Component
             </div>
         </div>
     </div>
+
+    @if($canVisual)
+        @include('partials.guide.visual-howto', ['canTeach' => $canTeach, 'fromPos' => true])
+    @endif
+
+    {{-- Internet putus: kasir darurat menggantikan layar ini (keranjang & antrian di HP) --}}
+    @include('partials.offline.sell')
+    @include('partials.offline.pending')
 
     {{-- ===== Barcode belum terdaftar: tambah barang cepat (owner/admin) ===== --}}
     <div x-data x-show="$wire.showQuickAdd" x-cloak x-transition.opacity.duration.200ms
@@ -1419,7 +1450,7 @@ class extends Component
             @endif
             <div class="mt-6 flex gap-2">
                 @if($lastSale && PlanLimits::can(TenantContext::current(), 'print_receipt'))
-                    <a href="{{ route('sales.receipt', $lastSale['id']) }}" target="_blank"
+                    <a href="{{ route('sales.receipt', $lastSale['id']) }}" data-escpos="{{ $lastSale['escpos'] ?? '' }}" target="_blank"
                        class="tap flex-1 h-12 rounded-full border border-forest-900/15 hover:border-forest-900/30 font-semibold text-[14px] gap-1.5 transition">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="w-4 h-4"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v7H6z" stroke-linecap="round" stroke-linejoin="round"/></svg>
                         Cetak

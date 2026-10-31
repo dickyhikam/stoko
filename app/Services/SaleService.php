@@ -40,11 +40,20 @@ class SaleService
      *         `kitchen`   = masuk papan pesanan dapur
      *         `channel`   = pesanan ojol (gofood/grabfood/shopeefood): harga ojol, dibayar lewat aplikasi
      *         `redeem_points` = poin member yang ditukar jadi potongan (butuh customer_id)
+     *         `client_uuid` = ID transaksi dari HP kasir; kiriman ulang mengembalikan transaksi yang sama
+     *         `offline`     = transaksi sudah terjadi saat HP offline: stok boleh minus, bayar dianggap pas
+     *         `occurred_at` = waktu transaksi terjadi (offline); bawaan sekarang
      *
      * @throws RuntimeException  pesan ramah untuk ditampilkan ke kasir
      */
     public function checkout(array $items, int $paidAmount, array $meta = []): Sale
     {
+        // Koneksi putus setelah transaksi tersimpan, lalu HP mengirim ulang: jangan dicatat dua kali
+        $uuid = $meta['client_uuid'] ?? null;
+        if ($uuid && ($existing = Sale::where('client_uuid', $uuid)->first())) {
+            return $existing;
+        }
+
         $items = array_values(array_filter($items, fn ($i) => (int) ($i['qty'] ?? 0) > 0));
         if ($items === []) {
             throw new RuntimeException('Keranjang masih kosong');
@@ -109,6 +118,10 @@ class SaleService
                 ] + $meta);
                 break;
             } catch (UniqueConstraintViolationException $e) {
+                // Dua kiriman transaksi yang sama masuk bersamaan: yang kalah memakai yang sudah tersimpan
+                if ($uuid && ($existing = Sale::where('client_uuid', $uuid)->first())) {
+                    return $existing;
+                }
                 if ($attempt >= 3) {
                     throw $e;
                 }
@@ -131,6 +144,8 @@ class SaleService
             $payLater   = $meta['pay_later'];
             /** @var SalesChannel|null $channel */
             $channel    = $meta['channel'];
+            $offline    = (bool) ($meta['offline'] ?? false);
+            $at         = $meta['occurred_at'] ?? now();
 
             // Kunci produk supaya stok tidak minus saat dua kasir menjual barang yang sama
             $products = Product::with('modifierGroups.modifiers')
@@ -168,10 +183,11 @@ class SaleService
                 $subtotal += $unitPrice * $qty;
             }
 
-            // Cek stok per produk (bukan per baris): menu yang sama bisa muncul di beberapa baris
+            // Cek stok per produk (bukan per baris): menu yang sama bisa muncul di beberapa baris.
+            // Transaksi offline sudah terjadi, jadi stok boleh minus dan dicatat apa adanya.
             foreach ($qtyPerProduct as $productId => $qty) {
                 $p = $products->get($productId);
-                if ($p->track_stock && $p->stock < $qty) {
+                if ($p->track_stock && $p->stock < $qty && ! $offline) {
                     throw new RuntimeException('Stok '.$p->name.' tidak cukup');
                 }
             }
@@ -196,6 +212,9 @@ class SaleService
                 $paidAmount = 0;
             } elseif ($channel) {
                 $paidAmount = $total;
+            } elseif ($paidAmount < $total && $offline) {
+                // Harga diubah selagi HP offline: uang sudah diterima dengan harga lama, catat lunas
+                $paidAmount = $total;
             } elseif ($paidAmount < $total) {
                 if (! $customerId || ! $allowDebt) {
                     throw new RuntimeException('Bayar belum cukup');
@@ -204,13 +223,14 @@ class SaleService
             }
 
             $tenantId = TenantContext::id();
-            $invoice = 'INV-'.now()->format('Ymd').'-'.str_pad(
-                (string) (Sale::where('tenant_id', $tenantId)->whereDate('created_at', today())->count() + 1),
+            $invoice = 'INV-'.$at->format('Ymd').'-'.str_pad(
+                (string) (Sale::where('tenant_id', $tenantId)->whereDate('created_at', $at->toDateString())->count() + 1),
                 4, '0', STR_PAD_LEFT
             );
 
-            $sale = Sale::create([
+            $sale = new Sale([
                 'invoice_number'  => $invoice,
+                'client_uuid'     => $meta['client_uuid'] ?? null,
                 'user_id'         => Auth::id(),
                 'customer_id'     => $customerId,
                 'order_type'      => $meta['order_type'],
@@ -228,11 +248,15 @@ class SaleService
                 'payment_method'  => $payLater ? 'belum' : ($debt > 0 ? 'hutang' : $meta['payment_method']),
                 'debt_amount'     => $debt,
                 'is_paid_off'     => ! $payLater && $debt === 0,
-                'paid_at'         => $payLater ? null : now(),
+                'paid_at'         => $payLater ? null : $at,
                 'paid_by'         => $payLater ? null : Auth::id(),
                 'status'          => $payLater ? Sale::STATUS_OPEN : Sale::STATUS_COMPLETED,
-                'fulfillment_status' => ($meta['kitchen'] ?? false) ? 'waiting' : null,
+                // Pesanan offline yang sudah lama ditangani dapur tanpa papan: jangan muncul lagi di antrean
+                'fulfillment_status' => ($meta['kitchen'] ?? false) ? ($at->lt(now()->subMinutes(15)) ? 'served' : 'waiting') : null,
             ]);
+            // Offline: tanggal transaksi = saat terjadi di HP (laporan & shift), bukan saat terkirim
+            $sale->created_at = $at;
+            $sale->save();
 
             foreach ($lines as $line) {
                 $p = $line['product'];

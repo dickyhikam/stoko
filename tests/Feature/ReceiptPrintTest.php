@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Sale;
 use App\Models\SaleItem;
+use App\Support\ReceiptEscPos;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -97,5 +98,50 @@ class ReceiptPrintTest extends TestCase
             ->assertOk()
             ->assertSee('Cetak')
             ->assertSee(route('sales.receipt', $sale->id));
+    }
+
+    /** Baris teks struk ESC/POS tanpa perintah printer (ESC/GS), untuk dicek lebarnya. */
+    private function escposLines(string $bytes): array
+    {
+        $text = preg_replace('/\x1D\(k.*?(?=\x1D\(k|\n|$)/s', '', $bytes);          // QR
+        $text = preg_replace('/\x1B@|\x1B[aEd].|\x1D!.|\x1DV./s', '', $text);
+
+        return array_filter(explode("\n", $text), fn ($l) => $l !== '');
+    }
+
+    public function test_struk_escpos_untuk_printer_bluetooth_mengikuti_lebar_kertas(): void
+    {
+        [$user, $tenant] = $this->makeUserWithTenant('owner');
+        $tenant->update(['name' => 'Warung Café Bu Sri yang namanya sangat panjang sekali', 'receipt_footer' => "Terima kasih\nSalam hangat — Bu Sri"]);
+        $sale = $this->createSale($user->id, 2000);
+
+        $bytes = ReceiptEscPos::make($sale, $tenant->fresh());
+        $this->assertStringStartsWith("\x1B@", $bytes);
+        $this->assertStringContainsString('Indomie', $bytes);
+        $this->assertStringContainsString('Diskon', $bytes);
+        $this->assertStringContainsString('Cafe', $bytes);                  // é → e (code page printer)
+        $this->assertSame(1, preg_match('/^[\x00-\x7F]*$/', $bytes));     // ASCII saja
+        foreach ($this->escposLines($bytes) as $line) {
+            $this->assertLessThanOrEqual(32, strlen($line), $line);
+        }
+
+        $tenant->update(['receipt_settings' => ['paper' => '80', 'qr_url' => 'https://instagram.com/busri']]);
+        $bytes = ReceiptEscPos::make($sale, $tenant->fresh());
+        $this->assertStringContainsString("\x1D(k", $bytes);                // QR bawaan printer
+        $this->assertStringEndsWith("\x1DV\x01", $bytes);                 // potong kertas 80 mm
+        $this->assertTrue(collect($this->escposLines($bytes))->contains(fn ($l) => strlen($l) === 48));
+    }
+
+    public function test_tombol_cetak_membawa_struk_escpos(): void
+    {
+        [$user, $tenant] = $this->makeUserWithTenant('owner');
+        $sale = $this->createSale($user->id);
+        $b64 = ReceiptEscPos::base64($sale, $tenant);
+
+        $this->actingAs($user)->get(route('sales.detail', $sale->id))->assertOk()
+            ->assertSee('data-escpos="'.$b64.'"', false);
+        $this->actingAs($user)->get(route('sales.receipt', $sale->id))->assertOk()
+            ->assertSee('Printer Bluetooth')
+            ->assertSee($b64, false);
     }
 }

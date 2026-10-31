@@ -172,9 +172,7 @@ class Phase4Test extends TestCase
 
         $found = Livewire::actingAs($owner)->test('fnb.cashier')->call('searchMembers', 'rina')->effects['returns'][0];
         $this->assertSame('Bu Rina', $found[0]['name']);
-        $res = Livewire::actingAs($owner)->test('fnb.cashier')
-            ->call('checkout', [['product_id' => $p->id, 'qty' => 1]], 'tunai', 20000, 'dine_in', null, null, false, null, $c->id, 0)
-            ->effects['returns'][0];
+        $res = $this->fnbCheckout($owner, [['product_id' => $p->id, 'qty' => 1]], ['paid' => 20000, 'order_type' => 'dine_in', 'customer_id' => $c->id]);
         $this->assertSame(2, $res['sale']['points']);
     }
 

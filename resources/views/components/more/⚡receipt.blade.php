@@ -290,6 +290,31 @@ class extends Component
                     <span wire:loading wire:target="save">Menyimpan…</span>
                 </button>
             </fieldset>
+            {{-- Per HP (localStorage), bukan pengaturan toko: tiap HP kasir bisa punya printer sendiri --}}
+            <section x-data="printerSetting" class="rounded-[24px] bg-white border border-forest-900/5 p-5">
+                <h2 class="text-[16px] font-bold">Printer di HP ini</h2>
+                <p class="text-[12px] text-forest-900/50">Hanya untuk HP yang sedang dipakai. Di HP kasir, pilih di bagian atas halaman cetak struk.</p>
+                <template x-if="android">
+                    <div>
+                        <div class="mt-3 grid grid-cols-2 gap-2">
+                            @foreach(['browser' => ['Dialog cetak', 'Printer USB/WiFi, atau simpan PDF'], 'rawbt' => ['Printer Bluetooth', 'Langsung cetak lewat RawBT']] as $mode => [$label, $hint])
+                                <button type="button" @click="set('{{ $mode }}')"
+                                        class="tap rounded-2xl border px-3 py-3 text-left transition"
+                                        :class="mode === '{{ $mode }}' ? 'border-forest-900 bg-forest-900 text-white' : 'border-forest-900/10 hover:border-forest-900/25'">
+                                    <span class="block text-[14px] font-semibold">{{ $label }}</span>
+                                    <span class="block text-[11px]" :class="mode === '{{ $mode }}' ? 'text-white/60' : 'text-forest-900/45'">{{ $hint }}</span>
+                                </button>
+                            @endforeach
+                        </div>
+                        <ol x-show="mode === 'rawbt'" x-cloak class="mt-3 rounded-2xl bg-canvas p-4 space-y-1.5 text-[13px] text-forest-900/70 list-decimal list-inside">
+                            <li>Pasang <a href="https://play.google.com/store/apps/details?id=ru.a402d.rawbtprinter" target="_blank" rel="noopener" class="font-semibold text-forest-900 underline decoration-zest decoration-2 underline-offset-4">RawBT</a> dari Play Store (gratis).</li>
+                            <li>Nyalakan printer, sambungkan lewat Bluetooth HP, lalu pilih printernya di RawBT.</li>
+                            <li>Tombol <b>Cetak</b> di kasir langsung mengirim struk ke printer.</li>
+                        </ol>
+                    </div>
+                </template>
+                <p x-show="! android" x-cloak class="mt-3 text-[13px] text-forest-900/60">Di laptop/komputer struk dicetak lewat dialog cetak browser. Printer Bluetooth langsung tersedia di HP Android.</p>
+            </section>
         </form>
 
         {{-- ===== Pratinjau ===== --}}
