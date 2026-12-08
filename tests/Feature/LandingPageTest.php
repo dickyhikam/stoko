@@ -35,11 +35,10 @@ class LandingPageTest extends TestCase
             ->assertDontSee('Premium');
     }
 
-    public function test_landing_menampilkan_section_cara_kerja_dan_testimoni(): void
+    public function test_landing_menampilkan_section_cara_kerja_dan_tanya_jawab(): void
     {
         $this->get('/')
             ->assertSee('Cara Kerja')
-            ->assertSee('Pak Madun')
             ->assertSee('Tanya Jawab');
     }
 

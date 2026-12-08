@@ -213,6 +213,7 @@
 
             <main class="flex-1 w-full px-4 lg:px-6 pt-4 lg:pt-5 pb-28 lg:pb-8">
                 <div class="{{ $content }} mx-auto">
+                    @include('partials.announcement')
                     {{ $slot }}
                 </div>
             </main>

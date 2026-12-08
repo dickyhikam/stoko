@@ -15,13 +15,13 @@ class SyncPendingPayments extends Command
 {
     protected $signature = 'payments:sync';
 
-    protected $description = 'Cek status pembayaran Midtrans/Duitku yang masih pending';
+    protected $description = 'Cek status pembayaran QiosPay/Midtrans/Duitku yang masih pending';
 
     public function handle(PaymentService $service): int
     {
-        $gateways = array_values(array_filter(['midtrans', 'duitku'], fn ($g) => config("services.$g.enabled")));
+        $gateways = array_values(array_filter(['qiospay', 'midtrans', 'duitku'], fn ($g) => config("services.$g.enabled")));
         if (! $gateways) {
-            $this->info('Midtrans/Duitku tidak aktif.');
+            $this->info('QiosPay/Midtrans/Duitku tidak aktif.');
             return self::SUCCESS;
         }
 
@@ -38,6 +38,26 @@ class SyncPendingPayments extends Command
                 if ($p->status === 'pending' && ! $p->expiresAt()->isFuture()) {
                     $service->markFailed($p);
                 }
+                $checked++;
+            });
+
+        // Order yang "diganti" (voucher dipasang/dilepas) tapi ternyata tetap dibayar, sementara webhook terlewat.
+        // Midtrans & QiosPay: dicek sampai 1 jam setelah kedaluwarsa. Duitku: sekali saja setelah kedaluwarsa
+        // (updated_at belum berubah sejak kedaluwarsa = belum pernah dicek).
+        Payment::whereIn('gateway', $gateways)->where('status', 'cancelled')
+            ->where('created_at', '>=', now()->subHours(Payment::EXPIRES_HOURS + 48))
+            ->where('created_at', '<=', now()->subMinutes(2))
+            ->orderBy('id')
+            ->each(function (Payment $p) use ($service, &$checked) {
+                $expiry = $p->expiresAt();
+                $due = $p->gateway === 'duitku'
+                    ? $expiry->isPast() && $p->updated_at?->lt($expiry)
+                    : now()->lt($expiry->copy()->addHour());
+                if (! $due) {
+                    return;
+                }
+                $service->syncStatus($p);
+                $p->touch();   // tanda sudah dicek (Duitku tidak dicek lagi)
                 $checked++;
             });
 

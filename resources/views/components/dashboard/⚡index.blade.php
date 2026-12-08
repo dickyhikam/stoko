@@ -208,7 +208,7 @@ class extends Component
 
     <div class="grid lg:grid-cols-12 gap-4 lg:gap-5">
         {{-- ===== Kartu utama: penjualan hari ini + grafik 7 hari ===== --}}
-        <section class="rise lg:col-span-8 relative overflow-hidden rounded-[28px] bg-forest-900 text-white p-5 sm:p-6 shadow-xl shadow-forest-900/20" style="--d:1"
+        <section class="rise lg:col-span-8 relative overflow-hidden rounded-[28px] bg-forest-900 text-white p-5 sm:p-6 shadow-xl shadow-forest-900/20" style="--d:1" data-tour="home-today"
                  x-data="{
                     total: 0, profit: 0, count: 0, avg: 0, hover: null,
                     pts: @js($pts->values()), vals: @js($sparkData), days: @js($dayLabels),
@@ -506,4 +506,7 @@ class extends Component
 
     {{-- Pengingat penilaian untuk pemilik (jadwal diatur di panel admin › Testimoni) --}}
     <livewire:review.prompt :key="'review-prompt'" />
+
+    {{-- Tur sambutan, sekali per pengguna --}}
+    @include('partials.guide.home-tour')
 </div>

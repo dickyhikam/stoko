@@ -52,7 +52,7 @@
         <h1>Laporan penjualan</h1>
         <div class="muted">{{ $tenant->name }} · {{ $period }} · dibuat {{ now()->translatedFormat('j M Y H:i') }}</div>
         @if($clipped)
-            <div class="note">Paket Gratis: hanya transaksi mulai {{ $historyFrom->translatedFormat('j M Y') }}. Data lebih lama tetap tersimpan dan terbuka di Paket Lengkap.</div>
+            <div class="note">Paket Gratis: hanya transaksi mulai {{ $historyFrom->translatedFormat('j M Y') }}. Data lebih lama tetap tersimpan dan bisa diunduh lengkap lewat Excel.</div>
         @endif
 
         <div class="cards">

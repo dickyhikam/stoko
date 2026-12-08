@@ -14,6 +14,8 @@ use Illuminate\Support\Str;
 
 /**
  * Pembayaran langganan.
+ * - QiosPay (QIOSPAY_ENABLED=true): pemilik dibawa ke halaman bayar QRIS QiosPay (nominal + kode unik),
+ *   status lunas datang dari callback bertanda tangan (handleQiospayCallback) atau cek status (syncStatus).
  * - Duitku POP (DUITKU_ENABLED=true): pemilik dibawa ke halaman bayar Duitku,
  *   status lunas datang dari callback (handleDuitkuCallback) atau cek status (syncStatus).
  * - Midtrans Snap (MIDTRANS_ENABLED=true): pemilik dibawa ke halaman bayar Midtrans,
@@ -72,6 +74,7 @@ class PaymentService
         ]);
 
         match ($gateway) {
+            'qiospay'  => $this->createQiospayInvoice($payment),
             'duitku'   => $this->createDuitkuInvoice($payment, $tenant, $planConfig['name']),
             'midtrans' => $this->createSnapTransaction($payment, $tenant, $planConfig['name']),
             default    => null,
@@ -116,10 +119,11 @@ class PaymentService
         return $this->gateway() !== 'demo' || (bool) config('services.payments.demo_enabled', false);
     }
 
-    /** Gateway untuk tagihan baru: Duitku diutamakan, lalu Midtrans, selain itu demo. */
+    /** Gateway untuk tagihan baru: QiosPay diutamakan, lalu Duitku, lalu Midtrans, selain itu demo. */
     private function gateway(): string
     {
         return match (true) {
+            (bool) config('services.qiospay.enabled', false)  => 'qiospay',
             (bool) config('services.duitku.enabled', false)   => 'duitku',
             (bool) config('services.midtrans.enabled', false) => 'midtrans',
             default                                           => 'demo',
@@ -224,6 +228,118 @@ class PaymentService
     }
 
     /**
+     * Tagihan QiosPay (Closed Payment): nominal + kode unik, satu QR untuk satu transaksi.
+     * ref_id = order_id kita; pay_url = halaman bayar QRIS QiosPay.
+     */
+    private function createQiospayInvoice(Payment $payment): void
+    {
+        try {
+            $response = $this->qiospay()->post('/v1/invoices', [
+                'amount'       => $payment->amount,
+                'ref_id'       => $payment->order_id,
+                'callback_url' => route('billing.qiospay.callback'),
+                'redirect_url' => route('billing.finish', ['order_id' => $payment->order_id]),
+            ]);
+        } catch (\Illuminate\Http\Client\ConnectionException $e) {
+            $response = null;
+        }
+
+        $data = $response?->successful() ? ($response->json('data') ?? $response->json()) : null;
+        if (! is_array($data) || empty($data['pay_url']) || empty($data['id'])) {
+            Log::warning('QiosPay createInvoice gagal', ['order_id' => $payment->order_id, 'status' => $response?->status(), 'body' => $response?->json() ?? $response?->body()]);
+            $payment->forceFill(['status' => 'failed'])->save();
+            abort(502, 'Halaman pembayaran belum bisa dibuka. Coba lagi beberapa saat.');
+        }
+
+        $payment->forceFill([
+            'reference'      => mb_substr((string) $data['id'], 0, 64),
+            'redirect_url'   => $data['pay_url'],
+            'gateway_status' => mb_substr((string) ($data['status'] ?? ''), 0, 30) ?: null,
+            'payment_type'   => 'qris',
+        ])->save();
+    }
+
+    /**
+     * Callback QiosPay: header X-QiosPay-Signature "t=<unix>,v1=<hex>", v1 = HMAC-SHA256("t.body", webhook secret).
+     * Umur timestamp dibatasi (anti kirim ulang). Event sandbox hanya sah dengan secret whsec_test_….
+     *
+     * @return Payment|false|null  false = tanda tangan tidak sah; null = sah tapi bukan tagihan kita
+     */
+    public function handleQiospayCallback(string $rawBody, string $signatureHeader): Payment|false|null
+    {
+        $secret = (string) config('services.qiospay.webhook_secret');
+        $parts = [];
+        foreach (explode(',', $signatureHeader) as $p) {
+            $kv = explode('=', trim($p), 2);
+            if (count($kv) === 2) {
+                $parts[$kv[0]] = $kv[1];
+            }
+        }
+        if ($secret === '' || empty($parts['t']) || empty($parts['v1']) || abs(time() - (int) $parts['t']) > 600
+            || ! hash_equals(hash_hmac('sha256', $parts['t'].'.'.$rawBody, $secret), $parts['v1'])) {
+            return false;
+        }
+
+        $event = json_decode($rawBody, true);
+        if (! is_array($event)) {
+            return false;
+        }
+        $isTest = ($event['mode'] ?? '') === 'test' || ($event['data']['mode'] ?? '') === 'test';
+        if ($isTest && ! str_starts_with($secret, 'whsec_test_')) {
+            return false;
+        }
+
+        $data = is_array($event['data'] ?? null) ? $event['data'] : $event;
+        // Callback tidak punya TenantContext → query tidak ter-scope tenant, cari langsung lewat order_id
+        $payment = Payment::where('order_id', (string) ($data['ref_id'] ?? ''))->where('gateway', 'qiospay')->first();
+        if (! $payment) {
+            return null;
+        }
+
+        // Event sudah bertanda tangan: "paid" dengan nominal dasar yang sama langsung diterima.
+        // Selain itu (status lain / isi tidak lengkap) status resminya ditanyakan ke QiosPay.
+        $status = strtolower((string) ($data['status'] ?? ''));
+        if ($status === 'paid' && (int) round((float) ($data['amount'] ?? -1)) === (int) $payment->amount) {
+            $payment->forceFill(['gateway_status' => 'paid'])->save();
+            $this->markPaid($payment);
+
+            return $payment->fresh();
+        }
+
+        return $this->syncStatus($payment);
+    }
+
+    /** Cek status tagihan QiosPay. Nominal dasar (tanpa kode unik) harus sama dengan tagihan kita. */
+    private function syncQiospay(Payment $payment): void
+    {
+        try {
+            $response = $this->qiospay()->get('/v1/invoices/'.rawurlencode($payment->reference ?: $payment->order_id));
+        } catch (\Illuminate\Http\Client\ConnectionException $e) {
+            return;
+        }
+        $data = $response->successful() ? ($response->json('data') ?? $response->json()) : null;
+        if (! is_array($data) || (string) ($data['ref_id'] ?? $payment->order_id) !== $payment->order_id
+            || (int) round((float) ($data['amount'] ?? -1)) !== (int) $payment->amount) {
+            return;
+        }
+
+        $status = strtolower((string) ($data['status'] ?? ''));
+        $payment->forceFill(['gateway_status' => mb_substr($status, 0, 30) ?: null])->save();
+        if ($status === 'paid') {
+            $this->markPaid($payment);
+        } elseif (in_array($status, ['expired', 'cancelled', 'canceled', 'failed'], true)) {
+            $this->markFailed($payment);
+        }
+    }
+
+    private function qiospay(): \Illuminate\Http\Client\PendingRequest
+    {
+        return Http::baseUrl(rtrim((string) config('services.qiospay.base_url', 'https://my.qiospay.com'), '/'))
+            ->withToken(trim((string) config('services.qiospay.api_key')))
+            ->acceptJson()->asJson()->timeout(15)->connectTimeout(10);
+    }
+
+    /**
      * Callback Duitku (POST form). Signature = HMAC-SHA256(merchantCode + amount + merchantOrderId, apiKey);
      * nominal dicocokkan dengan tagihan. resultCode 00 = lunas; selain itu status dipastikan lewat cek status.
      *
@@ -323,15 +439,44 @@ class PaymentService
         return $payment;
     }
 
-    /** Tanya status ke gateway (halaman selesai bayar / webhook terlewat). */
+    /**
+     * Tagihan yang masih bisa dibayar untuk paket ini (gateway yang sama, belum kedaluwarsa).
+     * Checkout memakainya lagi supaya pemilik yang sudah transfer tidak diberi nomor bayar baru lalu membayar dua kali.
+     */
+    public function resumable(Tenant $tenant, string $plan): ?Payment
+    {
+        $payment = Payment::where('tenant_id', $tenant->id)->where('plan', $plan)
+            ->where('gateway', $this->gateway())->where('status', 'pending')
+            ->where('created_at', '>', now()->subHours(Payment::EXPIRES_HOURS))
+            ->latest('id')->first();
+
+        // QR QiosPay bisa kedaluwarsa lebih cepat dari batas kita: pastikan masih bisa dibayar
+        if ($payment?->gateway === 'qiospay') {
+            $payment = $this->syncStatus($payment);
+            return $payment->status === 'pending' ? $payment : null;
+        }
+
+        return $payment;
+    }
+
+    /**
+     * Tanya status ke gateway (halaman selesai bayar / webhook terlewat).
+     * Order yang sudah "diganti" (cancelled) ikut dicek: kalau ternyata tetap dibayar, paket harus aktif.
+     */
     public function syncStatus(Payment $payment): Payment
     {
-        if ($payment->status !== 'pending') {
+        if (! in_array($payment->status, ['pending', 'cancelled'], true)) {
             return $payment;
         }
         if ($payment->gateway === 'duitku') {
             if (config('services.duitku.enabled')) {
                 $this->syncDuitku($payment);
+            }
+            return $payment->fresh();
+        }
+        if ($payment->gateway === 'qiospay') {
+            if (config('services.qiospay.enabled')) {
+                $this->syncQiospay($payment);
             }
             return $payment->fresh();
         }

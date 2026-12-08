@@ -37,7 +37,7 @@ new class extends Component
 
 <div>
     @if($total && $done < $total)
-        <section class="rise relative overflow-hidden rounded-[28px] bg-white border border-forest-900/5 p-5 sm:p-6" style="--d:1" aria-labelledby="guide-title">
+        <section class="rise relative overflow-hidden rounded-[28px] bg-white border border-forest-900/5 p-5 sm:p-6" style="--d:1" aria-labelledby="guide-title" data-tour="home-checklist">
             <div class="pointer-events-none absolute -top-24 -right-16 w-64 h-64 rounded-full bg-zest/25 blur-3xl"></div>
 
             <div class="relative flex items-start justify-between gap-4">
@@ -92,6 +92,9 @@ new class extends Component
                     </li>
                 @endforeach
             </ol>
+            <a href="{{ route('guide') }}" wire:navigate class="relative mt-4 inline-flex items-center gap-1.5 text-[13px] font-semibold text-forest-900/60 hover:text-forest-900">
+                <x-icon name="compass" class="w-4 h-4" /> Lihat panduan lengkap <x-icon name="chevron-right" class="w-3.5 h-3.5" stroke="2.4" />
+            </a>
         </section>
     @endif
 </div>

@@ -515,29 +515,16 @@
                             </a>
                         </div>
 
+                        {{-- Fakta produk, bukan jumlah pengguna/rating (belum ada datanya) --}}
                         <div class="reveal reveal-4 mt-10 flex flex-wrap items-center gap-x-8 gap-y-5">
-                            <div>
-                                <div class="flex text-zest gap-0.5">
-                                    @for($s = 0; $s < 5; $s++)
-                                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="m12 2 2.7 5.6 6.2.9-4.5 4.3 1.1 6.1L12 17l-5.5 2.9 1.1-6.1L3.1 9.5l6.2-.9z"/></svg>
-                                    @endfor
-                                </div>
-                                <div class="mt-2 flex items-center gap-3">
-                                    <span class="text-3xl font-bold">500+</span>
-                                    <span class="text-xs text-white/60 leading-snug">Toko aktif<br>setiap hari</span>
-                                </div>
+                            <div class="flex items-center gap-3">
+                                <span class="text-3xl font-bold">{{ \App\Support\PlanLimits::trialDays() }} hari</span>
+                                <span class="text-xs text-white/60 leading-snug">Coba gratis<br>semua fitur</span>
                             </div>
                             <div class="hidden xs:block w-px h-12 bg-white/15"></div>
-                            <div>
-                                <div class="text-xs font-medium text-white/80">Gabung bersama mereka:</div>
-                                <div class="mt-2 flex items-center -space-x-2.5">
-                                    @foreach([['M', 'bg-amber-200 text-amber-900'], ['S', 'bg-sky-200 text-sky-900'], ['A', 'bg-rose-200 text-rose-900']] as $av)
-                                        <div class="w-10 h-10 rounded-full ring-2 ring-forest-800 {{ $av[1] }} flex items-center justify-center text-sm font-bold">{{ $av[0] }}</div>
-                                    @endforeach
-                                    <a href="{{ route('register') }}" class="w-10 h-10 rounded-full ring-2 ring-forest-800 bg-zest text-forest-900 flex items-center justify-center hover:scale-110 transition-transform" aria-label="Daftar">
-                                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M12 5v14M5 12h14" stroke-linecap="round"/></svg>
-                                    </a>
-                                </div>
+                            <div class="flex items-center gap-3">
+                                <span class="text-3xl font-bold">Rp 0</span>
+                                <span class="text-xs text-white/60 leading-snug">Tanpa kartu kredit,<br>tanpa sales</span>
                             </div>
                         </div>
                     </div>
@@ -1523,8 +1510,8 @@
                 <div class="md:flex md:items-end md:justify-between gap-10">
                     <div class="max-w-xl">
                         <span class="reveal inline-flex text-xs font-semibold text-zest bg-zest/10 border border-zest/30 px-3.5 py-1.5 rounded-full">Kata Pengguna</span>
-                        <h2 class="reveal reveal-1 mt-5 text-[30px] md:text-[42px] font-bold leading-[1.1] tracking-[-0.02em]">Sudah dipakai banyak toko</h2>
-                        <p class="reveal reveal-2 mt-4 max-w-md text-white/60 leading-relaxed">Dari toko Madura di Surabaya sampai warung sembako di Bekasi.</p>
+                        <h2 class="reveal reveal-1 mt-5 text-[30px] md:text-[42px] font-bold leading-[1.1] tracking-[-0.02em]">Cerita dari pemakai Tosellba</h2>
+                        <p class="reveal reveal-2 mt-4 max-w-md text-white/60 leading-relaxed">Ditulis sendiri oleh pemilik toko dan warung, dengan izin mereka.</p>
                     </div>
 
                     {{-- Ringkasan rating --}}
@@ -1667,6 +1654,7 @@
                                 'Lalu kasir tetap gratis, scan barcode & QRIS',
                                 '1 pengguna · '.($freePlan['limits']['products'] ?? 150).' barang/menu',
                                 'Laporan '.($freePlan['limits']['history_days'] ?? 30).' hari terakhir · ada iklan',
+                                'Semua data penjualan tetap bisa diunduh',
                                 'Tanpa kartu kredit',
                             ] as $item)
                                 <li class="flex items-start gap-2.5 text-sm">

@@ -5,7 +5,8 @@ import { posScanner } from './barcode-scanner';
 import { visualTeacher } from './visual-recognizer';
 import { guideTour } from './guide-tour';
 import { offlineStore, guardLogout } from './offline-queue';
-import { bindReceiptLinks, printerSetting } from './receipt-printer';
+import { bindReceiptLinks, printerSetting, shareReceiptImage } from './receipt-printer';
+window.shareReceiptImage = shareReceiptImage;
 import { offlineSell } from './offline-sell';
 
 // Catatan: jangan import alpinejs di sini.

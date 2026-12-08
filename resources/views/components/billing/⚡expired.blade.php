@@ -158,8 +158,21 @@ class extends Component
             <div class="auth-anim auth-anim-6 mt-3"><livewire:billing.voucher /></div>
         @endif
 
+        {{-- Data penjualan tidak ikut terkunci: tetap bisa diambil tanpa memperpanjang --}}
+        <a href="{{ route('billing.export') }}"
+           class="auth-anim auth-anim-6 mt-3 flex items-center gap-3 rounded-[22px] bg-white border border-forest-900/10 p-4 hover:border-forest-900/30 transition">
+            <span class="w-10 h-10 shrink-0 rounded-full bg-zest-soft text-forest-800 flex items-center justify-center">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+            <span class="min-w-0">
+                <span class="block font-bold text-[14px]">Unduh data penjualan</span>
+                <span class="block text-[12px] text-forest-900/55">Excel 12 bulan terakhir. Data tetap milik Anda, tanpa harus memperpanjang.</span>
+            </span>
+        </a>
+
         <p class="auth-anim auth-anim-6 mt-6 text-center text-[12px] text-forest-900/45">
             Paket aktif 30 hari sejak pembayaran terkonfirmasi.
+            <a href="{{ route('support', ['dari' => '/paket-habis']) }}" class="font-semibold text-forest-900/70 underline decoration-zest decoration-2 underline-offset-4 hover:text-forest-900">Ada masalah? Laporkan</a> ·
             <a href="{{ route('billing.history') }}" class="font-semibold text-forest-900/70 underline decoration-zest decoration-2 underline-offset-4 hover:text-forest-900">Riwayat pembayaran</a>
         </p>
     @else

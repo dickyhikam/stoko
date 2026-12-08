@@ -34,6 +34,46 @@ class ReceiptEscPos
         return (new self)->build($sale, $tenant, ReceiptSettings::effective($tenant));
     }
 
+    /**
+     * Struk uji untuk tombol "Cetak tes": baris angka sepanjang lebar kertas (kalau terpotong/turun baris,
+     * ukuran kertas salah), huruf tebal & tinggi, dan perataan kiri/tengah/kanan.
+     */
+    public static function testPage(Tenant $tenant): string
+    {
+        $receipt = ReceiptSettings::effective($tenant);
+        $p = new self;
+        $p->width = self::COLUMNS[$receipt['paper']] ?? 32;
+
+        $p->raw(self::ESC.'@')
+            ->align(1)->style(bold: true, tall: true)->line('TES PRINTER')->style()
+            ->wrap($tenant->name)
+            ->line(now()->translatedFormat('d/m/Y H:i'))
+            ->align(0)->rule()
+            ->line('Kertas '.$receipt['paper'].' mm ('.$p->width.' kolom)')
+            ->line(substr(str_repeat('1234567890', 5), 0, $p->width))
+            ->wrap('Baris angka di atas harus pas satu baris. Kalau turun baris atau terpotong, ganti ukuran kertas di Tampilan Struk.')
+            ->rule()
+            ->line('Huruf biasa')
+            ->style(bold: true)->line('Huruf tebal')->style()
+            ->style(tall: true)->line('Huruf tinggi')->style()
+            ->align(0)->line('Rata kiri')
+            ->align(1)->line('Rata tengah')
+            ->align(2)->line('Rata kanan')
+            ->align(0)->rule()
+            ->align(1)->line('Printer siap dipakai')->align(0)
+            ->feed(4);
+        if ($receipt['paper'] === '80') {
+            $p->raw(self::GS.'V'."\x01");
+        }
+
+        return $p->out;
+    }
+
+    public static function testBase64(Tenant $tenant): string
+    {
+        return base64_encode(self::testPage($tenant));
+    }
+
     private function build(Sale $sale, Tenant $tenant, array $receipt): string
     {
         $this->width = self::COLUMNS[$receipt['paper']] ?? 32;

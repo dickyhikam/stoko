@@ -79,6 +79,8 @@ class AppNav
             ]];
         }
 
+        $groups[] = ['key' => 'guide', 'title' => 'Panduan', 'icon' => 'compass', 'route' => 'guide', 'items' => []];
+
         return $groups;
     }
 

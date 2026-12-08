@@ -29,11 +29,32 @@ export function bindReceiptLinks() {
     })
 }
 
+// Struk sebagai gambar: menu bagikan bawaan HP (WhatsApp dll). Browser yang tidak bisa berbagi file
+// (laptop, browser lama) membuka gambarnya di tab baru supaya bisa disimpan.
+export async function shareReceiptImage(url, filename) {
+    try {
+        const res = await fetch(url, { credentials: 'same-origin' })
+        if (!res.ok) throw new Error('HTTP ' + res.status)
+        const file = new File([await res.blob()], filename, { type: 'image/png' })
+        if (navigator.canShare?.({ files: [file] })) {
+            await navigator.share({ files: [file], title: filename })
+            return
+        }
+    } catch (e) {
+        if (e?.name === 'AbortError') return   // pengguna menutup menu bagikan
+    }
+    window.open(url, '_blank', 'noopener')
+}
+
 // Pilihan "Printer di HP ini" (halaman Tampilan Struk)
 export function printerSetting() {
     return {
         android: isAndroid(),
         mode: printerMode(),
+        // Tombol "Cetak tes": struk uji (lebar kolom, huruf, perataan) langsung ke printer lewat RawBT
+        testPrint(base64) {
+            location.href = rawbtUrl(base64)
+        },
         set(mode) {
             this.mode = mode
             try {

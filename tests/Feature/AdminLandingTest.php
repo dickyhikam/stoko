@@ -110,11 +110,11 @@ class AdminLandingTest extends TestCase
         $t->refresh();
         $this->assertSame(Testimonial::PENDING, $t->status);
         $this->assertNotNull($t->submitted_at);
-        // Belum disetujui → landing masih testimoni contoh
-        $this->get('/')->assertDontSee('pesanan seblak nggak pernah salah hitung')->assertSee('Pak Madun');
+        // Belum disetujui → bagian testimoni belum tampil (tidak ada testimoni contoh)
+        $this->get('/')->assertDontSee('pesanan seblak nggak pernah salah hitung')->assertDontSee('Kata Pengguna');
 
         Livewire::actingAs($admin, 'admin')->test('admin.testimonials')->call('approve', $t->id);
-        $this->get('/')->assertSee('pesanan seblak nggak pernah salah hitung')->assertDontSee('Pak Madun');
+        $this->get('/')->assertSee('pesanan seblak nggak pernah salah hitung')->assertSee('Kata Pengguna');
 
         // Link tidak bisa dipakai dua kali
         auth()->logout();

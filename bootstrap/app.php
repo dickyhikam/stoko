@@ -11,6 +11,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Request lambat dicatat ke storage/logs/slow-*.log (paling depan supaya semua middleware terhitung)
+        $middleware->web(prepend: [\App\Http\Middleware\LogSlowRequests::class]);
         $middleware->web(append: [
             \App\Http\Middleware\SecurityHeaders::class,
             \App\Http\Middleware\EnsureAccountActive::class,
@@ -30,7 +32,7 @@ return Application::configure(basePath: dirname(__DIR__))
             : route('dashboard'));
 
         // Midtrans memanggil dari server mereka (tanpa token CSRF); keasliannya dicek lewat signature_key
-        $middleware->validateCsrfTokens(except: ['billing/midtrans/notification', 'billing/duitku/callback']);
+        $middleware->validateCsrfTokens(except: ['billing/midtrans/notification', 'billing/duitku/callback', 'billing/qiospay/callback']);
 
         $middleware->alias([
             'tenant'       => \App\Http\Middleware\ResolveTenant::class,

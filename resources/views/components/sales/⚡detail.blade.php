@@ -24,11 +24,8 @@ class extends Component
     public function mount(int $id): void
     {
         // findOrFail otomatis tenant-scoped via BelongsToTenant
+        // Transaksi lama tetap bisa dibuka di semua paket: batas Paket Gratis hanya untuk layar laporan
         $this->sale = Sale::with(['items.modifiers', 'user', 'customer', 'voidedBy'])->findOrFail($id);
-
-        $from = \App\Support\PlanLimits::historyFrom(TenantContext::current());
-        abort_if($from && $this->sale->created_at->lt($from), 403,
-            'Transaksi ini lebih lama dari riwayat Paket Gratis. Datanya tetap tersimpan dan terbuka lagi di Paket Lengkap.');
     }
 
     public function canVoid(): bool
@@ -111,6 +108,19 @@ class extends Component
                class="tap h-11 px-4 rounded-full bg-white border border-forest-900/10 hover:border-forest-900/25 transition text-[14px] font-semibold flex items-center gap-2">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" class="w-[18px] h-[18px]"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" stroke-linejoin="round"/></svg>
                 WA
+            </a>
+            {{-- Struk gambar: menu bagikan HP (WA, dsb.); kalau tidak didukung, gambar dibuka untuk disimpan --}}
+            <a href="{{ route('sales.receipt.image', $sale->id) }}" target="_blank" title="Bagikan gambar struk"
+               x-data @click.prevent="shareReceiptImage($el.href, @js('struk-'.$sale->invoice_number.'.png'))"
+               class="tap h-11 px-4 rounded-full bg-white border border-forest-900/10 hover:border-forest-900/25 transition text-[14px] font-semibold flex items-center gap-2">
+                <x-icon name="receipt" class="w-[18px] h-[18px]" />
+                <span class="sr-only sm:not-sr-only">Bagikan gambar</span>
+            </a>
+            {{-- Invoice rapi untuk pelanggan: bagikan sebagai gambar / PDF atau cetak A5 --}}
+            <a href="{{ route('sales.invoice', $sale->id) }}" target="_blank" title="Invoice (gambar / PDF)"
+               class="tap h-11 px-4 rounded-full bg-white border border-forest-900/10 hover:border-forest-900/25 transition text-[14px] font-semibold flex items-center gap-2">
+                <x-icon name="clipboard" class="w-[18px] h-[18px]" />
+                <span class="sr-only sm:not-sr-only">Invoice</span>
             </a>
             @if(PlanLimits::can(TenantContext::current(), 'print_receipt'))
                 <a href="{{ route('sales.receipt', $sale->id) }}" data-escpos="{{ \App\Support\ReceiptEscPos::base64($sale, \App\Support\TenantContext::current()) }}" target="_blank"

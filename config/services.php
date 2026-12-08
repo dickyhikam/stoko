@@ -26,6 +26,13 @@ return [
         'demo_enabled' => env('PAYMENT_DEMO_ENABLED', env('APP_ENV') !== 'production'),
     ],
 
+    // Nomor WhatsApp bantuan Tosellba (mis. 0812xxxx). Kosong = tombol bantuan WA tidak tampil.
+    'support' => [
+        'whatsapp' => env('SUPPORT_WHATSAPP'),
+        // Janji waktu balas yang ditampilkan di halaman Bantuan. Kosong = tidak ditampilkan.
+        'response_promise' => env('SUPPORT_RESPONSE_PROMISE', 'Kami balas paling lambat 1 hari kerja.'),
+    ],
+
     // Duitku POP: halaman bayar Duitku + callback. Diutamakan kalau aktif bersamaan dengan Midtrans.
     'duitku' => [
         'enabled'       => env('DUITKU_ENABLED', false),
@@ -34,6 +41,15 @@ return [
         'sandbox'       => env('DUITKU_SANDBOX', true),
         // Kode metode bayar tunggal, mis. SP (QRIS ShopeePay) / NQ (QRIS Nobu). Kosong = pembeli memilih sendiri.
         'payment_method' => env('DUITKU_PAYMENT_METHOD'),
+    ],
+
+    // QiosPay: QRIS dinamis (nominal + kode unik) + callback bertanda tangan. Diutamakan kalau aktif.
+    // Kunci & secret dari dashboard QiosPay › Toko & API Key. Kunci test (qp_test_…) memakai secret whsec_test_….
+    'qiospay' => [
+        'enabled'        => env('QIOSPAY_ENABLED', false),
+        'api_key'        => env('QIOSPAY_API_KEY'),
+        'webhook_secret' => env('QIOSPAY_WEBHOOK_SECRET'),
+        'base_url'       => env('QIOSPAY_BASE_URL', 'https://my.qiospay.com'),
     ],
 
     'midtrans' => [

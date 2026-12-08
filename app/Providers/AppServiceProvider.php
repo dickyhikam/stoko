@@ -3,10 +3,17 @@
 namespace App\Providers;
 
 use App\Http\Middleware\EnsureBusinessModule;
+use App\Http\Middleware\EnsurePlanFeature;
 use App\Http\Middleware\EnsureRole;
 use App\Http\Middleware\EnsureSubscriptionActive;
 use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Middleware\ResolveTenant;
+use App\Http\Middleware\RestrictAdminIp;
+use App\Models\IngredientMovement;
+use App\Models\Product;
+use App\Models\Sale;
+use App\Models\StockMovement;
+use App\Observers\ActivityObserver;
 use Illuminate\Support\ServiceProvider;
 use Livewire\Livewire;
 
@@ -27,9 +34,17 @@ class AppServiceProvider extends ServiceProvider
             EnsureSubscriptionActive::class,
             EnsureRole::class,
             EnsureSuperAdmin::class,
-            \App\Http\Middleware\RestrictAdminIp::class,
+            RestrictAdminIp::class,
             EnsureBusinessModule::class,
-            \App\Http\Middleware\EnsurePlanFeature::class,
+            EnsurePlanFeature::class,
         ]);
+
+        // Catatan perubahan (siapa mengubah harga, stok, atau membatalkan transaksi)
+        $activity = ActivityObserver::class;
+        Product::updated([app($activity), 'productUpdated']);
+        Product::deleted([app($activity), 'productDeleted']);
+        Sale::updated([app($activity), 'saleUpdated']);
+        StockMovement::created([app($activity), 'stockMovementCreated']);
+        IngredientMovement::created([app($activity), 'ingredientMovementCreated']);
     }
 }

@@ -3,11 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Models\Sale;
+use App\Models\Tenant;
 use App\Support\PlanLimits;
 use App\Support\ReceiptEscPos;
+use App\Support\ReceiptImage;
 use App\Support\ReceiptSettings;
 use App\Support\TenantContext;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 
 class ReceiptController extends Controller
 {
@@ -29,6 +32,75 @@ class ReceiptController extends Controller
             'logoUrl' => ReceiptSettings::logoUrl($tenant),
             'qrSvg'   => ReceiptSettings::qrSvg($receipt['qr_url']),
             'escpos'  => ReceiptEscPos::base64($sale, $tenant),
+        ]);
+    }
+
+    /**
+     * Invoice rapi (bukan gaya thermal) untuk dikirim ke pelanggan sebagai gambar / PDF, atau dicetak di kertas A5/A4.
+     * Gambar & PDF dibuat di browser dari halaman ini, jadi isinya selalu sama dengan yang terlihat.
+     */
+    public function invoice(int $id)
+    {
+        $tenant = TenantContext::current();
+        $sale = Sale::with(['items.modifiers', 'user', 'customer'])->findOrFail($id);
+        $receipt = ReceiptSettings::effective($tenant);
+
+        return view('receipts.invoice', [
+            'sale'    => $sale,
+            'tenant'  => $tenant,
+            'receipt' => $receipt,
+            'bill'    => self::bill($sale),
+            'logo'    => self::logoDataUri($tenant),
+            'qrSvg'   => ReceiptSettings::qrSvg($receipt['qr_url']),
+        ]);
+    }
+
+    /**
+     * Status bayar untuk invoice: label, warna, sudah dibayar & sisa tagihan.
+     *
+     * @return array{label: string, tone: string, paid: int, due: int}
+     */
+    public static function bill(Sale $sale): array
+    {
+        $total = (int) $sale->total_amount;
+
+        if ($sale->isVoid()) {
+            return ['label' => 'DIBATALKAN', 'tone' => 'red', 'paid' => 0, 'due' => 0];
+        }
+        if ($sale->isOpen()) {
+            return ['label' => 'BELUM DIBAYAR', 'tone' => 'amber', 'paid' => 0, 'due' => $total];
+        }
+
+        $due = $sale->is_paid_off ? 0 : max(0, (int) $sale->debt_amount);
+        $label = $due > 0
+            ? 'BELUM LUNAS'
+            : 'LUNAS · '.($sale->paid_at ?? $sale->created_at)->translatedFormat('d M Y');
+
+        return ['label' => $label, 'tone' => $due > 0 ? 'amber' : 'green', 'paid' => $total - $due, 'due' => $due];
+    }
+
+    /** Logo struk sebagai data URI: gambar dari halaman bisa dijadikan PNG/PDF tanpa ambil file lain. */
+    private static function logoDataUri(Tenant $tenant): ?string
+    {
+        $path = $tenant->receipt_logo_path;
+        if (! ReceiptSettings::allowed($tenant) || ! $path || ! Storage::disk('public')->exists($path)) {
+            return null;
+        }
+
+        return 'data:'.Storage::disk('public')->mimeType($path).';base64,'.base64_encode(Storage::disk('public')->get($path));
+    }
+
+    /** Struk sebagai gambar PNG untuk dibagikan ke WhatsApp (isi sama dengan struk cetak). */
+    public function image(int $id)
+    {
+        $tenant = TenantContext::current();
+        $sale = Sale::with(['items.modifiers', 'user', 'customer'])->findOrFail($id);
+        $columns = ReceiptSettings::effective($tenant)['paper'] === '80' ? 48 : 32;
+
+        return response(ReceiptImage::png(ReceiptEscPos::make($sale, $tenant), $columns), 200, [
+            'Content-Type'        => 'image/png',
+            'Content-Disposition' => 'inline; filename="struk-'.preg_replace('/[^A-Za-z0-9_-]/', '-', $sale->invoice_number).'.png"',
+            'Cache-Control'       => 'private, max-age=60',
         ]);
     }
 }

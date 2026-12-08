@@ -31,6 +31,10 @@ class extends Component
     /** Isi kolom kode voucher. */
     public string $code = '';
 
+    /** Tagihan lama yang masih berlaku dipakai lagi (bukan tagihan baru). */
+    #[Locked]
+    public bool $resumed = false;
+
     public function mount(PaymentService $service, VoucherService $vouchers, ?string $plan = null): void
     {
         $this->plan = $plan ?: (string) request()->query('plan', '');
@@ -46,6 +50,16 @@ class extends Component
             $this->payment = $resume;
             $this->voucherId = $resume->voucher_id;
             $this->code = $resume->voucher?->code ?? '';
+            return;
+        }
+
+        // Checkout dibuka lagi (habis transfer, tab lain, tombol kembali): lanjutkan tagihan yang masih berlaku,
+        // jangan buat nomor bayar baru. Pemilik yang sudah transfer tidak boleh sampai membayar dua kali.
+        if (! request()->filled('voucher') && ($open = $service->resumable(TenantContext::current(), $this->plan))) {
+            $this->payment = $open->load('voucher:id,code');
+            $this->voucherId = $open->voucher_id;
+            $this->code = $open->voucher?->code ?? '';
+            $this->resumed = true;
             return;
         }
 
@@ -73,6 +87,7 @@ class extends Component
         $free = $voucher && $voucher->quote(PlanLimits::price($this->plan, $tenant))['amount'] === 0;
 
         $this->payment = $free || ! $service->available() ? null : $service->createCheckout($tenant, $this->plan, $voucher);
+        $this->resumed = false;
     }
 
     protected function voucher(): ?Voucher
@@ -166,6 +181,15 @@ class extends Component
             </a>
             <div class="font-semibold">Bayar Paket</div>
         </div>
+
+        @if($resumed && $payment)
+            <div class="mb-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-[13px] px-4 py-3">
+                <div class="font-semibold">Melanjutkan tagihan {{ $payment->created_at->translatedFormat('j M, H:i') }}</div>
+                <p class="mt-0.5">Nomor bayarnya sama seperti sebelumnya, jadi tidak ada tagihan dobel. Sudah membayar?
+                    <a href="{{ route('billing.finish', [$payment->gateway === 'duitku' ? 'merchantOrderId' : 'order_id' => $payment->order_id]) }}"
+                       class="font-semibold underline decoration-amber-400 underline-offset-2">Cek status pembayaran</a>.</p>
+            </div>
+        @endif
 
         <div class="rounded-[22px] bg-white border border-forest-900/5 shadow-[0_1px_2px_rgba(12,38,41,0.04)] p-5">
             <div class="text-sm text-muted">Paket dipilih</div>
@@ -262,7 +286,7 @@ class extends Component
                 <span wire:loading wire:target="markPaidDemo">Memproses…</span>
             </button>
         @elseif($payment?->redirect_url)
-            {{-- Halaman bayar Duitku / Midtrans (QRIS, e-wallet, VA, kartu). Setelah bayar kembali ke billing.finish --}}
+            {{-- Halaman bayar QiosPay / Duitku / Midtrans (QRIS, e-wallet, VA, kartu). Setelah bayar kembali ke billing.finish --}}
             @php $popup = $payment->gateway === 'duitku' && $payment->reference; @endphp
             @if($popup)
                 {{-- Duitku POP: halaman bayar tampil sebagai popup di sini. Status lunas tetap dari callback server;
@@ -286,10 +310,12 @@ class extends Component
                 </a>
                 <p x-show="error" x-cloak x-text="error" class="mt-2 text-center text-[12px] text-rose-600"></p>
             </div>
-            @if($payment->gateway === 'duitku' && in_array(config('services.duitku.payment_method'), ['SP', 'NQ', 'SQ'], true))
+            @if($payment->gateway === 'qiospay')
+                <p class="mt-2 text-center text-[12px] text-muted">Bayar dengan QRIS dari aplikasi e-wallet atau m-banking apa pun. Nominal ditambah kode unik beberapa rupiah supaya pembayaran Anda dikenali otomatis. Diproses oleh QiosPay.</p>
+            @elseif($payment->gateway === 'duitku' && in_array(config('services.duitku.payment_method'), ['SP', 'NQ', 'SQ'], true))
                 <p class="mt-2 text-center text-[12px] text-muted">Bayar dengan QRIS dari aplikasi e-wallet atau m-banking apa pun. Diproses oleh Duitku.</p>
             @else
-                <p class="mt-2 text-center text-[12px] text-muted">QRIS, e-wallet, transfer bank (VA), atau kartu. Diproses oleh {{ $payment->gateway === 'duitku' ? 'Duitku' : 'Midtrans' }}.</p>
+                <p class="mt-2 text-center text-[12px] text-muted">QRIS, e-wallet, transfer bank (VA), atau kartu. Diproses oleh {{ $payment->gatewayName() }}.</p>
             @endif
         @else
             {{-- Gateway belum dipasang (atau order belum punya halaman bayar) --}}

@@ -311,9 +311,23 @@ class extends Component
                             <li>Nyalakan printer, sambungkan lewat Bluetooth HP, lalu pilih printernya di RawBT.</li>
                             <li>Tombol <b>Cetak</b> di kasir langsung mengirim struk ke printer.</li>
                         </ol>
+                        <button type="button" x-show="mode === 'rawbt'" x-cloak @click="testPrint(@js(\App\Support\ReceiptEscPos::testBase64(\App\Support\TenantContext::current())))"
+                                class="tap mt-3 w-full h-11 rounded-full border border-forest-900/15 font-semibold text-[14px] flex items-center justify-center gap-2">
+                            <x-icon name="receipt" class="w-4 h-4" /> Cetak tes
+                        </button>
                     </div>
                 </template>
                 <p x-show="! android" x-cloak class="mt-3 text-[13px] text-forest-900/60">Di laptop/komputer struk dicetak lewat dialog cetak browser. Printer Bluetooth langsung tersedia di HP Android.</p>
+                <details class="mt-3 rounded-2xl bg-canvas px-4 py-3 text-[13px] text-forest-900/70">
+                    <summary class="cursor-pointer font-semibold text-forest-900">Struk keluar kosong, terpotong, atau tidak tercetak?</summary>
+                    <ul class="mt-2 space-y-1.5 list-disc list-inside">
+                        <li><b>Kertas keluar kosong:</b> gulungan kertas thermal terbalik. Balik gulungannya; sisi yang mengilap menghadap kepala cetak.</li>
+                        <li><b>Baris angka di struk tes turun baris:</b> ukuran kertas salah. Ganti 58/80 mm di atas, lalu simpan.</li>
+                        <li><b>Tidak tercetak sama sekali:</b> pastikan printer menyala dan sudah dipilih di RawBT. Matikan lalu nyalakan Bluetooth HP, lalu coba Cetak tes lagi.</li>
+                        <li><b>Huruf aneh/acak:</b> di pengaturan RawBT, pilih jenis printer ESC/POS.</li>
+                        <li>Masih bermasalah? <a href="{{ route('support', ['dari' => '/lainnya/struk']) }}" class="font-semibold text-forest-900 underline decoration-zest decoration-2 underline-offset-4">Laporkan ke tim Tosellba</a>, sebutkan merek printernya.</li>
+                    </ul>
+                </details>
             </section>
         </form>
 

@@ -44,10 +44,14 @@ class SalesReport
         return $range;
     }
 
-    public static function build(Carbon $start, Carbon $end): array
+    /**
+     * @param  bool  $planLimit  false = abaikan batas riwayat paket. Dipakai unduhan Excel:
+     *                           data mentah milik usaha tidak pernah dikunci, yang dibatasi hanya layar laporan.
+     */
+    public static function build(Carbon $start, Carbon $end, bool $planLimit = true): array
     {
         // Paket dengan batas riwayat: transaksi lebih lama tidak ikut (datanya tetap tersimpan)
-        $historyFrom = PlanLimits::historyFrom(TenantContext::current());
+        $historyFrom = $planLimit ? PlanLimits::historyFrom(TenantContext::current()) : null;
         $clipped = $historyFrom && $start->lt($historyFrom);
         $from = $clipped ? $historyFrom->copy() : $start;
 

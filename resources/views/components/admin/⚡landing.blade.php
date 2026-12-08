@@ -84,7 +84,7 @@ class extends Component
     public function with(): array
     {
         return [
-            'showingSample' => Site::showingSampleTestimonials(),
+            'showingSample' => Site::testimonialsHiddenForNow(),
         ];
     }
 };
@@ -179,8 +179,8 @@ class extends Component
         <form wire:submit="saveTestimonials" class="rounded-[24px] bg-white border border-forest-900/5 p-5 space-y-4">
             @if($showingSample)
                 <div class="rounded-md bg-warning/10 border border-warning/30 p-3 text-sm text-warning">
-                    Landing sedang menampilkan <b>testimoni contoh</b> (bukan pelanggan asli). Tambahkan testimoni asli di menu
-                    <a href="{{ route('admin.testimonials') }}" class="underline font-semibold">Testimoni</a>, atau sembunyikan bagian ini.
+                    Bagian testimoni <b>belum tampil</b> di landing karena belum ada testimoni asli yang disetujui. Minta pelanggan mengisi lewat menu
+                    <a href="{{ route('admin.testimonials') }}" class="underline font-semibold">Testimoni</a>.
                 </div>
             @endif
             <label class="flex items-center justify-between gap-3 cursor-pointer">

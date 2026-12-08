@@ -4,11 +4,11 @@ namespace Tests\Feature;
 
 use App\Models\Sale;
 use App\Models\SaleItem;
+use App\Models\Tenant;
 use App\Models\TenantUser;
 use App\Models\User;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Carbon;
 use Tests\TestCase;
 use ZipArchive;
 
@@ -34,7 +34,7 @@ class ReportExportTest extends TestCase
     /** @return array<string, string>  nama file di dalam xlsx => isi */
     private function xlsx($response): array
     {
-        $zip = new ZipArchive();
+        $zip = new ZipArchive;
         $this->assertTrue($zip->open($response->baseResponse->getFile()->getPathname()));
         $files = [];
         for ($i = 0; $i < $zip->numFiles; $i++) {
@@ -100,5 +100,46 @@ class ReportExportTest extends TestCase
             ->assertOk()
             ->assertDontSee('INV-TUA')
             ->assertSee('Paket Gratis: hanya transaksi mulai');
+    }
+
+    public function test_paket_gratis_tetap_bisa_unduh_excel_riwayat_lama(): void
+    {
+        [$owner, $tenant] = $this->makeUserWithTenant('owner');
+        $tenant->update(['subscription_plan' => 'gratis', 'subscription_status' => 'active', 'trial_ends_at' => null]);
+        $this->sale('INV-TUA', 5000)->forceFill(['created_at' => now()->subDays(45)])->save();
+        TenantContext::clear();
+
+        // Data mentah milik warung tidak dikunci: layar laporan dibatasi, unduhan tidak
+        $files = $this->xlsx($this->actingAs($owner)->get(route('reports.excel', [
+            'period' => 'custom', 'from' => now()->subDays(60)->toDateString(), 'to' => now()->toDateString(),
+        ]))->assertOk());
+        $this->assertStringContainsString('INV-TUA', $files['xl/worksheets/sheet2.xml']);
+        $this->assertStringNotContainsString('Paket Gratis: hanya', $files['xl/worksheets/sheet1.xml']);
+    }
+
+    public function test_usaha_yang_paketnya_habis_tetap_bisa_unduh_data_penjualan(): void
+    {
+        // Usaha pertama turun ke Gratis saat habis; usaha kedua milik pemilik yang sama terkunci
+        [$owner] = $this->makeUserWithTenant('owner', 'Kedai Pertama');
+        $tenant = Tenant::create(['name' => 'Kedai Kedua', 'slug' => 'kedai-kedua-'.uniqid(), 'owner_user_id' => $owner->id,
+            'subscription_plan' => 'lengkap', 'subscription_status' => 'active', 'subscription_ends_at' => now()->subDay()]);
+        TenantUser::create(['tenant_id' => $tenant->id, 'user_id' => $owner->id, 'role' => 'owner']);
+        $owner->forceFill(['current_tenant_id' => $tenant->id])->save();
+        TenantContext::set($tenant, 'owner');
+        $this->sale('INV-ARSIP', 7000)->forceFill(['created_at' => now()->subDays(200)])->save();
+        $kasir = User::create(['name' => 'Kasir', 'email' => 'kasir-arsip@example.test', 'password' => 'password', 'current_tenant_id' => $tenant->id]);
+        TenantUser::create(['tenant_id' => $tenant->id, 'user_id' => $kasir->id, 'role' => 'kasir']);
+        TenantContext::clear();
+
+        $this->actingAs($owner)->get(route('reports'))->assertRedirect(route('billing.expired'));
+        $this->actingAs($owner)->get(route('billing.expired'))->assertOk()->assertSee('Unduh data penjualan');
+
+        $res = $this->actingAs($owner)->get(route('billing.export'))->assertOk();
+        $this->assertStringContainsString('INV-ARSIP', $this->xlsx($res)['xl/worksheets/sheet2.xml']);
+
+        $this->actingAs($kasir)->get(route('billing.export'))->assertForbidden();
+
+        $tenant->forceFill(['subscription_status' => Tenant::SUSPENDED])->save();
+        $this->actingAs($owner)->get(route('billing.export'))->assertForbidden();
     }
 }

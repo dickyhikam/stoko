@@ -3,12 +3,12 @@
     $canManageOperations = in_array($role, ['owner', 'admin'], true);
 
     $items = collect([
-        ['label' => 'Beranda', 'route' => 'dashboard', 'active' => ['dashboard'], 'icon' => 'home', 'show' => true],
-        ['label' => \App\Support\BusinessType::term('product'), 'route' => 'products',  'active' => ['products', 'products.import'], 'icon' => 'box', 'show' => $canManageOperations],
+        ['label' => 'Beranda', 'route' => 'dashboard', 'active' => ['dashboard'], 'icon' => 'home', 'tour' => 'nav-home', 'show' => true],
+        ['label' => \App\Support\BusinessType::term('product'), 'route' => 'products',  'active' => ['products', 'products.import'], 'icon' => 'box', 'tour' => 'nav-products', 'show' => $canManageOperations],
         // Warung F&B memakai kasir khusus (/kasir); retail tetap POS barang (/jual)
-        ['label' => 'Jual',    'route' => \App\Support\BusinessType::allows('fnb_cashier') ? 'fnb.cashier' : 'pos', 'active' => ['pos', 'fnb.cashier', 'sales.detail'], 'icon' => 'cart', 'primary' => true, 'show' => true],
-        ['label' => 'Laporan', 'route' => 'reports',   'active' => ['reports', 'reports.stock'], 'icon' => 'chart', 'show' => $canManageOperations],
-        ['label' => 'Lainnya', 'route' => 'more',      'active' => ['more'], 'icon' => 'menu', 'show' => true],
+        ['label' => 'Jual',    'route' => \App\Support\BusinessType::allows('fnb_cashier') ? 'fnb.cashier' : 'pos', 'active' => ['pos', 'fnb.cashier', 'sales.detail'], 'icon' => 'cart', 'primary' => true, 'tour' => 'nav-sell', 'show' => true],
+        ['label' => 'Laporan', 'route' => 'reports',   'active' => ['reports', 'reports.stock', 'reports.activity'], 'icon' => 'chart', 'tour' => 'nav-reports', 'show' => $canManageOperations],
+        ['label' => 'Lainnya', 'route' => 'more',      'active' => ['more'], 'icon' => 'menu', 'tour' => 'nav-more nav-guide', 'show' => true],
     ])->filter(fn($item) => $item['show'])->values();
 
     $active = request()->route()?->getName();
@@ -21,7 +21,7 @@
             @foreach($items as $it)
                 @php $isActive = in_array($active, $it['active'], true); @endphp
                 <li class="flex items-stretch">
-                    <a href="{{ route($it['route']) }}" wire:navigate
+                    <a href="{{ route($it['route']) }}" wire:navigate data-tour="{{ $it['tour'] }}"
                        class="tap flex-1 flex flex-col items-center justify-center gap-0.5
                               {{ $isActive ? 'text-zest' : 'text-white/55' }}">
                         @if(!empty($it['primary']))

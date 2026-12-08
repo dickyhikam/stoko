@@ -41,13 +41,19 @@ class extends Component
         $role = $currentRole ?? '';
         $isOwner = $role === 'owner';
         $canMultiOutlet = $currentTenant && \App\Support\PlanLimits::can($currentTenant, 'multi_outlet');
+        $unseenSupport = $currentTenant ? \App\Models\SupportTicket::unseenFor(auth()->user(), $currentTenant) : 0;
+        $hasNews = \App\Support\WhatsNew::hasUnseen(auth()->user());
         $items = collect([
+            ['route' => 'guide',          'label' => 'Panduan',            'desc' => 'Cara pakai Tosellba, langkah demi langkah', 'icon' => 'compass', 'roles' => ['owner', 'admin', 'kasir'], 'show' => true],
+            ['route' => 'whats-new',      'label' => 'Yang Baru',          'desc' => $hasNews ? 'Ada pembaruan, ketuk untuk membaca' : 'Perubahan terbaru di Tosellba', 'icon' => 'sparkles', 'roles' => ['owner', 'admin', 'kasir'], 'show' => true],
+            ['route' => 'support',        'label' => 'Bantuan',            'desc' => $unseenSupport ? $unseenSupport.' balasan baru dari tim Tosellba' : 'Laporkan masalah ke tim Tosellba', 'icon' => 'help', 'roles' => ['owner', 'admin', 'kasir'], 'show' => true],
             ['route' => 'more.payments',  'label' => 'Metode Pembayaran',  'desc' => 'QRIS, transfer & kartu',     'icon' => 'star',   'roles' => ['owner', 'admin'], 'show' => true],
             ['route' => 'customers',      'label' => 'Pelanggan',          'desc' => 'Daftar & hutang pelanggan',  'icon' => 'people', 'roles' => ['owner', 'admin'], 'show' => true],
             ['route' => 'suppliers',      'label' => 'Supplier',           'desc' => 'Daftar pemasok barang',      'icon' => 'people', 'roles' => ['owner', 'admin'], 'show' => BusinessType::allows('suppliers')],
             ['route' => 'purchases',      'label' => 'Pembelian',          'desc' => 'Catat restok dari supplier', 'icon' => 'box',    'roles' => ['owner', 'admin'], 'show' => BusinessType::allows('purchases')],
             ['route' => 'opname',         'label' => 'Stok Opname',        'desc' => 'Audit fisik vs sistem',      'icon' => 'box',    'roles' => ['owner', 'admin'], 'show' => BusinessType::allows('opname')],
             ['route' => 'reports.stock',  'label' => 'Riwayat Stok',       'desc' => 'Pergerakan stok masuk/keluar','icon' => 'chart', 'roles' => ['owner', 'admin'], 'show' => BusinessType::allows('stock_movements')],
+            ['route' => 'reports.activity', 'label' => 'Catatan Perubahan', 'desc' => 'Siapa ubah harga, stok & batalkan transaksi', 'icon' => 'chart', 'roles' => ['owner', 'admin'], 'show' => true],
             ['route' => 'outlets.create', 'label' => 'Tambah Cabang',      'desc' => 'Cabang dari toko ini',       'icon' => 'shop',   'roles' => ['owner'], 'show' => $canMultiOutlet],
             ['route' => 'businesses.create', 'label' => 'Tambah Usaha Baru', 'desc' => 'Toko atau warung terpisah', 'icon' => 'shop',   'roles' => ['owner'], 'show' => $canMultiOutlet],
             ['route' => 'more.settings',  'label' => 'Pengaturan '.BusinessType::term('store'), 'desc' => 'Nama, alamat, kontak, QRIS',       'icon' => 'shop',   'roles' => ['owner'], 'show' => true],
@@ -68,6 +74,8 @@ class extends Component
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="w-5 h-5"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3 2.7-5 6-5s6 2 6 5"/><circle cx="17" cy="9" r="2.6"/><path d="M15 20c0-2 2-3.5 4-3.5s2 1 2 3"/></svg>
                     @elseif($it['icon']==='box')
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="w-5 h-5"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z M3 7.5 12 12l9-4.5 M12 12v9" stroke-linejoin="round" stroke-linecap="round"/></svg>
+                    @elseif(in_array($it['icon'], ['help', 'sparkles', 'compass'], true))
+                        <x-icon :name="$it['icon']" class="w-5 h-5" />
                     @elseif($it['icon']==='chart')
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="w-5 h-5"><path d="M4 19h16 M7 16V9 M12 16V5 M17 16v-4" stroke-linecap="round"/></svg>
                     @else
@@ -89,7 +97,7 @@ class extends Component
             <span class="w-9 h-9 rounded-xl bg-zest-soft text-forest-800 flex items-center justify-center"><x-icon name="sparkles" class="w-[18px] h-[18px]" /></span>
             <span class="flex-1 min-w-0">
                 <span class="block font-medium text-[15px]">Ulangi panduan</span>
-                <span class="block text-xs text-muted">Tampilkan lagi tur singkat di layar kasir & halaman {{ mb_strtolower(BusinessType::term('product')) }}</span>
+                <span class="block text-xs text-muted">Tampilkan lagi tur singkat di Beranda, layar kasir & halaman {{ mb_strtolower(BusinessType::term('product')) }}</span>
             </span>
             <x-icon name="refresh" class="w-4 h-4 text-muted" />
         </button>

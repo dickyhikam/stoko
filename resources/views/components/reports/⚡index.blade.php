@@ -145,6 +145,9 @@ class extends Component
                     <x-icon name="history" class="w-4 h-4 text-forest-900/60" /> Riwayat stok
                 </a>
             @endif
+            <a href="{{ route('reports.activity') }}" wire:navigate class="tap h-10 px-4 rounded-full bg-white border border-forest-900/10 hover:border-forest-900/25 text-[13px] font-semibold flex items-center gap-2 transition">
+                <x-icon name="history" class="w-4 h-4 text-forest-900/60" /> Catatan perubahan
+            </a>
             {{-- Unduh Excel / cetak PDF untuk pembukuan (ReportExportController) --}}
             <div x-data="{ open: false, period: @js($range), from: @js(now()->startOfMonth()->toDateString()), to: @js(now()->toDateString()),
                            get query() { return new URLSearchParams(this.period === 'custom' ? { period: this.period, from: this.from, to: this.to } : { period: this.period }).toString() } }"
@@ -194,7 +197,7 @@ class extends Component
         <a href="{{ TenantContext::role() === 'owner' ? route('more.plan', ['fitur' => 'history_days']) : '#' }}" wire:navigate
            class="flex items-center gap-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-[13px] px-4 py-2.5">
             <x-icon name="lock" class="w-4 h-4 shrink-0" />
-            <span class="flex-1">Paket Gratis menampilkan transaksi mulai {{ $historyFrom->translatedFormat('j M') }}. Data lebih lama tetap tersimpan dan terbuka di Paket Lengkap.</span>
+            <span class="flex-1">Paket Gratis menampilkan laporan mulai {{ $historyFrom->translatedFormat('j M') }}. Data lebih lama tetap milik Anda: unduh lengkap lewat tombol Excel, atau lihat di layar ini dengan Paket Lengkap.</span>
         </a>
     @endif
 

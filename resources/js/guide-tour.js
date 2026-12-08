@@ -32,7 +32,9 @@ export function guideTour(steps, seenUrl) {
             if (!key) return null;
             for (const el of document.querySelectorAll(`[data-tour~="${key}"]`)) {
                 const r = el.getBoundingClientRect();
-                if (r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < window.innerHeight) return el;
+                // Juga cek kiri-kanan: sidebar di HP tersembunyi di luar layar (geser ke kiri)
+                if (r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < window.innerHeight
+                    && r.right > 0 && r.left < window.innerWidth) return el;
             }
             return null;
         },

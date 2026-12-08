@@ -49,7 +49,9 @@
                         $labels = collect($g['items'])->pluck('label')->push($g['title'])->implode(' ');
                         $pill = $isActiveGroup ? 'bg-zest text-forest-900 shadow-lg shadow-zest/20' : 'text-white/70 hover:text-white hover:bg-white/5';
                     @endphp
-                    <li x-data="{ open: {{ $isActiveGroup ? 'true' : 'false' }} }" x-show="match(@js($labels))" x-effect="if (q !== '') open = true">
+                    {{-- data-tour: sasaran tur Beranda (partials/guide/home-tour) --}}
+                    <li x-data="{ open: {{ $isActiveGroup ? 'true' : 'false' }} }" x-show="match(@js($labels))" x-effect="if (q !== '') open = true"
+                        data-tour="{{ ['sales' => 'nav-sell', 'catalog' => 'nav-products', 'reports' => 'nav-reports', 'guide' => 'nav-guide'][$g['key']] ?? '' }}">
                         @if($g['route'])
                             <a href="{{ route($g['route']) }}" wire:navigate @click="drawer = false"
                                class="flex items-center gap-2.5 h-10 px-3 rounded-xl text-[13px] font-semibold transition {{ $pill }}">

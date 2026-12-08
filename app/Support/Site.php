@@ -30,16 +30,17 @@ class Site
                 'rotator'   => ['toko Madura', 'warung seblak', 'toko sembako', 'mie ayam & bakso', 'kedai kopi', 'warung kelontong'],
             ],
             'stats' => [
-                ['value' => 500, 'suffix' => '+', 'label' => 'Toko aktif setiap hari di seluruh Indonesia.'],
-                ['value' => 3, 'suffix' => 'dtk', 'label' => 'Rata-rata waktu satu transaksi kasir.'],
-                ['value' => 14, 'suffix' => 'hari', 'label' => 'Trial gratis penuh, tanpa kartu kredit.'],
-                ['value' => 100, 'suffix' => '%', 'label' => 'Mobile-first, nyaman di HP Android murah.'],
+                // Hanya fakta produk yang bisa dibuktikan. Jumlah toko, kecepatan, dll. baru boleh setelah ada datanya.
+                ['value' => (int) config('plans.trial_days', 14), 'suffix' => 'hari', 'label' => 'Trial gratis semua fitur, tanpa kartu kredit.'],
+                ['value' => 1, 'suffix' => 'paket', 'label' => 'Semua fitur dalam satu harga, tanpa biaya plugin atau per kasir.'],
+                ['value' => 12, 'suffix' => 'bulan', 'label' => 'Riwayat penjualan bisa diunduh ke Excel kapan saja, juga saat paket habis.'],
+                ['value' => 0, 'suffix' => 'instal', 'label' => 'Langsung dibuka di browser HP Android, tanpa pasang aplikasi.'],
             ],
             'seo' => [
                 'title'       => 'Tosellba · Aplikasi Kasir Toko & Warung Makan',
                 'description' => 'Aplikasi kasir untuk toko kelontong dan warung makan. Catat jualan, stok, dan pesanan dari HP. Coba gratis 14 hari.',
             ],
-            // Testimoni contoh hanya tampil selama belum ada testimoni asli yang disetujui
+            // Bagian testimoni hanya tampil kalau ada testimoni asli yang disetujui (tidak ada testimoni contoh)
             'testimonials' => [
                 'show' => true,
             ],
@@ -107,7 +108,8 @@ class Site
     }
 
     /**
-     * Testimoni yang tampil. Bawaan hanya dipakai selama tabel testimoni masih kosong.
+     * Testimoni asli yang disetujui & boleh ditampilkan. Kosong = bagian testimoni di landing disembunyikan.
+     * Sengaja tidak ada testimoni contoh: pengunjung tidak bisa membedakannya dari pelanggan asli.
      *
      * @return Collection<int, array{initial:string, name:string, business:string, quote:string, since:?string, rating:int}>
      */
@@ -117,21 +119,14 @@ class Site
             return collect();
         }
 
-        $real = Testimonial::visible()->limit(6)->get();
-        if ($real->isNotEmpty()) {
-            return $real->map(fn ($t) => [
-                'initial' => $t->initial(), 'name' => $t->name, 'business' => (string) $t->business,
-                'quote' => $t->quote, 'since' => $t->using_since, 'rating' => $t->rating,
-            ]);
-        }
-
-        return collect(self::defaultTestimonials())->map(fn ($t) => [
-            'initial' => mb_substr($t[0], 0, 1), 'name' => $t[0], 'business' => $t[1], 'quote' => $t[2], 'since' => $t[3], 'rating' => 5,
+        return Testimonial::visible()->limit(6)->get()->map(fn ($t) => [
+            'initial' => $t->initial(), 'name' => $t->name, 'business' => (string) $t->business,
+            'quote' => $t->quote, 'since' => $t->using_since, 'rating' => $t->rating,
         ]);
     }
 
-    /** Testimoni contoh (bukan pelanggan asli) sedang tampil di landing? */
-    public static function showingSampleTestimonials(): bool
+    /** Bagian testimoni aktif tapi belum ada testimoni asli, jadi tersembunyi di landing. */
+    public static function testimonialsHiddenForNow(): bool
     {
         return self::get('testimonials')['show'] && ! Testimonial::visible()->exists();
     }
@@ -148,17 +143,8 @@ class Site
             ['Bagaimana kalau internet mati?', 'Kasir warung tetap jalan. Transaksi disimpan di HP dan terkirim sendiri saat internet kembali, tanpa tercatat dua kali. Syaratnya, halaman Kasir pernah dibuka saat online di HP itu. Laporan, kelola menu, cari member, dan pesan dari meja tetap butuh internet. Mode offline untuk Toko menyusul.'],
             ['Apa data toko saya aman?', 'Data setiap usaha dipisahkan di sistem, kata sandi disimpan terenkripsi satu arah, percobaan masuk dibatasi, dan akun kasir hanya aktif di satu perangkat. Kami tidak menjual data Anda. Selengkapnya di Kebijakan Privasi.'],
             ['Bisa pakai untuk lebih dari 1 toko?', 'Bisa. Owner bisa kelola beberapa outlet dengan satu login; tiap outlet berlangganan Paket Lengkap sendiri. Data per outlet tetap terpisah.'],
-            ['Apa yang terjadi setelah trial habis?', 'Toko pertama Anda otomatis pindah ke Paket Gratis: kasir, scan barcode, QRIS, dan struk tetap jalan. Batasnya 1 pengguna (pemilik), 150 barang/menu, laporan 30 hari terakhir, dan ada iklan. Upgrade ke Paket Lengkap kapan saja untuk membuka semuanya.'],
+            ['Apa yang terjadi setelah trial habis?', 'Toko pertama Anda otomatis pindah ke Paket Gratis: kasir, scan barcode, QRIS, dan struk tetap jalan. Batasnya 1 pengguna (pemilik), 150 barang/menu, layar laporan 30 hari terakhir, dan ada iklan. Riwayat penjualan lengkap tetap bisa diunduh ke Excel. Upgrade ke Paket Lengkap kapan saja untuk membuka semuanya.'],
             ['Apakah bisa stop kapan saja?', 'Tentu. Tidak ada kontrak minimum. Kalau berhenti berlangganan, toko pertama tetap bisa dipakai di Paket Gratis dan data tidak dihapus.'],
-        ];
-    }
-
-    public static function defaultTestimonials(): array
-    {
-        return [
-            ['Pak Madun', 'Toko Madura, Surabaya', 'Awalnya saya catat di buku. Sering bingung sore hari stok kopi sisa berapa. Sekarang tinggal buka HP. Anak saya yang jaga sore pun langsung paham.', '4 bulan pakai'],
-            ['Bu Susi', 'Warung Sembako, Bekasi', 'Yang paling enak fitur stok menipis. Saya jadi tidak pernah kehabisan minyak goreng atau gula lagi. Pelanggan jadi nggak kabur ke warung sebelah.', '8 bulan pakai'],
-            ['Mas Adi', 'Toko Kelontong, Yogya', 'Setup 3 menit doang. Saya import dari Excel yang sudah ada, langsung jalan. Kasir saya (umur 18) kerja di hari pertama tanpa diajari.', '6 bulan pakai'],
         ];
     }
 }

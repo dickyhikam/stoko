@@ -34,6 +34,7 @@ $adminRoutes = function () {
         Route::livewire('/paket',          'admin.plans')->name('plans');
         Route::livewire('/iklan',          'admin.ads')->name('ads');
         Route::livewire('/voucher',        'admin.vouchers')->name('vouchers');
+        Route::livewire('/bantuan',        'admin.support')->name('support');
 
         Route::post('/keluar', function () {
             Auth::guard('admin')->logout();
@@ -63,6 +64,8 @@ Route::post('/billing/midtrans/notification', \App\Http\Controllers\MidtransWebh
     ->name('billing.midtrans.notify')->middleware('throttle:120,1');
 Route::post('/billing/duitku/callback', \App\Http\Controllers\DuitkuCallbackController::class)
     ->name('billing.duitku.callback')->middleware('throttle:120,1');
+Route::post('/billing/qiospay/callback', \App\Http\Controllers\QiospayCallbackController::class)
+    ->name('billing.qiospay.callback')->middleware('throttle:120,1');
 
 // Pesan dari meja (scan QR, tanpa login). Token meja menentukan warungnya.
 Route::livewire('/m/{token}', 'self-order.menu')->name('self-order')->middleware('throttle:60,1');
@@ -83,8 +86,16 @@ Route::middleware('auth')->group(function () {
     Route::post('/panduan/ulang', function () {
         \App\Support\Guide::reset(auth()->user());
 
-        return back()->with('toast', ['message' => 'Panduan akan muncul lagi di layar kasir & halaman barang', 'type' => 'success']);
+        return back()->with('toast', ['message' => 'Panduan akan muncul lagi di Beranda, layar kasir & halaman barang', 'type' => 'success']);
     })->name('guide.reset');
+    // Halaman Panduan: putar ulang satu tur lalu buka halamannya
+    Route::post('/panduan/{tour}/putar', function (string $tour) {
+        $route = \App\Support\GuideTopics::tourRoute($tour, \App\Support\TenantContext::current());
+        abort_unless($route, 404);
+        \App\Support\Guide::replay(auth()->user(), $tour);
+
+        return redirect()->route($route);
+    })->whereIn('tour', \App\Support\Guide::TOURS)->name('guide.replay')->middleware('throttle:30,1');
 
     // Peta alamat (OpenStreetMap): hanya untuk pengguna login, dibatasi per menit
     Route::middleware('throttle:30,1')->group(function () {
@@ -95,12 +106,16 @@ Route::middleware('auth')->group(function () {
     // Halaman billing tetap boleh diakses meski paket habis (perlu user upgrade)
     Route::middleware('tenant')->group(function () {
         Route::livewire('/paket-habis',           'billing.expired')->name('billing.expired');
+        // Laporkan masalah: semua peran, juga saat paket habis
+        Route::livewire('/bantuan',               'support.index')->name('support');
 
         // Bayar & riwayat pembayaran: owner saja (admin toko & kasir cukup lihat paket-habis)
         Route::middleware('role:owner')->group(function () {
             Route::livewire('/billing/checkout',      'billing.checkout')->name('billing.checkout');
             Route::livewire('/billing/selesai',       'billing.finish')->name('billing.finish');
             Route::livewire('/lainnya/riwayat-bayar', 'billing.history')->name('billing.history');
+            // Data penjualan tidak ikut terkunci saat paket habis
+            Route::get('/paket-habis/unduh', [\App\Http\Controllers\ReportExportController::class, 'archive'])->name('billing.export');
         });
     });
 
@@ -117,6 +132,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/jual/katalog', \App\Http\Controllers\PosCatalogController::class)->name('pos.catalog');
         Route::livewire('/jual/{id}',       'sales.detail')->name('sales.detail');
         Route::get('/jual/{id}/struk', [\App\Http\Controllers\ReceiptController::class, 'show'])->name('sales.receipt');
+        Route::get('/jual/{id}/struk.png', [\App\Http\Controllers\ReceiptController::class, 'image'])->name('sales.receipt.image');
+        Route::get('/jual/{id}/invoice', [\App\Http\Controllers\ReceiptController::class, 'invoice'])->name('sales.invoice');
 
         // Warung: meja & tagihan terbuka, papan pesanan dapur (semua peran)
         Route::livewire('/meja',            'fnb.tables')->name('fnb.tables')->middleware('module:tables');
@@ -193,9 +210,13 @@ Route::middleware('auth')->group(function () {
             // Metode bayar kasir (QRIS, transfer, kartu): owner & admin toko
             Route::livewire('/lainnya/pembayaran',     'more.payments')->name('more.payments');
             Route::livewire('/laporan/riwayat-stok',   'reports.stock-movements')->name('reports.stock')->middleware('module:stock_movements');
+            // Siapa mengubah harga, stok, atau membatalkan transaksi (semua paket & jenis usaha)
+            Route::livewire('/laporan/catatan',        'reports.activity')->name('reports.activity');
         });
 
         Route::livewire('/lainnya',         'more.index')->name('more');
+        Route::livewire('/lainnya/yang-baru', 'more.whats-new')->name('whats-new');
+        Route::livewire('/lainnya/panduan',   'more.guide')->name('guide');
 
         // Owner only
         Route::middleware('role:owner')->group(function () {

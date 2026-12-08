@@ -50,7 +50,18 @@ return [
     |
     */
 
+    // Request lebih lambat dari ini (ms) dicatat ke channel "slow". -1 = mati.
+    'slow_request_ms' => (int) env('LOG_SLOW_REQUEST_MS', 1500),
+
     'channels' => [
+
+        'slow' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/slow.log'),
+            'level' => 'info',
+            'days' => 30,
+            'replace_placeholders' => true,
+        ],
 
         'stack' => [
             'driver' => 'stack',

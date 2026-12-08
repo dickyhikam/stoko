@@ -25,6 +25,16 @@ class Payment extends Model
     /** Batas bayar halaman Midtrans Snap (dikirim sebagai `expiry` saat membuat transaksi). */
     public const EXPIRES_HOURS = 24;
 
+    /** Nama gateway untuk ditampilkan ke pemilik. */
+    public function gatewayName(): string
+    {
+        return match ($this->gateway) {
+            'qiospay' => 'QiosPay',
+            'duitku'  => 'Duitku',
+            default   => 'Midtrans',
+        };
+    }
+
     public function voucher(): BelongsTo
     {
         return $this->belongsTo(Voucher::class);

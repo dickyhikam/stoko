@@ -14,7 +14,8 @@ class extends Component
 {
     public string $email = '';
     public string $password = '';
-    public bool $remember = false;
+    // Bawaan: tetap masuk. Kasir di HP warung tidak perlu login ulang tiap pagi (antrean offline juga tidak tertahan "sesi habis").
+    public bool $remember = true;
 
     public const SUSPENDED = 'Akun Anda sedang ditangguhkan. Hubungi tim Tosellba untuk informasi lebih lanjut.';
 
@@ -122,9 +123,12 @@ class extends Component
             @error('password') <span class="text-rose-600 text-[13px] mt-1.5 block">{{ $message }}</span> @enderror
         </label>
 
-        <label class="auth-anim auth-anim-4 flex items-center gap-2.5 text-sm text-forest-900/70 cursor-pointer select-none">
-            <input type="checkbox" wire:model="remember" class="w-5 h-5 rounded-md border-forest-900/20 text-forest-900 focus:ring-zest focus:ring-offset-0">
-            <span>Ingat saya di perangkat ini</span>
+        <label class="auth-anim auth-anim-4 flex items-start gap-2.5 text-sm text-forest-900/70 cursor-pointer select-none">
+            <input type="checkbox" wire:model="remember" class="mt-0.5 w-5 h-5 shrink-0 rounded-md border-forest-900/20 text-forest-900 focus:ring-zest focus:ring-offset-0">
+            <span>
+                Tetap masuk di HP ini
+                <span class="block text-[12px] text-forest-900/45">Hapus centang kalau HP ini dipakai bersama orang lain.</span>
+            </span>
         </label>
 
         <button type="submit"
@@ -178,7 +182,7 @@ class extends Component
                     <span class="absolute inline-flex h-full w-full rounded-full bg-zest opacity-70 animate-ping"></span>
                     <span class="relative inline-flex rounded-full h-2 w-2 bg-zest"></span>
                 </span>
-                500+ toko aktif
+                Kasir tetap jalan saat internet putus
             </span>
         </div>
 

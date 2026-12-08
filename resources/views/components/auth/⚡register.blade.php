@@ -58,7 +58,7 @@ class extends Component
         RateLimiter::hit($key, 3600);
 
         $user = User::create($data);
-        Auth::login($user);
+        Auth::login($user, remember: true);   // pemilik baru tidak perlu login ulang besok
 
         return $this->redirectRoute('onboarding.create', navigate: true);
     }
@@ -162,7 +162,7 @@ class extends Component
             Tutup buku tulis.<br><span class="text-zest">Jualan lebih rapi.</span>
         </h2>
         <p class="auth-anim auth-anim-4 mt-5 text-white/65 text-[17px] leading-relaxed max-w-md">
-            Bergabung dengan 500+ pemilik toko yang sudah pindah dari catatan kertas ke Tosellba.
+            Catat jualan, stok, dan pesanan dari HP. Coba semua fitur gratis, tanpa kartu kredit.
         </p>
 
         {{-- Alur singkat --}}

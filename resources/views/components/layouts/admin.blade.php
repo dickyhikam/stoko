@@ -8,6 +8,7 @@
         ['admin.owners',       'users',     'Pendaftar'],
         ['admin.plans',        'layers',    'Paket & Akses'],
         ['admin.vouchers',     'ticket',    'Voucher'],
+        ['admin.support',      'message',   'Bantuan'],
         ['admin.ads',          'zap',       'Iklan'],
         ['admin.landing',      'monitor',   'Landing Page'],
         ['admin.faqs',         'help',      'FAQ'],
@@ -20,6 +21,7 @@
         || ($route === 'admin.owners' && $active === 'admin.owner.detail');
     $admin = auth('admin')->user();
     $pendingTestimonials = \App\Models\Testimonial::where('status', 'pending')->whereNotNull('submitted_at')->count();
+    $openTickets = \App\Models\SupportTicket::withoutGlobalScope('tenant')->where('status', 'open')->count();
 @endphp
 
 @push('head')
@@ -43,6 +45,9 @@
                         <x-icon :name="$icon" class="w-5 h-5" />
                         @if($route === 'admin.testimonials' && $pendingTestimonials)
                             <span class="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center">{{ $pendingTestimonials }}</span>
+                        @endif
+                        @if($route === 'admin.support' && $openTickets)
+                            <span class="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center">{{ $openTickets }}</span>
                         @endif
                         {{-- Label saat disorot --}}
                         <span class="pointer-events-none absolute left-full ml-3 px-2.5 py-1 rounded-lg bg-forest-900 text-white text-xs font-medium whitespace-nowrap opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition">{{ $label }}</span>

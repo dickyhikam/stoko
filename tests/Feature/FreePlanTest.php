@@ -4,12 +4,12 @@ namespace Tests\Feature;
 
 use App\Models\Ad;
 use App\Models\Admin;
-use App\Models\Product;
 use App\Models\Sale;
 use App\Models\Tenant;
 use App\Models\TenantUser;
 use App\Models\User;
 use App\Support\PlanLimits;
+use App\Support\ReceiptText;
 use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -97,20 +97,21 @@ class FreePlanTest extends TestCase
         $sale = Sale::create(['invoice_number' => 'INV-1', 'user_id' => $owner->id, 'total_amount' => 1000, 'paid_amount' => 1000]);
 
         $this->actingAs($owner)->get(route('sales.receipt', $sale->id))->assertOk()->assertSee('Dibuat dengan Tosellba');
-        $this->assertStringContainsString('Dibuat dengan Tosellba', \App\Support\ReceiptText::make($sale, $tenant));
+        $this->assertStringContainsString('Dibuat dengan Tosellba', ReceiptText::make($sale, $tenant));
 
         $tenant->update(['subscription_plan' => 'lengkap', 'subscription_ends_at' => now()->addMonth()]);
         TenantContext::set($tenant->fresh(), 'owner');
         $this->actingAs($owner)->get(route('sales.receipt', $sale->id))->assertDontSee('Dibuat dengan Tosellba');
     }
 
-    public function test_transaksi_lebih_dari_30_hari_terkunci_tapi_tidak_dihapus(): void
+    public function test_transaksi_lebih_dari_30_hari_tetap_bisa_dibuka(): void
     {
         [$owner] = $this->freeOwner();
         $old = Sale::create(['invoice_number' => 'INV-OLD', 'user_id' => $owner->id, 'total_amount' => 5000, 'paid_amount' => 5000]);
         $old->forceFill(['created_at' => now()->subDays(45)])->save();
 
-        $this->actingAs($owner)->get(route('sales.detail', $old->id))->assertForbidden();
+        // Batas 30 hari hanya untuk layar laporan; satu transaksi lama tetap bisa dilihat
+        $this->actingAs($owner)->get(route('sales.detail', $old->id))->assertOk()->assertSee('INV-OLD');
         $this->assertTrue(Sale::whereKey($old->id)->exists());
         $this->assertTrue(PlanLimits::historyFrom(TenantContext::current())->isSameDay(now()->subDays(29)));
     }

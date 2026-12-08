@@ -1,0 +1,17 @@
+feature,area,priority,original,clone,notes
+Jejak perubahan stok/harga/void/hapus (siapa kapan dari-ke) yang bisa dilihat pemilik,trust,must,no,yes,fixes.md #1. Selesai 2026-11-06: /laporan/catatan + activity_logs (ActivityObserver)
+Halaman 'kenapa stok ini segini' per menu/bahan,trust,should,no,partial,fixes.md #1. Riwayat bahan sudah ada di /bahan; perlu versi per menu yang mudah dibaca
+Tanda transaksi offline belum terkirim di laporan & tutup shift,trust,must,no,partial,fixes.md #1. Antrean offline sudah ada; cek apakah laporan/shift memberi tanda
+Riwayat & unduh data tetap bisa diakses saat paket Gratis atau langganan habis,billing,must,no,yes,fixes.md #2. Selesai 2026-11-06: Excel & detail transaksi tanpa batas; /paket-habis punya tombol unduh. Layar laporan Gratis tetap 30 hari
+Status bayar langsung aktif + peringatan jika lunas tapi belum aktif,billing,must,no,yes,"fixes.md #3. Selesai 2026-11-06: tagihan dipakai ulang (tanpa dobel), order diganti tetap dicek, tombol cek manual, bantuan WA setelah 15 menit"
+Tombol Laporkan masalah dengan konteks otomatis + status laporan + janji waktu respons,support,should,no,yes,fixes.md #4. Selesai 2026-11-06: /bantuan + /admin/bantuan
+Pengumuman gangguan / status layanan,support,should,no,yes,"fixes.md #4. Selesai 2026-11-06: pengumuman dari panel admin, tampil di layout lengkap & mode kasir"
+Sesi panjang di HP kasir + masuk cepat pakai PIN,auth,should,no,partial,fixes.md #5. Selesai 2026-11-06: tetap masuk jadi bawaan (aturan satu perangkat kasir tetap). Belum: PIN kasir
+Halaman tes printer + daftar printer teruji,printing,should,no,partial,fixes.md #6. Cetak tes + tips selesai 2026-11-06. Daftar printer teruji menunggu pengujian nyata
+Cetak struk saat offline,printing,should,no,no,fixes.md #6. SPEC: Belum
+Struk/tagihan sebagai gambar untuk dibagikan ke WA,printing,could,no,yes,fixes.md #6. Selesai 2026-11-06: /jual/{id}/struk.png + tombol Bagikan gambar
+Catatan Yang baru di dalam aplikasi + umumkan perubahan besar,product,could,no,yes,fixes.md #7. Selesai 2026-11-06: /lainnya/yang-baru + config/changelog.php
+Uji beban jam sibuk (pola malam Minggu) + pantau waktu respons,ops,should,no,partial,fixes.md #8. Log request lambat selesai 2026-11-06. Uji beban di staging belum
+Diskon per produk,kasir,could,no,no,Permintaan tipis (2 review). Sekarang hanya diskon transaksi
+Ubah harga sementara per item di kasir,kasir,could,no,no,Permintaan tipis (1 review). Perlu dicek
+Menu otomatis nonaktif saat stok bahan habis,kasir,could,no,no,Permintaan tipis (1 review). Sekarang baru ada peringatan stok hampir habis

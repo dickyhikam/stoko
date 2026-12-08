@@ -14,9 +14,29 @@ use Illuminate\Support\Str;
 /** Laporan penjualan: unduh Excel untuk pembukuan, atau halaman cetak (simpan PDF lewat browser). */
 class ReportExportController extends Controller
 {
+    /** Excel = data mentah milik usaha: riwayat lengkap di semua paket (batas Paket Gratis hanya untuk layar laporan). */
     public function excel(Request $request)
     {
-        $r = $this->report($request);
+        return $this->download($this->report($request, planLimit: false));
+    }
+
+    /**
+     * Usaha yang paketnya habis (terkunci) tetap bisa mengambil data penjualannya.
+     * Owner saja, dari halaman paket habis. Bawaan: 12 bulan terakhir; bisa memilih rentang lain.
+     */
+    public function archive(Request $request)
+    {
+        abort_if(TenantContext::current()?->isSuspended(), 403, 'Usaha ini sedang disuspend.');
+
+        if (! $request->filled('period')) {
+            $request->merge(['period' => 'custom', 'from' => now()->subDays(SalesReport::MAX_DAYS)->toDateString(), 'to' => now()->toDateString()]);
+        }
+
+        return $this->download($this->report($request, planLimit: false));
+    }
+
+    private function download(array $r)
+    {
         $term = BusinessType::term('product');
         $tenant = TenantContext::current();
 
@@ -101,7 +121,7 @@ class ReportExportController extends Controller
         ]);
     }
 
-    private function report(Request $request): array
+    private function report(Request $request, bool $planLimit = true): array
     {
         $data = $request->validate([
             'period' => ['nullable', 'in:'.implode(',', array_keys(SalesReport::PERIODS))],
@@ -109,6 +129,6 @@ class ReportExportController extends Controller
             'to'     => ['nullable', 'date_format:Y-m-d'],
         ]);
 
-        return SalesReport::build(...SalesReport::range($data['period'] ?? 'today', $data['from'] ?? null, $data['to'] ?? null));
+        return SalesReport::build(...[...SalesReport::range($data['period'] ?? 'today', $data['from'] ?? null, $data['to'] ?? null), $planLimit]);
     }
 }

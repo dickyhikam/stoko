@@ -122,6 +122,7 @@
                 <div class="flex-1 flex flex-col lg:relative lg:z-10 lg:rounded-[22px] lg:bg-white lg:shadow-[0_10px_40px_-12px_rgba(0,0,0,0.45)]">
                     <main class="flex-1 w-full px-4 lg:px-6 pt-4 lg:pt-5 pb-28 lg:pb-6">
                         <div class="{{ $content }} mx-auto">
+                            @include('partials.announcement')
                             {{ $slot }}
                         </div>
                     </main>
@@ -191,6 +192,15 @@
                     </button>
                 </form>
             @endif
+            @php $unseenSupport = $user && $tenant ? \App\Models\SupportTicket::unseenFor($user, $tenant) : 0; @endphp
+            <a href="{{ route('whats-new') }}" wire:navigate class="w-full flex items-center gap-2.5 px-3 h-11 rounded-xl text-[14px] font-medium hover:bg-canvas transition">
+                <x-icon name="sparkles" class="w-[18px] h-[18px] text-forest-900/60" /> <span class="flex-1">Yang baru</span>
+                @if(\App\Support\WhatsNew::hasUnseen($user))<span class="w-2.5 h-2.5 rounded-full bg-zest ring-2 ring-white"></span>@endif
+            </a>
+            <a href="{{ route('support', ['dari' => '/'.request()->path()]) }}" wire:navigate class="w-full flex items-center gap-2.5 px-3 h-11 rounded-xl text-[14px] font-medium hover:bg-canvas transition">
+                <x-icon name="help" class="w-[18px] h-[18px] text-forest-900/60" /> <span class="flex-1">Bantuan &amp; laporkan masalah</span>
+                @if($unseenSupport)<span class="min-w-5 h-5 px-1.5 rounded-full bg-zest text-forest-900 text-[11px] font-bold flex items-center justify-center">{{ $unseenSupport }}</span>@endif
+            </a>
             <form method="post" action="{{ route('logout') }}">@csrf
                 <button type="submit" class="w-full flex items-center gap-2.5 px-3 h-11 rounded-xl text-[14px] font-medium text-rose-600 hover:bg-rose-50 transition">
                     <x-icon name="logout" class="w-[18px] h-[18px]" /> Keluar akun

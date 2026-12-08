@@ -14,13 +14,14 @@ use App\Models\User;
  * Panduan pengguna baru:
  * - daftar "Mulai di sini" di Beranda pemilik (langkah tercentang otomatis dari data toko),
  * - tur singkat saat pertama membuka layar kasir & halaman barang (per pengguna, termasuk kasir),
- * - cara pakai "kenali barang dari kamera" (tur 'visual', partials/guide/visual-howto).
+ * - cara pakai "kenali barang dari kamera" (tur 'visual', partials/guide/visual-howto),
+ * - tur sambutan di Beranda (tur 'home') & halaman Lainnya › Panduan (App\Support\GuideTopics).
  * Status disimpan di users.guide.
  */
 class Guide
 {
     /** Tur yang dikenal. Kunci dipakai di route guide.seen. */
-    public const TOURS = ['pos', 'fnb_cashier', 'products', 'visual'];
+    public const TOURS = ['home', 'pos', 'fnb_cashier', 'products', 'visual'];
 
     /** Daftar langkah hanya untuk usaha yang masih baru. */
     public const CHECKLIST_DAYS = 30;
@@ -37,10 +38,19 @@ class Guide
         $user->forceFill(['guide' => $guide])->save();
     }
 
-    /** "Ulangi panduan": semua tur muncul lagi & daftar langkah tampil lagi. */
+    /** Putar ulang satu tur dari halaman Panduan. */
+    public static function replay(User $user, string $tour): void
+    {
+        $guide = $user->guide ?? [];
+        unset($guide['tours'][$tour]);
+        $user->forceFill(['guide' => $guide])->save();
+    }
+
+    /** "Ulangi panduan": semua tur muncul lagi & daftar langkah tampil lagi. "Yang baru" yang sudah dibaca tetap. */
     public static function reset(User $user): void
     {
-        $user->forceFill(['guide' => null])->save();
+        $seen = ($user->guide ?? [])['changelog'] ?? null;
+        $user->forceFill(['guide' => $seen ? ['changelog' => $seen] : null])->save();
     }
 
     public static function hideChecklist(User $user, Tenant $tenant): void
