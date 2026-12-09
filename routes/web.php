@@ -70,9 +70,16 @@ Route::post('/billing/qiospay/callback', \App\Http\Controllers\QiospayCallbackCo
 // Pesan dari meja (scan QR, tanpa login). Token meja menentukan warungnya.
 Route::livewire('/m/{token}', 'self-order.menu')->name('self-order')->middleware('throttle:60,1');
 
+// Verifikasi email: tautan dari email boleh dibuka tanpa login (lihat EmailVerificationController)
+Route::get('/verifikasi-email/{id}/{hash}', [\App\Http\Controllers\EmailVerificationController::class, 'verify'])
+    ->whereNumber('id')->name('verification.verify')->middleware('throttle:6,1');
+
 // Logged in
 Route::middleware('auth')->group(function () {
     Route::livewire('/onboarding', 'onboarding.create-store')->name('onboarding.create');
+
+    Route::post('/verifikasi-email/kirim-ulang', [\App\Http\Controllers\EmailVerificationController::class, 'send'])
+        ->name('verification.send')->middleware('throttle:6,1');
 
     // Klik iklan di toko Paket Gratis (hitung klik lalu ke situs pengiklan)
     Route::get('/iklan/{ad}', \App\Http\Controllers\AdClickController::class)->name('ads.click')->middleware('throttle:30,1');

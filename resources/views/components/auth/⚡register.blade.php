@@ -60,6 +60,13 @@ class extends Component
         $user = User::create($data);
         Auth::login($user, remember: true);   // pemilik baru tidak perlu login ulang besok
 
+        // Server email bermasalah tidak boleh menggagalkan pendaftaran; bisa kirim ulang dari banner
+        try {
+            $user->sendEmailVerificationNotification();
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
         return $this->redirectRoute('onboarding.create', navigate: true);
     }
 };

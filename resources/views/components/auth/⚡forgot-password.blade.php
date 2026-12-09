@@ -31,7 +31,13 @@ class extends Component
         }
         RateLimiter::hit($key, 600);
 
-        Password::sendResetLink(['email' => $this->email]);
+        try {
+            Password::sendResetLink(['email' => $this->email]);
+        } catch (\Throwable $e) {
+            report($e);
+            $this->addError('email', 'Email gagal dikirim. Coba lagi beberapa saat lagi.');
+            return;
+        }
 
         // Pesan sengaja generik agar tidak membocorkan apakah email terdaftar.
         $this->status = 'Jika email terdaftar, tautan reset password akan dikirim.';
@@ -45,7 +51,7 @@ class extends Component
             <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 8.7-8.7M16 7l2.5 2.5M18.5 4.5 21 7"/></svg>
         </span>
         <h1 class="mt-6 text-[32px] sm:text-[36px] leading-[1.1] font-bold tracking-[-0.025em]">Lupa kata sandi?</h1>
-        <p class="mt-2 text-[15px] text-forest-900/55">Masukkan email akun Anda. Kami kirim tautan untuk membuat kata sandi baru.</p>
+        <p class="mt-2 text-[15px] text-forest-900/55">Masukkan email akun Anda. Kami kirim tautan untuk membuat kata sandi baru, berlaku {{ \App\Notifications\ResetPasswordNotification::durationLabel((int) config('auth.passwords.users.expire', 60)) }}.</p>
     </div>
 
     @if($status)

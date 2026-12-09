@@ -3,13 +3,14 @@
 namespace App\Notifications;
 
 use App\Models\Tenant;
+use App\Notifications\Concerns\BuildsActionMail;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
 class SubscriptionExpired extends Notification
 {
-    use Queueable;
+    use BuildsActionMail, Queueable;
 
     public function __construct(public Tenant $tenant) {}
 
@@ -20,12 +21,23 @@ class SubscriptionExpired extends Notification
 
     public function toMail(object $notifiable): MailMessage
     {
-        return (new MailMessage)
-            ->subject("Paket Tosellba {$this->tenant->name} sudah habis")
-            ->greeting("Halo {$notifiable->name},")
-            ->line("Paket langganan untuk toko **{$this->tenant->name}** sudah habis.")
-            ->line('Sementara waktu aplikasi tidak bisa dipakai sampai paket diperpanjang.')
-            ->action('Perpanjang Sekarang', route('billing.expired'))
-            ->salutation('Tim Tosellba');
+        return $this->brandMail(
+            $notifiable,
+            subject: "Paket Tosellba {$this->tenant->name} sudah habis",
+            heading: 'Paket langganan sudah habis',
+            lines: [
+                "Paket langganan untuk toko **{$this->tenant->name}** sudah habis.",
+                'Sementara waktu aplikasi tidak bisa dipakai sampai paket diperpanjang.',
+            ],
+            actionText: 'Perpanjang Sekarang',
+            actionUrl: route('billing.expired'),
+            callout: [
+                'icon' => '&#128190;',
+                'tone' => 'warning',
+                'text' => 'Data penjualan tetap bisa diunduh dari halaman paket habis, dan langsung bisa dipakai lagi begitu paket diperpanjang.',
+            ],
+            footnote: 'Butuh bantuan? Balas email ini atau buka menu Bantuan di aplikasi.',
+            showLinkFallback: false,
+        );
     }
 }

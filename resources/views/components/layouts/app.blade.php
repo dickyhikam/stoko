@@ -211,6 +211,19 @@
                 </div>
             @endif
 
+            {{-- Verifikasi email lunak: owner tetap bisa bekerja, hanya diingatkan --}}
+            @if($isOwner && $user && ! $user->hasVerifiedEmail())
+                <div class="lg:mt-4 px-4 lg:px-6">
+                    <div class="{{ $content }} mx-auto mt-3 lg:mt-0 rounded-2xl bg-zest-soft border border-zest text-forest-800 text-[13px] px-4 py-2.5 flex items-center justify-between gap-3">
+                        <span>Konfirmasi email <b class="break-all">{{ $user->email }}</b> lewat tautan yang kami kirim, supaya lupa kata sandi bisa dipulihkan.</span>
+                        <form method="POST" action="{{ route('verification.send') }}" class="shrink-0">
+                            @csrf
+                            <button type="submit" class="font-semibold underline">Kirim ulang</button>
+                        </form>
+                    </div>
+                </div>
+            @endif
+
             <main class="flex-1 w-full px-4 lg:px-6 pt-4 lg:pt-5 pb-28 lg:pb-8">
                 <div class="{{ $content }} mx-auto">
                     @include('partials.announcement')

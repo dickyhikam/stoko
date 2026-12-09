@@ -115,6 +115,12 @@ return [
         ],
     ],
 
+    // Masa berlaku tautan verifikasi email (menit). Lebih panjang dari reset
+    // kata sandi: pemilik toko sering baru membuka email keesokan harinya.
+    'verification' => [
+        'expire' => (int) env('AUTH_VERIFICATION_EXPIRE', 1440),
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | Password Confirmation Timeout

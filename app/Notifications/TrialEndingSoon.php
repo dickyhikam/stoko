@@ -3,13 +3,15 @@
 namespace App\Notifications;
 
 use App\Models\Tenant;
+use App\Notifications\Concerns\BuildsActionMail;
+use App\Notifications\Concerns\DescribesFreePlan;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
 class TrialEndingSoon extends Notification
 {
-    use Queueable;
+    use BuildsActionMail, DescribesFreePlan, Queueable;
 
     public function __construct(public Tenant $tenant, public int $daysLeft) {}
 
@@ -20,17 +22,28 @@ class TrialEndingSoon extends Notification
 
     public function toMail(object $notifiable): MailMessage
     {
-        $hari = $this->daysLeft === 1 ? '1 hari lagi' : "{$this->daysLeft} hari lagi";
+        $hari = "{$this->daysLeft} hari lagi";
+        $sampai = $this->tenant->trial_ends_at?->locale('id')->translatedFormat('l, j F Y');
 
-        return (new MailMessage)
-            ->subject("Trial Tosellba {$hari}")
-            ->greeting("Halo {$notifiable->name},")
-            ->line("Masa coba gratis untuk toko **{$this->tenant->name}** akan habis {$hari}.")
-            ->line($this->tenant->qualifiesForFree()
-                ? 'Setelah itu toko pindah ke Paket Gratis: kasir tetap jalan, tapi hanya untuk Anda sendiri, maksimal 150 barang, dan ada iklan. Naikkan paket supaya kasir & semua fitur tetap terbuka.'
-                : 'Setelah itu toko ini terkunci sampai berlangganan. Naikkan paket sekarang supaya transaksi tetap lancar.')
-            ->action('Pilih Paket', route('more.plan'))
-            ->line('Kalau butuh bantuan, balas email ini.')
-            ->salutation('Tim Tosellba');
+        return $this->brandMail(
+            $notifiable,
+            subject: "Trial Tosellba {$hari}",
+            heading: "Masa coba gratis tinggal {$hari}",
+            lines: [
+                "Masa coba gratis untuk toko **{$this->tenant->name}** akan habis {$hari}.",
+                $this->tenant->qualifiesForFree()
+                    ? 'Setelah itu toko pindah ke Paket Gratis: kasir tetap jalan, tapi '.$this->freePlanLimits().'. Naikkan paket supaya kasir & semua fitur tetap terbuka.'
+                    : 'Setelah itu toko ini terkunci sampai berlangganan. Naikkan paket sekarang supaya transaksi tetap lancar.',
+            ],
+            actionText: 'Pilih Paket',
+            actionUrl: route('more.plan'),
+            callout: $sampai ? [
+                'icon' => '&#9203;',
+                'tone' => $this->daysLeft <= 1 ? 'warning' : 'info',
+                'text' => "Masa coba berakhir **{$sampai}**.",
+            ] : null,
+            footnote: 'Butuh bantuan memilih paket? Balas email ini atau buka menu Bantuan di aplikasi.',
+            showLinkFallback: false,
+        );
     }
 }
