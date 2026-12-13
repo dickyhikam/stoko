@@ -196,7 +196,7 @@ class extends Component
     $filled = collect($rows)->filter(fn ($r) => $r['ingredient_id'] && $r['packs'] > 0);
 @endphp
 
-<form wire:submit="save" class="space-y-4">
+<form novalidate wire:submit="save" class="space-y-4">
     {{-- Header --}}
     <div class="enter-fade flex items-center gap-3">
         <a href="{{ route('fnb.purchases') }}" wire:navigate aria-label="Kembali"
@@ -241,11 +241,11 @@ class extends Component
                             <div class="enter-fade mt-1.5 rounded-2xl bg-canvas p-3 grid sm:grid-cols-[1fr_1fr_auto] gap-2 items-start">
                                 <div>
                                     <input type="text" wire:model="newSupplierName" maxlength="80" placeholder="Nama supplier" class="{{ $field }} mt-0 h-11">
-                                    @error('newSupplierName') <span class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
+                                    @error('newSupplierName') <span data-error="newSupplierName" class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
                                 </div>
                                 <div>
                                     <input type="tel" wire:model="newSupplierPhone" maxlength="20" placeholder="No. HP / WA" class="{{ $field }} mt-0 h-11">
-                                    @error('newSupplierPhone') <span class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
+                                    @error('newSupplierPhone') <span data-error="newSupplierPhone" class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
                                 </div>
                                 <button type="button" wire:click="createSupplier" class="tap h-11 px-4 rounded-xl bg-forest-900 text-white text-[13px] font-semibold">Simpan</button>
                             </div>
@@ -253,7 +253,7 @@ class extends Component
                             <x-ui.select wire:model.live="supplierId" placeholder="Pilih supplier" wrapper="mt-1.5"
                                          :options="$suppliers->mapWithKeys(fn ($x) => [$x->id => $x->name.($x->phone ? ' · '.$x->phone : '')])->all()" />
                         @endif
-                        @error('supplierId') <span class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
+                        @error('supplierId') <span data-error="supplierId" class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
                     </div>
 
                     <div class="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-canvas" role="radiogroup" aria-label="Status barang">
@@ -269,7 +269,7 @@ class extends Component
                 <label class="block">
                     <span class="text-[13px] font-semibold text-forest-900/80">Nama pasar / toko<x-ui.req /></span>
                     <input type="text" wire:model.blur="place" maxlength="80" placeholder="Mis. Pasar Wonokromo" class="{{ $field }}">
-                    @error('place') <span class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
+                    @error('place') <span data-error="place" class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
                 </label>
                 @endif
                 @if($source === 'pasar' && $recentPlaces->isNotEmpty())
@@ -285,7 +285,7 @@ class extends Component
                     <label class="block">
                         <span class="text-[13px] font-semibold text-forest-900/80">{{ $source === 'supplier' && ! $arrived ? 'Tanggal pesan' : 'Tanggal belanja' }}<x-ui.req /></span>
                         <x-ui.date wire:model="purchasedOn" :max="now()->toDateString()" wrapper="mt-1.5" />
-                        @error('purchasedOn') <span class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
+                        @error('purchasedOn') <span data-error="purchasedOn" class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
                     </label>
                     <label class="block">
                         <span class="text-[13px] font-semibold text-forest-900/80">Catatan <span class="font-normal text-forest-900/40">(opsional)</span></span>
@@ -331,7 +331,7 @@ class extends Component
                                 <div class="flex-1 min-w-0">
                                     <x-ui.select wire:model.live="rows.{{ $i }}.ingredient_id" placeholder="Pilih bahan" :searchable="true"
                                                  :options="$ingredients->mapWithKeys(fn ($x) => [$x->id => $x->name])->all()" />
-                                    @error("rows.$i.ingredient_id") <span class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
+                                    @error("rows.$i.ingredient_id") <span data-error="{{ "rows.$i.ingredient_id" }}" class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
                                 </div>
                                 <button type="button" wire:click="removeRow({{ $i }})" aria-label="Hapus baris"
                                         class="tap w-12 h-12 shrink-0 rounded-xl text-forest-900/40 hover:text-rose-600 hover:bg-white flex items-center justify-center transition">
@@ -354,7 +354,7 @@ class extends Component
                                 </label>
                             </div>
                             @foreach(['packs', 'pack_size', 'pack_price'] as $f)
-                                @error("rows.$i.$f") <span class="text-rose-600 text-xs font-medium block">{{ $message }}</span> @enderror
+                                @error("rows.$i.$f") <span data-error="{{ "rows.$i.$f" }}" class="text-rose-600 text-xs font-medium block">{{ $message }}</span> @enderror
                             @endforeach
 
                             @if($ing)

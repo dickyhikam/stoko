@@ -34,12 +34,13 @@ class extends Component
                 ->where('sales.tenant_id', $tenantId)
                 ->where('sales.status', Sale::STATUS_COMPLETED)
                 ->whereDate('sales.created_at', $today)
-                ->selectRaw('SUM((sale_items.selling_price - sale_items.purchase_price) * sale_items.quantity) as profit')
+                // Dijumlahkan dulu, baru dikurangi: kolomnya unsigned, jadi (jual - beli) per baris error di MySQL kalau ada yang dijual di bawah modal
+                ->selectRaw('SUM(sale_items.selling_price * sale_items.quantity) - SUM(sale_items.purchase_price * sale_items.quantity) as profit')
                 ->value('profit') ?? 0;
         }
 
-        // Kemarin (untuk delta)
-        $totalYesterday = (int) Sale::completed()->whereDate('created_at', now()->subDay())->sum('total_amount');
+        // Kemarin sampai jam yang sama (untuk delta): pagi hari tidak dibandingkan dengan kemarin seharian penuh. Sama dengan Laporan.
+        $totalYesterday = (int) Sale::completed()->whereBetween('created_at', [now()->subDay()->startOfDay(), now()->subDay()])->sum('total_amount');
         $delta = null;
         if ($totalYesterday > 0) {
             $delta = (int) round((($totalToday - $totalYesterday) / $totalYesterday) * 100);
@@ -137,14 +138,10 @@ class extends Component
     $sellRoute = \App\Support\BusinessType::allows('fnb_cashier') ? 'fnb.cashier' : 'pos';
     $productTerm = \App\Support\BusinessType::term('product');
 
-    // Grafik 7 hari (satu seri): koordinat dihitung di server, digambar ulang dengan animasi di browser
-    $cw = 640; $ch = 150; $pad = 8;
+    // Grafik 7 hari (satu seri): batang per hari. Angka hanya di hari tertinggi & hari ini, sisanya saat disentuh.
     $smax = max(1, max($sparkData));
-    $sx = fn ($i) => round($pad + $i * (($cw - 2 * $pad) / max(1, count($sparkData) - 1)), 1);
-    $sy = fn ($v) => round($ch - 8 - ($v / $smax) * ($ch - 28), 1);
-    $pts = collect($sparkData)->map(fn ($v, $i) => [$sx($i), $sy($v)]);
-    $line = 'M'.$pts->map(fn ($p) => $p[0].','.$p[1])->implode(' L');
-    $area = $line.' L'.$sx(count($sparkData) - 1).','.$ch.' L'.$sx(0).','.$ch.' Z';
+    $peakDay = max($sparkData) > 0 ? array_search(max($sparkData), $sparkData, true) : null;
+    $short = fn ($n) => $n >= 1_000_000 ? str_replace('.', ',', (string) round($n / 1_000_000, 1)).' jt' : ($n >= 1000 ? round($n / 1000).' rb' : (string) $n);
     $week = array_sum($sparkData);
     $methodColor = ['tunai' => '#1baf7a', 'qris' => '#2a78d6', 'transfer' => '#7c5cdb', 'kartu' => '#5b6b7f', 'hutang' => '#eda100', 'ojol' => '#d0457a'];
     $methodTotal = max(1, $methods->sum('total'));
@@ -154,25 +151,21 @@ class extends Component
 <div class="beranda space-y-4 lg:space-y-5 max-w-6xl mx-auto pb-4">
     <style>
         @keyframes b-rise { from { opacity: 0; transform: translateY(14px) scale(.985); } to { opacity: 1; transform: none; } }
-        @keyframes b-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-        @keyframes b-fade { from { opacity: 0; } to { opacity: 1; } }
         @keyframes b-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
         @keyframes b-bar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
         @keyframes b-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
         @keyframes b-shine { from { transform: translateX(-120%) skewX(-18deg); } to { transform: translateX(260%) skewX(-18deg); } }
         .beranda .rise { opacity: 0; animation: b-rise .7s cubic-bezier(.22,1,.36,1) forwards; animation-delay: calc(var(--d, 0) * 70ms); }
-        .beranda .draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: b-draw 1.4s .35s cubic-bezier(.65,0,.35,1) forwards; }
-        .beranda .fade-late { opacity: 0; animation: b-fade .9s .9s ease forwards; }
         .beranda .grow { transform-origin: bottom; transform: scaleY(0); animation: b-grow .7s cubic-bezier(.22,1,.36,1) forwards; animation-delay: calc(.3s + var(--i, 0) * 35ms); }
+        .beranda .grow-bar { transform-origin: bottom; transform: scaleY(0); animation: b-grow .7s cubic-bezier(.22,1,.36,1) forwards; animation-delay: calc(.3s + var(--i, 0) * 60ms); }
         .beranda .bar { transform-origin: left; transform: scaleX(0); animation: b-bar .9s cubic-bezier(.22,1,.36,1) forwards; animation-delay: calc(.35s + var(--i, 0) * 80ms); }
         .beranda .float { animation: b-float 6s ease-in-out infinite; }
         .beranda .shine::after { content: ''; position: absolute; inset: 0; width: 40%; background: linear-gradient(90deg, transparent, rgba(255,255,255,.35), transparent); animation: b-shine 2.8s 1.2s ease-in-out infinite; }
         .beranda .lift { transition: transform .25s cubic-bezier(.22,1,.36,1), box-shadow .25s ease; }
         .beranda .lift:hover { transform: translateY(-3px); box-shadow: 0 18px 40px -18px rgba(12,38,41,.35); }
         @media (prefers-reduced-motion: reduce) {
-            .beranda .rise, .beranda .fade-late { opacity: 1; animation: none; }
-            .beranda .draw { stroke-dashoffset: 0; animation: none; }
-            .beranda .grow, .beranda .bar { transform: none; animation: none; }
+            .beranda .rise { opacity: 1; animation: none; }
+            .beranda .grow, .beranda .grow-bar, .beranda .bar { transform: none; animation: none; }
             .beranda .float, .beranda .shine::after { animation: none; }
         }
     </style>
@@ -193,7 +186,7 @@ class extends Component
         <div class="flex gap-2">
             @if($canManageOperations)
                 <a href="{{ route('products') }}" wire:navigate class="tap lift h-11 px-4 rounded-2xl bg-white border border-forest-900/5 text-[13px] font-semibold inline-flex items-center gap-2">
-                    <x-icon name="package" class="w-4 h-4" /> Kelola Barang
+                    <x-icon name="package" class="w-4 h-4" /> Kelola {{ \App\Support\BusinessType::term('product') }}
                 </a>
             @endif
             <a href="{{ route($sellRoute) }}" wire:navigate class="tap lift relative overflow-hidden shine h-11 pl-4 pr-1.5 rounded-2xl bg-zest text-forest-900 text-[13px] font-bold inline-flex items-center gap-2.5">
@@ -211,7 +204,6 @@ class extends Component
         <section class="rise lg:col-span-8 relative overflow-hidden rounded-[28px] bg-forest-900 text-white p-5 sm:p-6 shadow-xl shadow-forest-900/20" style="--d:1" data-tour="home-today"
                  x-data="{
                     total: 0, profit: 0, count: 0, avg: 0, hover: null,
-                    pts: @js($pts->values()), vals: @js($sparkData), days: @js($dayLabels),
                     run(prop, to, dur) { const s = performance.now(); const step = (n) => { const t = Math.min(1, (n - s) / dur); this[prop] = Math.round(to * (1 - Math.pow(1 - t, 3))); if (t < 1) requestAnimationFrame(step) }; requestAnimationFrame(step) },
                  }"
                  x-init="run('total', {{ $totalToday }}, 1200); run('count', {{ $countToday }}, 900); run('avg', {{ $avgTx }}, 1100); @if($canSeeProfit) run('profit', {{ max(0, (int) $profitToday) }}, 1400); @endif">
@@ -220,72 +212,58 @@ class extends Component
 
             <div class="relative flex flex-wrap items-start justify-between gap-3">
                 <div>
-                    <div class="flex items-center gap-2 text-[13px] font-semibold text-white/60">
+                    <div class="flex items-center gap-2 text-[13px] font-semibold text-white/75">
                         <span class="w-7 h-7 rounded-lg bg-white/10 text-zest flex items-center justify-center"><x-icon name="wallet" class="w-4 h-4" /></span>
                         Penjualan hari ini
                     </div>
                     <div class="mt-3 text-[36px] sm:text-[46px] font-extrabold tracking-[-0.03em] leading-none tabular-nums" x-text="'Rp ' + total.toLocaleString('id-ID')">{{ $rp($totalToday) }}</div>
-                    <div class="mt-2 text-[12px] text-white/50">7 hari terakhir {{ $rp($week) }}</div>
+                    <div class="mt-2 text-[13px] text-white/65">7 hari terakhir {{ $rp($week) }}</div>
                 </div>
                 @if($delta !== null)
-                    <span class="inline-flex items-center gap-1 h-8 px-3 rounded-full text-[12px] font-bold {{ $delta >= 0 ? 'bg-zest text-forest-900' : 'bg-rose-500 text-white' }}">
+                    <span class="inline-flex items-center gap-1 h-8 px-3 rounded-full text-[12px] font-bold {{ $delta >= 0 ? 'bg-zest text-forest-900' : 'bg-rose-500 text-white' }}" title="Dibanding kemarin sampai jam yang sama">
                         <x-icon :name="$delta >= 0 ? 'trend-up' : 'trend-down'" class="w-4 h-4" stroke="2.4" /> {{ $delta >= 0 ? '+' : '−' }}{{ abs($delta) }}% vs kemarin
                     </span>
                 @endif
             </div>
 
-            {{-- Grafik area 7 hari, dengan crosshair + tooltip saat disorot --}}
-            <div class="mt-5" @mouseleave="hover = null">
-              <div class="relative h-[150px]">
-                <svg viewBox="0 0 {{ $cw }} {{ $ch }}" class="absolute inset-0 w-full h-full overflow-visible" preserveAspectRatio="none" role="img" aria-label="Grafik penjualan 7 hari terakhir">
-                    <defs>
-                        <linearGradient id="b-area" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stop-color="#cdf065" stop-opacity=".35"/>
-                            <stop offset="100%" stop-color="#cdf065" stop-opacity="0"/>
-                        </linearGradient>
-                    </defs>
-                    @foreach([0.25, 0.5, 0.75] as $g)
-                        <line x1="0" x2="{{ $cw }}" y1="{{ round($ch * $g, 1) }}" y2="{{ round($ch * $g, 1) }}" stroke="rgba(255,255,255,.08)" stroke-dasharray="3 5" />
+            {{-- Grafik batang 7 hari: hari ini lime, hari sebelumnya lebih redup. Sentuh / sorot batang untuk angkanya --}}
+            <div class="relative mt-5" @mouseleave="hover = null" @click.outside="hover = null">
+                <div class="relative h-[176px] flex items-end gap-2 sm:gap-3 border-b border-white/20" role="img"
+                     aria-label="Grafik penjualan 7 hari terakhir: {{ collect($dayLabels)->map(fn ($d, $i) => $d.' '.$rp($sparkData[$i]))->implode(', ') }}">
+                    @foreach($sparkData as $i => $v)
+                        @php $isToday = $loop->last; $labeled = $v > 0 && ($isToday || $i === $peakDay); @endphp
+                        <div class="relative flex-1 h-full flex flex-col items-center justify-end" @mouseenter="hover = {{ $i }}" @click="hover = {{ $i }}">
+                            <span class="mb-1.5 text-[12px] sm:text-[13px] font-bold tabular-nums whitespace-nowrap {{ $isToday ? 'text-white' : 'text-white/80' }} {{ $labeled ? '' : 'hidden' }}">{{ $short($v) }}</span>
+                            <div class="grow-bar w-full max-w-[52px] rounded-t-[6px] transition-colors duration-200 {{ $isToday ? 'bg-zest' : 'bg-[#7fa9a4]' }}"
+                                 @unless($isToday) :class="hover === {{ $i }} && '!bg-[#b4d3cf]'" @endunless
+                                 style="height: {{ $v > 0 ? max(3, round($v / $smax * 82, 1)) : 1 }}%; --i: {{ $i }}"></div>
+                            <div x-show="hover === {{ $i }}" x-cloak x-transition.opacity.duration.150ms
+                                 class="pointer-events-none absolute bottom-3 z-10 rounded-xl bg-white text-forest-900 px-3 py-2 shadow-xl whitespace-nowrap {{ $loop->first ? 'left-0' : ($loop->last ? 'right-0' : 'left-1/2 -translate-x-1/2') }}">
+                                <div class="text-[11px] font-semibold text-forest-900/60">{{ $isToday ? 'Hari ini, sejauh ini' : $dayLabels[$i] }}</div>
+                                <div class="text-[14px] font-extrabold tabular-nums">{{ $rp($v) }}</div>
+                            </div>
+                        </div>
                     @endforeach
-                    <path d="{{ $area }}" fill="url(#b-area)" class="fade-late" />
-                    <path d="{{ $line }}" fill="none" stroke="#cdf065" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" pathLength="1" class="draw" />
-                    {{-- Crosshair (x-if tidak bisa di dalam SVG; cukup digeser & disembunyikan) --}}
-                    <line :x1="hover !== null ? pts[hover][0] : -20" :x2="hover !== null ? pts[hover][0] : -20" y1="0" y2="{{ $ch }}"
-                          :stroke-opacity="hover !== null ? 1 : 0" stroke="rgba(255,255,255,.35)" stroke-dasharray="3 4" vector-effect="non-scaling-stroke" />
-                </svg>
-                {{-- Titik & area sorot (HTML supaya bulat walau SVG diregangkan) --}}
-                @foreach($pts as $i => [$px, $py])
-                    <div class="absolute top-0 bottom-0 cursor-crosshair" style="left: {{ ($px / $cw * 100) - (50 / count($sparkData)) }}%; width: {{ 100 / count($sparkData) }}%" @mouseenter="hover = {{ $i }}" @touchstart.passive="hover = {{ $i }}"></div>
-                    <span class="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full transition-all duration-200 fade-late"
-                          :class="hover === {{ $i }} ? 'w-3.5 h-3.5 bg-white ring-2 ring-forest-900' : '{{ $loop->last ? 'w-3 h-3 bg-zest ring-2 ring-forest-900' : 'w-0 h-0 opacity-0' }}'"
-                          style="left: {{ $px / $cw * 100 }}%; top: {{ $py / $ch * 100 }}%"></span>
-                @endforeach
-                <div x-show="hover !== null" x-cloak x-transition.opacity.duration.150ms
-                     class="pointer-events-none absolute -top-2 z-10 -translate-x-1/2 -translate-y-full rounded-xl bg-white text-forest-900 px-3 py-2 shadow-xl whitespace-nowrap"
-                     :style="hover !== null && `left: ${Math.min(90, Math.max(10, pts[hover][0] / {{ $cw }} * 100))}%`">
-                    <div class="text-[11px] font-semibold text-forest-900/50" x-text="days[hover]"></div>
-                    <div class="text-[14px] font-extrabold tabular-nums" x-text="'Rp ' + (vals[hover] ?? 0).toLocaleString('id-ID')"></div>
                 </div>
-              </div>
-                <div class="mt-3 flex justify-between text-[11px] font-medium text-white/45">
+                <div class="mt-2.5 flex gap-2 sm:gap-3 text-[12px] font-medium text-white/70">
                     @foreach($dayLabels as $i => $d)
-                        <span class="{{ $loop->last ? 'text-zest font-semibold' : '' }}" :class="hover === {{ $i }} && 'text-white'">{{ $d }}</span>
+                        <span class="flex-1 text-center whitespace-nowrap {{ $loop->last ? 'text-white font-bold' : '' }}">{{ $d }}</span>
                     @endforeach
                 </div>
             </div>
 
             <div class="relative mt-5 pt-4 border-t border-white/10 grid {{ $canSeeProfit ? 'grid-cols-3' : 'grid-cols-2' }} gap-3">
                 <div>
-                    <div class="text-[11px] text-white/50">Transaksi</div>
+                    <div class="text-[12px] text-white/65">Transaksi</div>
                     <div class="mt-0.5 text-[18px] font-bold tabular-nums" x-text="count.toLocaleString('id-ID')">{{ $countToday }}</div>
                 </div>
                 <div>
-                    <div class="text-[11px] text-white/50">Rata-rata / transaksi</div>
+                    <div class="text-[12px] text-white/65">Rata-rata / transaksi</div>
                     <div class="mt-0.5 text-[18px] font-bold tabular-nums" x-text="'Rp ' + avg.toLocaleString('id-ID')">{{ $rp($avgTx) }}</div>
                 </div>
                 @if($canSeeProfit)
                     <div>
-                        <div class="text-[11px] text-white/50">Untung (perkiraan)</div>
+                        <div class="text-[12px] text-white/65">Untung (perkiraan)</div>
                         <div class="mt-0.5 text-[18px] font-bold tabular-nums text-zest" x-text="'Rp ' + profit.toLocaleString('id-ID')">{{ $rp($profitToday) }}</div>
                     </div>
                 @endif

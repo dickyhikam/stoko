@@ -526,7 +526,7 @@ class extends Component
                 </button>
             </div>
 
-            <form wire:submit="saveStock" class="px-5 py-4 space-y-3">
+            <form novalidate wire:submit="saveStock" class="px-5 py-4 space-y-3">
 
                 {{-- Stok sekarang & preview hasil --}}
                 @if($this->stockProduct)
@@ -587,7 +587,7 @@ class extends Component
                     <div class="mt-1">
                         <x-ui.number-input wireModel="stockQty" :suffix="$this->stockProduct?->unit ?: 'pcs'" placeholder="0" :min="1" />
                     </div>
-                    @error('stockQty') <span class="text-rose-600 text-xs font-medium mt-1 inline-block mt-1 block">{{ $message }}</span> @enderror
+                    @error('stockQty') <span data-error="stockQty" class="text-rose-600 text-xs font-medium mt-1 inline-block mt-1 block">{{ $message }}</span> @enderror
 
                     {{-- Quick chips --}}
                     <div class="mt-2 flex gap-1.5 flex-wrap">

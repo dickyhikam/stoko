@@ -14,15 +14,18 @@ class Ingredient extends Model
 
     protected $table = 'fnb_ingredients';
 
-    protected $fillable = ['tenant_id', 'name', 'unit', 'pack_size', 'pack_price', 'stock', 'storeroom_stock', 'min_stock'];
+    protected $fillable = ['tenant_id', 'name', 'kind', 'unit', 'measures', 'pack_size', 'pack_price', 'stock', 'storeroom_stock', 'min_stock'];
 
     protected $attributes = [
-        'unit' => 'gram', 'pack_size' => 1, 'pack_price' => 0, 'stock' => 0, 'storeroom_stock' => 0, 'min_stock' => 0,
+        'kind' => 'bahan', 'unit' => 'gram', 'pack_size' => 1, 'pack_price' => 0, 'stock' => 0, 'storeroom_stock' => 0, 'min_stock' => 0,
     ];
 
     protected $casts = [
-        'pack_size' => 'integer', 'pack_price' => 'integer', 'stock' => 'integer', 'storeroom_stock' => 'integer', 'min_stock' => 'integer',
+        'measures' => 'array', 'pack_size' => 'integer', 'pack_price' => 'integer', 'stock' => 'integer', 'storeroom_stock' => 'integer', 'min_stock' => 'integer',
     ];
+
+    /** Kemasan (cup, box, kertas nasi) selalu dihitung per pcs. */
+    public const KINDS = ['bahan' => 'Bahan', 'kemasan' => 'Kemasan'];
 
     public const UNITS = ['gram' => 'gram', 'ml' => 'ml', 'pcs' => 'pcs'];
 
@@ -30,6 +33,25 @@ class Ingredient extends Model
     public function unitCost(): float
     {
         return $this->pack_size > 0 ? $this->pack_price / $this->pack_size : 0.0;
+    }
+
+    /** Isi 1 takaran (sdm, centong, gelas, ...) dalam satuan bahan; null kalau takarannya tidak ada. */
+    public function measureSize(?string $name): ?float
+    {
+        $row = collect($this->measures ?? [])->firstWhere('name', $name);
+
+        return $row && (float) $row['size'] > 0 ? (float) $row['size'] : null;
+    }
+
+    /** Stok dalam takaran pertama, supaya mudah dibayangkan: "≈ 66 gelas". */
+    public function stockInMeasure(): ?string
+    {
+        $m = ($this->measures ?? [])[0] ?? null;
+        if (! $m || (float) $m['size'] <= 0 || (float) $m['size'] === 1.0 || $this->totalStock() <= 0) {
+            return null;
+        }
+
+        return '≈ '.number_format(floor($this->totalStock() / $m['size']), 0, ',', '.').' '.$m['name'];
     }
 
     /** Stok dapur (`stock`) + gudang. Kalau gudang tidak dipakai, gudang selalu 0. */

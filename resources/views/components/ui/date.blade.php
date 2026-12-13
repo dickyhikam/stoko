@@ -70,6 +70,7 @@
     <template x-teleport="body">
         <div x-show="open" x-cloak x-ref="panel" tabindex="-1" role="dialog" aria-label="Pilih tanggal"
              x-anchor.bottom-start.offset.6="$refs.trigger"
+             @click.stop
              @click.outside="if (! $refs.trigger.contains($event.target)) close(false)"
              @keydown.escape.prevent.stop="close()"
              @keydown.arrow-left.prevent="moveCursor(-1)" @keydown.arrow-right.prevent="moveCursor(1)"

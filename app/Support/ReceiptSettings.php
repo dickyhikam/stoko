@@ -19,6 +19,7 @@ class ReceiptSettings
 
     /** Bawaan = struk sebelum fitur ini ada. Info baru (pelanggan, jumlah barang) mati secara bawaan. */
     public const DEFAULTS = [
+        'show_logo'       => true,
         'show_address'    => true,
         'show_phone'      => true,
         'show_cashier'    => true,
@@ -47,11 +48,23 @@ class ReceiptSettings
         return PlanLimits::can($tenant, 'custom_receipt');
     }
 
+    /** Logo khusus struk kalau ada, kalau tidak logo dari profil toko. Tanpa melihat paket & saklar (untuk form). */
+    public static function logoPath(Tenant $tenant): ?string
+    {
+        return $tenant->receipt_logo_path ?: ($tenant->logo_path ?: null);
+    }
+
+    /** Logo yang benar-benar dicetak. */
+    public static function printedLogoPath(Tenant $tenant): ?string
+    {
+        return self::allowed($tenant) && self::stored($tenant)['show_logo'] ? self::logoPath($tenant) : null;
+    }
+
     public static function logoUrl(Tenant $tenant): ?string
     {
-        return self::allowed($tenant) && $tenant->receipt_logo_path
-            ? Storage::disk('public')->url($tenant->receipt_logo_path)
-            : null;
+        $path = self::printedLogoPath($tenant);
+
+        return $path ? Storage::disk('public')->url($path) : null;
     }
 
     /** QR hitam-putih untuk tautan di bawah struk (Instagram, WhatsApp, ulasan). */

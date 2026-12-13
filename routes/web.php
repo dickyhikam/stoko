@@ -224,6 +224,7 @@ Route::middleware('auth')->group(function () {
         Route::livewire('/lainnya',         'more.index')->name('more');
         Route::livewire('/lainnya/yang-baru', 'more.whats-new')->name('whats-new');
         Route::livewire('/lainnya/panduan',   'more.guide')->name('guide');
+        Route::livewire('/lainnya/panduan/{topic}', 'more.guide-topic')->name('guide.topic')->where('topic', '[a-z]+');
 
         // Owner only
         Route::middleware('role:owner')->group(function () {
@@ -234,6 +235,8 @@ Route::middleware('auth')->group(function () {
             Route::livewire('/lainnya/outlet-baru','outlets.create')->name('outlets.create');
             Route::livewire('/lainnya/usaha-baru', 'outlets.business')->name('businesses.create');
             Route::livewire('/laporan/cabang',     'reports.branches')->name('reports.branches');
+            // Memuat gaji & modal usaha, jadi admin toko pun tidak bisa membukanya
+            Route::livewire('/laporan/analisa',    'reports.analysis')->name('reports.analysis')->middleware('feature:business_analysis');
         });
     });
 

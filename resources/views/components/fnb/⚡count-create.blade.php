@@ -71,7 +71,7 @@ class extends Component
     }
 @endphp
 
-<form wire:submit="save" class="space-y-4">
+<form novalidate wire:submit="save" class="space-y-4">
     <div class="enter-fade flex items-center gap-3">
         <a href="{{ route('fnb.counts') }}" wire:navigate aria-label="Kembali"
            class="tap w-11 h-11 rounded-2xl bg-white border border-forest-900/5 hover:border-forest-900/15 transition flex items-center justify-center shrink-0">

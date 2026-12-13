@@ -8,6 +8,7 @@ import { offlineStore, guardLogout } from './offline-queue';
 import { bindReceiptLinks, printerSetting, shareReceiptImage } from './receipt-printer';
 window.shareReceiptImage = shareReceiptImage;
 import { offlineSell } from './offline-sell';
+import { trackFormErrors } from './form-errors';
 
 // Catatan: jangan import alpinejs di sini.
 // Livewire 4 sudah membundel Alpine + plugin `navigate`.
@@ -26,10 +27,10 @@ document.addEventListener('alpine:init', () => {
 
     Alpine.store('toast', {
         items: [],
-        push(message, type = 'success') {
+        push(message, type = 'success', ms = 2400) {
             const id = Date.now() + Math.random();
             this.items.push({ id, message, type });
-            setTimeout(() => this.dismiss(id), 2400);
+            setTimeout(() => this.dismiss(id), ms);
         },
         dismiss(id) {
             this.items = this.items.filter((i) => i.id !== id);
@@ -48,6 +49,8 @@ bindReceiptLinks();
 
 // Jembatan Livewire dispatch('toast', ...) ke store di atas.
 document.addEventListener('livewire:init', () => {
+    trackFormErrors();
+
     Livewire.on('toast', ({ message, type }) => {
         Alpine.store('toast').push(message, type || 'success');
     });

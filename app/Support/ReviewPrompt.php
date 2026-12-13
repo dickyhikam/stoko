@@ -48,6 +48,11 @@ class ReviewPrompt
         if (self::startedAt($user)->addDays($s['first_after_days'])->isFuture()) {
             return false;
         }
+        // Tur sambutan tampil di halaman yang sama: jangan sampai dua jendela bertumpuk, dan beri jeda sehari setelah tur
+        $tourSeenAt = Guide::seenAt($user, 'home');
+        if (! $tourSeenAt || $tourSeenAt->addDay()->isFuture()) {
+            return false;
+        }
         if ($user->review_snoozed_at && $user->review_snoozed_at->copy()->addDays($s['repeat_days'])->isFuture()) {
             return false;
         }

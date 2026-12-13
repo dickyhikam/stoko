@@ -227,7 +227,7 @@ class extends Component
 
     {{-- Form --}}
     <div x-data x-show="$wire.showForm" x-cloak x-transition.opacity class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-forest-950/50 backdrop-blur-sm p-0 sm:p-4">
-        <form wire:submit="save" @click.outside="$wire.showForm = false"
+        <form novalidate wire:submit="save" @click.outside="$wire.showForm = false"
               class="w-full sm:max-w-3xl max-h-[92vh] overflow-y-auto bg-canvas rounded-t-[28px] sm:rounded-[28px] shadow-2xl p-5 sm:p-6">
             <div class="flex items-center justify-between">
                 <div class="text-[18px] font-bold">{{ $editingId ? 'Ubah iklan' : 'Iklan baru' }}</div>
@@ -239,19 +239,19 @@ class extends Component
                     <div class="grid sm:grid-cols-2 gap-3">
                         <label class="block"><span class="text-[13px] font-semibold">Pengiklan<x-ui.req /></span>
                             <input type="text" wire:model.live.debounce.300ms="form.advertiser" maxlength="80" placeholder="Grosir Sinar Jaya" class="{{ $input }}">
-                            @error('form.advertiser')<span class="text-rose-600 text-xs">{{ $message }}</span>@enderror</label>
+                            @error('form.advertiser')<span data-error="form.advertiser" class="text-rose-600 text-xs">{{ $message }}</span>@enderror</label>
                         <label class="block"><span class="text-[13px] font-semibold">Tombol<x-ui.req /></span>
                             <input type="text" wire:model.live.debounce.300ms="form.cta" maxlength="30" placeholder="Pesan sekarang" class="{{ $input }}">
-                            @error('form.cta')<span class="text-rose-600 text-xs">{{ $message }}</span>@enderror</label>
+                            @error('form.cta')<span data-error="form.cta" class="text-rose-600 text-xs">{{ $message }}</span>@enderror</label>
                     </div>
                     <label class="block"><span class="text-[13px] font-semibold">Judul<x-ui.req /></span>
                         <input type="text" wire:model.live.debounce.300ms="form.title" maxlength="80" placeholder="Minyak goreng 2 L lebih murah Rp 3.000" class="{{ $input }}">
-                        @error('form.title')<span class="text-rose-600 text-xs">{{ $message }}</span>@enderror</label>
+                        @error('form.title')<span data-error="form.title" class="text-rose-600 text-xs">{{ $message }}</span>@enderror</label>
                     <label class="block"><span class="text-[13px] font-semibold">Teks <span class="font-normal text-forest-900/40">(opsional, maks. 160)</span></span>
                         <textarea wire:model.live.debounce.300ms="form.body" maxlength="160" rows="2" class="mt-1.5 block w-full rounded-2xl border-forest-900/10 bg-white text-[14px] focus:border-forest-700 focus:ring-4 focus:ring-zest/40"></textarea></label>
                     <label class="block"><span class="text-[13px] font-semibold">Link tujuan<x-ui.req /></span>
                         <input type="url" wire:model="form.url" maxlength="500" placeholder="https://" class="{{ $input }}">
-                        @error('form.url')<span class="text-rose-600 text-xs">{{ $message }}</span>@enderror</label>
+                        @error('form.url')<span data-error="form.url" class="text-rose-600 text-xs">{{ $message }}</span>@enderror</label>
 
                     <div>
                         <span class="text-[13px] font-semibold">Tayang di<x-ui.req /></span>
@@ -263,7 +263,7 @@ class extends Component
                                 </label>
                             @endforeach
                         </div>
-                        @error('form.placements')<span class="text-rose-600 text-xs">{{ $message }}</span>@enderror
+                        @error('form.placements')<span data-error="form.placements" class="text-rose-600 text-xs">{{ $message }}</span>@enderror
                     </div>
 
                     <div class="grid sm:grid-cols-2 gap-3">
@@ -271,12 +271,12 @@ class extends Component
                             <x-ui.select wire:model="form.audience" :options="Ads::AUDIENCES" wrapper="mt-1" /></label>
                         <label class="block"><span class="text-[13px] font-semibold">Bobot tayang<x-ui.req /> <span class="font-normal text-forest-900/40">(1–10)</span></span>
                             <input type="number" min="1" max="10" wire:model="form.weight" class="{{ $input }}">
-                            @error('form.weight')<span class="text-rose-600 text-xs">{{ $message }}</span>@enderror</label>
+                            @error('form.weight')<span data-error="form.weight" class="text-rose-600 text-xs">{{ $message }}</span>@enderror</label>
                         <label class="block"><span class="text-[13px] font-semibold">Mulai</span>
                             <x-ui.date wire:model="form.starts_at" placeholder="Langsung tayang" :clearable="true" wrapper="mt-1" /></label>
                         <label class="block"><span class="text-[13px] font-semibold">Selesai</span>
                             <x-ui.date wire:model="form.ends_at" placeholder="Tanpa batas" :clearable="true" wrapper="mt-1" />
-                            @error('form.ends_at')<span class="text-rose-600 text-xs">{{ $message }}</span>@enderror</label>
+                            @error('form.ends_at')<span data-error="form.ends_at" class="text-rose-600 text-xs">{{ $message }}</span>@enderror</label>
                     </div>
                     <label class="flex items-center gap-2 text-[13px] font-medium"><input type="checkbox" wire:model="form.is_active" class="rounded border-forest-900/20 text-forest-900 focus:ring-zest"> Tayangkan</label>
                 </div>
@@ -307,7 +307,7 @@ class extends Component
                         <x-icon name="plus" class="w-4 h-4" /> {{ $previewImage ? 'Ganti gambar' : 'Gambar persegi (maks. 1 MB)' }}
                         <input type="file" wire:model="image" accept="image/*" class="sr-only">
                     </label>
-                    @error('image')<span class="text-rose-600 text-xs">{{ $message }}</span>@enderror
+                    @error('image')<span data-error="image" class="text-rose-600 text-xs">{{ $message }}</span>@enderror
                     @if($previewImage)
                         <button type="button" wire:click="clearImage" class="mt-1.5 text-[12px] font-semibold text-rose-600">Hapus gambar</button>
                     @endif

@@ -19,6 +19,7 @@ class Sale extends Model
         'debt_amount', 'is_paid_off', 'paid_at', 'paid_by', 'points_earned', 'points_redeemed',
         'order_type', 'customer_label', 'dining_table_id', 'source', 'channel', 'fulfillment_status',
         'status', 'void_reason', 'voided_by', 'voided_at',
+        'order_note', 'delivery_at', 'delivery_status', 'delivery_status_at',
     ];
 
     public const STATUS_COMPLETED = 'completed';
@@ -37,6 +38,14 @@ class Sale extends Model
         'served'    => 'Selesai',
     ];
 
+    /** Status pengiriman (terpisah dari papan dapur). Terisi hanya kalau transaksi punya jadwal kirim. */
+    public const DELIVERY = [
+        'preparing' => 'Disiapkan',
+        'ready'     => 'Siap dikirim',
+        'shipped'   => 'Dikirim',
+        'delivered' => 'Terkirim',
+    ];
+
     public const ORDER_TYPES = [
         'dine_in'  => 'Makan di sini',
         'takeaway' => 'Bungkus',
@@ -51,6 +60,8 @@ class Sale extends Model
         'is_paid_off' => 'boolean',
         'voided_at'   => 'datetime',
         'paid_at'     => 'datetime',
+        'delivery_at' => 'datetime',
+        'delivery_status_at' => 'datetime',
     ];
 
     /** Transaksi yang dihitung di laporan (bukan void). */
@@ -90,6 +101,11 @@ class Sale extends Model
             'belum'  => 'Belum bayar',
             default  => SalesChannel::label($method) ?? '-',
         };
+    }
+
+    public function deliveryLabel(): ?string
+    {
+        return $this->delivery_at ? (self::DELIVERY[$this->delivery_status] ?? null) : null;
     }
 
     public function isVoid(): bool

@@ -165,10 +165,15 @@
                 </div>
             </header>
 
-            {{-- Breadcrumb desktop --}}
+            {{-- Breadcrumb desktop. Di Beranda isinya hanya nama toko, jadi tidak ditampilkan --}}
+            @unless(request()->routeIs('dashboard'))
             <nav class="hidden lg:flex items-center gap-2 px-6 h-11 border-b border-forest-900/5 text-[13px]">
                 <a href="{{ route('dashboard') }}" wire:navigate class="text-forest-900/50 hover:text-forest-900 truncate max-w-[200px]">{{ $tenant?->name }}</a>
-                @if($activeGroup && $activeGroup['key'] !== 'home')
+                @if($activeGroup && $activeGroup['route'] && ! request()->routeIs($activeGroup['route']))
+                    {{-- Grup tanpa submenu (Panduan): dari halaman anaknya cukup tautan ke induk --}}
+                    <span class="text-forest-900/25">/</span>
+                    <a href="{{ route($activeGroup['route']) }}" wire:navigate class="text-forest-900/50 hover:text-forest-900">{{ $activeGroup['title'] }}</a>
+                @elseif($activeGroup && $activeGroup['items'])
                     <span class="text-forest-900/25">/</span>
                     <div x-data="{ open: false }" class="relative">
                         <button type="button" @click="open = ! open" class="flex items-center gap-1 text-forest-900/50 hover:text-forest-900">
@@ -185,7 +190,7 @@
                         </div>
                     </div>
                 @endif
-                @if($title && ! request()->routeIs('dashboard'))
+                @if($title)
                     <span class="text-forest-900/25">/</span>
                     <span class="font-semibold text-forest-900 truncate">{{ $title }}</span>
                     @php $activeItem = $activeGroup ? collect($activeGroup['items'])->first(fn ($i) => \App\Support\AppNav::isActive($i)) : null; @endphp
@@ -194,6 +199,7 @@
                     @endif
                 @endif
             </nav>
+            @endunless
 
             @if($trialDays !== null && $trialDays <= 3)
                 <div class="lg:mt-4 px-4 lg:px-6">

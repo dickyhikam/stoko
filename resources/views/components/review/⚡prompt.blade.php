@@ -126,15 +126,15 @@ new class extends Component
                                 @endforeach
                             </div>
                             <div class="relative mt-1 h-5 text-[13px] font-semibold text-white/80" x-text="labels[hover || $wire.rating] || 'Ketuk bintang'"></div>
-                            @error('rating')<p class="relative mt-1 text-[12px] text-rose-300">{{ $message }}</p>@enderror
+                            @error('rating')<p data-error="rating" class="relative mt-1 text-[12px] text-rose-300">{{ $message }}</p>@enderror
                         </div>
 
-                        <form wire:submit="submit" class="p-5 sm:p-6 space-y-3.5">
+                        <form novalidate wire:submit="submit" class="p-5 sm:p-6 space-y-3.5">
                             <label class="block">
                                 <span class="text-[13px] font-semibold" x-text="$wire.rating && $wire.rating <= 3 ? 'Apa yang perlu kami perbaiki?' : 'Apa yang paling membantu usaha Anda?'">Apa yang paling membantu usaha Anda?</span><x-ui.req />
                                 <textarea wire:model="quote" rows="3" maxlength="500" class="{{ $input }}"
                                           :placeholder="$wire.rating && $wire.rating <= 3 ? 'Ceritakan bagian yang masih menyulitkan…' : 'Misal: stok jadi rapi, tutup kasir lebih cepat…'"></textarea>
-                                @error('quote')<span class="mt-1 block text-[12px] text-rose-600">{{ $message }}</span>@enderror
+                                @error('quote')<span data-error="quote" class="mt-1 block text-[12px] text-rose-600">{{ $message }}</span>@enderror
                             </label>
 
                             <div x-show="$wire.rating >= 4" x-collapse>
@@ -146,10 +146,10 @@ new class extends Component
                                     <div class="pt-3 grid grid-cols-2 gap-2.5">
                                         <label class="block"><span class="text-[13px] font-semibold">Nama<x-ui.req /></span>
                                             <input type="text" wire:model="name" maxlength="80" class="{{ $input }} h-11">
-                                            @error('name')<span class="mt-1 block text-[12px] text-rose-600">{{ $message }}</span>@enderror</label>
+                                            @error('name')<span data-error="name" class="mt-1 block text-[12px] text-rose-600">{{ $message }}</span>@enderror</label>
                                         <label class="block"><span class="text-[13px] font-semibold">Usaha & kota<x-ui.req /></span>
                                             <input type="text" wire:model="business" maxlength="120" placeholder="Warung Seblak, Bandung" class="{{ $input }} h-11">
-                                            @error('business')<span class="mt-1 block text-[12px] text-rose-600">{{ $message }}</span>@enderror</label>
+                                            @error('business')<span data-error="business" class="mt-1 block text-[12px] text-rose-600">{{ $message }}</span>@enderror</label>
                                     </div>
                                 </div>
                             </div>

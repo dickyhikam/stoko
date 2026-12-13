@@ -47,6 +47,12 @@ export function fnbCart(menu, opts = {}) {
         bowlCount: 1,
         orderType: 'dine_in',
         customerLabel: '',
+        // Opsional: jadwal kirim & catatan pesanan (tampil di invoice). Kirim = selalu dibungkus.
+        infoOpen: false,
+        deliver: false,
+        deliveryDate: null,
+        deliveryTime: '09:00',
+        orderNote: '',
         tableId: opts.tableId ?? 0,   // 0 = tanpa meja
         channel: null,    // kode kanal ojol (gofood/grabfood/shopeefood); null = harga biasa
 
@@ -240,6 +246,11 @@ export function fnbCart(menu, opts = {}) {
             this.bowl = 1
             this.bowlCount = 1
             this.customerLabel = ''
+            this.infoOpen = false
+            this.deliver = false
+            this.deliveryDate = null
+            this.deliveryTime = '09:00'
+            this.orderNote = ''
             this.tableId = 0
             this.cashInput = ''
             // Pesanan berikutnya kembali harga biasa, supaya pembeli langsung tidak kena harga ojol
@@ -267,6 +278,11 @@ export function fnbCart(menu, opts = {}) {
             this.memberResults = []
         },
 
+        // Pesanan ojol diantar kurir aplikasi, makan di sini tidak dikirim: jadwal kirim tidak berlaku
+        get isDelivery() {
+            return this.deliver && !this.channel && this.orderType === 'takeaway'
+        },
+
         // Data item yang dikirim ke server (harga TIDAK ikut — dihitung ulang di server)
         payload() {
             return this.lines.map((l) => ({
@@ -292,6 +308,13 @@ export function fnbCart(menu, opts = {}) {
         // Ditolak server (stok habis, pilihan wajib kosong, ...): pesan ditampilkan, cart tetap.
         async pay(method, paid, later = false) {
             if (!this.lines.length || this.saving) return
+            if (this.isDelivery && (!this.deliveryDate || !this.deliveryTime)) {
+                this.error = 'Isi tanggal dan jam kirim dulu'
+                this.cashOpen = false
+                this.qrisOpen = false
+                this.cartOpen = true
+                return
+            }
             const scope = offlineScope()
             if (!scope) {
                 this.error = 'Muat ulang halaman lalu coba lagi'
@@ -311,6 +334,8 @@ export function fnbCart(menu, opts = {}) {
                 channel: this.channel,
                 customer_id: this.member?.id ?? null,
                 redeem_points: this.redeemPoints,
+                order_note: this.orderNote.trim() || null,
+                delivery_at: this.isDelivery ? `${this.deliveryDate} ${this.deliveryTime}` : null,
                 occurred_at: Date.now(),
                 // Untuk layar berhasil & daftar "belum terkirim" (tidak dipakai server)
                 display: {

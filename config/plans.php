@@ -6,7 +6,7 @@ return [
     | Default trial duration
     |---------------------------------------------------------------------------
     */
-    'trial_days' => 14,
+    'trial_days' => 30,
 
     /*
     |---------------------------------------------------------------------------
@@ -27,6 +27,7 @@ return [
         'ingredient_purchases' => 'Kontrol bahan warung: belanja, pesanan supplier, gudang & hitung sisa',
         'reservations'   => 'Reservasi meja (warung)',
         'self_order'     => 'Pesan dari meja (QR)',
+        'business_analysis' => 'Analisa usaha: laba bersih, balik modal & saran',
     ],
 
     /*
@@ -42,11 +43,11 @@ return [
             'price'       => 0,
             'price_label' => 'Rp 0',
             'period'      => 'trial',
-            'desc'        => '14 hari, semua fitur penting.',
+            'desc'        => 'Masa coba gratis, semua fitur penting terbuka.',
             'limits' => [
                 'kasir'        => 2,
                 'admin'        => 1,
-                'products'     => 100,
+                'products'     => null,   // tanpa batas: trial tidak boleh lebih sempit dari Paket Gratis (150)
                 'history_days' => null,
             ],
             'features' => [
@@ -62,6 +63,7 @@ return [
                 'ingredient_purchases' => true,
                 'reservations' => true,
                 'self_order'    => true,
+                'business_analysis' => true,
             ],
         ],
 
@@ -92,6 +94,7 @@ return [
                 'ingredient_purchases' => false,
                 'reservations' => false,
                 'self_order'    => false,
+                'business_analysis' => false,
             ],
         ],
 
@@ -107,7 +110,7 @@ return [
             // membayar dengan harga promo tetap dapat harga promo saat perpanjang.
             'promo' => [
                 'price' => 35000,
-                'until' => env('PLAN_PROMO_UNTIL', '2026-12-31'),
+                'until' => env('PLAN_PROMO_UNTIL', '2027-02-28'),
                 'label' => 'Harga perkenalan',
             ],
             'limits' => [
@@ -129,6 +132,7 @@ return [
                 'ingredient_purchases' => true,
                 'reservations' => true,
                 'self_order'    => true,
+                'business_analysis' => true,
             ],
         ],
     ],

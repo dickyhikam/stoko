@@ -140,7 +140,7 @@ class extends Component
         </div>
     </div>
 
-    <form wire:submit="save" class="space-y-4">
+    <form novalidate wire:submit="save" class="space-y-4">
         {{-- Tunai --}}
         <section class="enter-rise rounded-[24px] bg-white border border-forest-900/5 p-5 flex items-center gap-3">
             <span class="w-11 h-11 shrink-0 rounded-2xl bg-zest-soft text-forest-800 flex items-center justify-center"><x-icon name="wallet" class="w-5 h-5" /></span>
@@ -189,7 +189,7 @@ class extends Component
                                 @endif
                             </div>
                             <div wire:loading wire:target="qrisPhoto" class="text-[12px] text-forest-900/50">Mengunggah…</div>
-                            @error('qrisPhoto') <span class="text-rose-600 text-xs font-medium block">{{ $message }}</span> @enderror
+                            @error('qrisPhoto') <span data-error="qrisPhoto" class="text-rose-600 text-xs font-medium block">{{ $message }}</span> @enderror
                             <div class="text-[11px] text-forest-900/40">JPG/PNG, maks. 2 MB</div>
                         </div>
                     </div>
@@ -203,15 +203,15 @@ class extends Component
                             <div wire:key="acc-{{ $i }}" class="rounded-2xl bg-canvas p-3 grid grid-cols-1 sm:grid-cols-[120px_minmax(0,1fr)_minmax(0,1fr)_auto] gap-2 items-start">
                                 <div>
                                     <input type="text" wire:model.blur="accounts.{{ $i }}.bank" maxlength="30" placeholder="BCA / DANA" aria-label="Bank atau e-wallet" class="{{ $input }}">
-                                    @error("accounts.$i.bank") <span class="text-rose-600 text-[11px] font-medium mt-0.5 block">{{ $message }}</span> @enderror
+                                    @error("accounts.$i.bank") <span data-error="{{ "accounts.$i.bank" }}" class="text-rose-600 text-[11px] font-medium mt-0.5 block">{{ $message }}</span> @enderror
                                 </div>
                                 <div>
                                     <input type="text" inputmode="numeric" wire:model.blur="accounts.{{ $i }}.number" maxlength="40" placeholder="Nomor rekening / HP" aria-label="Nomor rekening" class="{{ $input }}">
-                                    @error("accounts.$i.number") <span class="text-rose-600 text-[11px] font-medium mt-0.5 block">{{ $message }}</span> @enderror
+                                    @error("accounts.$i.number") <span data-error="{{ "accounts.$i.number" }}" class="text-rose-600 text-[11px] font-medium mt-0.5 block">{{ $message }}</span> @enderror
                                 </div>
                                 <div>
                                     <input type="text" wire:model.blur="accounts.{{ $i }}.name" maxlength="60" placeholder="Atas nama" aria-label="Atas nama" class="{{ $input }}">
-                                    @error("accounts.$i.name") <span class="text-rose-600 text-[11px] font-medium mt-0.5 block">{{ $message }}</span> @enderror
+                                    @error("accounts.$i.name") <span data-error="{{ "accounts.$i.name" }}" class="text-rose-600 text-[11px] font-medium mt-0.5 block">{{ $message }}</span> @enderror
                                 </div>
                                 <button type="button" wire:click="removeAccount({{ $i }})" aria-label="Hapus rekening"
                                         class="h-11 w-11 justify-self-end rounded-xl text-forest-900/40 hover:text-rose-600 hover:bg-white flex items-center justify-center transition">
@@ -219,7 +219,7 @@ class extends Component
                                 </button>
                             </div>
                         @endforeach
-                        @error('accounts') <span class="text-rose-600 text-xs font-medium block">{{ $message }}</span> @enderror
+                        @error('accounts') <span data-error="accounts" class="text-rose-600 text-xs font-medium block">{{ $message }}</span> @enderror
                         @if(count($accounts) < \App\Support\PaymentMethods::MAX_ACCOUNTS)
                             <button type="button" wire:click="addAccount" class="h-10 px-4 rounded-full border border-dashed border-forest-900/20 hover:border-forest-900/40 text-[13px] font-semibold text-forest-900/70 transition">+ Tambah rekening</button>
                         @endif

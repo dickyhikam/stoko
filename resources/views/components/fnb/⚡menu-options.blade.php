@@ -201,12 +201,12 @@ class extends Component
                 @endforelse
             </ul>
 
-            <form wire:submit="addCategory" class="m-3 mt-2 flex gap-2">
+            <form novalidate wire:submit="addCategory" class="m-3 mt-2 flex gap-2">
                 <input type="text" wire:model="newCategory" placeholder="Kategori baru, mis. Minuman"
                        class="flex-1 min-w-0 h-11 rounded-xl border-forest-900/10 bg-white placeholder:text-forest-900/35 transition hover:border-forest-900/25 focus:border-forest-900 focus:ring-4 focus:ring-zest/50 text-[14px]">
                 <button type="submit" class="tap h-11 px-4 rounded-xl bg-forest-900 text-white hover:bg-forest-800 transition text-[13px] font-semibold">Tambah</button>
             </form>
-            @error('newCategory') <div class="px-5 -mt-1 pb-3 text-rose-600 text-xs font-medium">{{ $message }}</div> @enderror
+            @error('newCategory') <div data-error="newCategory" class="px-5 -mt-1 pb-3 text-rose-600 text-xs font-medium">{{ $message }}</div> @enderror
 
             <div class="mx-3 mb-3 rounded-2xl bg-amber-50 border border-amber-100 px-3.5 py-3 flex gap-2.5 text-[12px] text-amber-900">
                 <x-icon name="soup" class="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
@@ -283,12 +283,12 @@ class extends Component
                 </button>
             </div>
 
-            <form wire:submit="saveGroup" class="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+            <form novalidate wire:submit="saveGroup" class="flex-1 overflow-y-auto px-5 py-4 space-y-4">
                 <label class="block">
                     <span class="text-[13px] font-semibold text-forest-900/80">Nama grup<x-ui.req /></span>
                     <input type="text" wire:model="groupName" placeholder="Level pedas / Topping / Kuah"
                            class="mt-1 block w-full h-12 rounded-xl border-forest-900/10 bg-white placeholder:text-forest-900/35 transition hover:border-forest-900/25 focus:border-forest-900 focus:ring-4 focus:ring-zest/50 text-sm">
-                    @error('groupName') <span class="text-rose-600 text-xs font-medium mt-1 inline-block mt-1 block">{{ $message }}</span> @enderror
+                    @error('groupName') <span data-error="groupName" class="text-rose-600 text-xs font-medium mt-1 inline-block mt-1 block">{{ $message }}</span> @enderror
                 </label>
 
                 <div class="grid grid-cols-2 gap-2">
@@ -314,7 +314,7 @@ class extends Component
                         </label>
                     @endif
                 </div>
-                @error('groupMax') <span class="text-rose-600 text-xs font-medium mt-1 inline-block block">{{ $message }}</span> @enderror
+                @error('groupMax') <span data-error="groupMax" class="text-rose-600 text-xs font-medium mt-1 inline-block block">{{ $message }}</span> @enderror
 
                 <div>
                     <div class="text-sm font-medium mb-2">Pilihan<x-ui.req /></div>
@@ -335,10 +335,10 @@ class extends Component
                                     <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6 6 18" stroke-linecap="round"/></svg>
                                 </button>
                             </div>
-                            @error("options.$i.name") <span class="text-rose-600 text-xs font-medium mt-1 inline-block block">{{ $message }}</span> @enderror
+                            @error("options.$i.name") <span data-error="{{ "options.$i.name" }}" class="text-rose-600 text-xs font-medium mt-1 inline-block block">{{ $message }}</span> @enderror
                         @endforeach
                     </div>
-                    @error('options') <span class="text-rose-600 text-xs font-medium mt-1 inline-block mt-1 block">{{ $message }}</span> @enderror
+                    @error('options') <span data-error="options" class="text-rose-600 text-xs font-medium mt-1 inline-block mt-1 block">{{ $message }}</span> @enderror
                     <button type="button" wire:click="addOption" class="tap mt-2 h-9 px-3.5 rounded-full bg-canvas hover:bg-zest-soft text-[13px] font-semibold flex items-center gap-1.5 transition"><x-icon name="plus" class="w-3.5 h-3.5" stroke="2.4" /> Tambah pilihan</button>
                     <p class="text-[11px] text-muted mt-1">Centang = tersedia. Hilangkan centang kalau sedang habis.</p>
                 </div>

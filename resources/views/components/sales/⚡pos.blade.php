@@ -33,6 +33,12 @@ class extends Component
     public int $discount = 0;
     public string $discountNote = '';
 
+    // Opsional: jadwal kirim & catatan pesanan (tampil di invoice)
+    public bool $deliver = false;
+    public ?string $deliveryDate = null;
+    public string $deliveryTime = '09:00';
+    public string $orderNote = '';
+
     // Pelanggan / hutang
     public ?int $customerId = null;
     public bool $payAsDebt = false;
@@ -405,6 +411,7 @@ class extends Component
         $this->discountNote = '';
         $this->customerId = null;
         $this->payAsDebt = false;
+        $this->reset(['deliver', 'deliveryDate', 'deliveryTime', 'orderNote']);
     }
 
     /** Sisa hutang bila bayar < total dan ada pelanggan. */
@@ -488,6 +495,11 @@ class extends Component
             return;
         }
 
+        if ($this->deliver && (! $this->deliveryDate || ! $this->deliveryTime)) {
+            $this->dispatch('toast', message: 'Isi tanggal dan jam kirim dulu', type: 'warning');
+            return;
+        }
+
         try {
             $sale = app(SaleService::class)->checkout(
                 items: array_map(fn ($r) => ['product_id' => $r['product_id'], 'qty' => $r['qty']], $this->cart),
@@ -500,6 +512,8 @@ class extends Component
                     'discount'      => $this->effectiveDiscount,
                     'discount_note' => $this->discountNote,
                     'redeem_points' => $this->pointsRedeem[0],
+                    'order_note'    => $this->orderNote,
+                    'delivery_at'   => $this->deliver ? $this->deliveryDate.' '.$this->deliveryTime : null,
                 ],
             );
         } catch (\RuntimeException $e) {
@@ -527,6 +541,7 @@ class extends Component
         $this->discountNote = '';
         $this->customerId = null;
         $this->payAsDebt = false;
+        $this->reset(['deliver', 'deliveryDate', 'deliveryTime', 'orderNote']);
         $this->usePoints = false;
     }
 
@@ -1018,6 +1033,27 @@ class extends Component
                         <div class="h-2.5 bg-canvas [mask-image:linear-gradient(135deg,#000_50%,transparent_50%),linear-gradient(-135deg,#000_50%,transparent_50%)] [mask-size:10px_10px] [mask-repeat:repeat-x] [-webkit-mask-image:linear-gradient(135deg,#000_50%,transparent_50%),linear-gradient(-135deg,#000_50%,transparent_50%)] [-webkit-mask-size:10px_10px] [-webkit-mask-repeat:repeat-x]"></div>
                     </div>
 
+                    {{-- Jadwal kirim & catatan: opsional, tampil di invoice --}}
+                    <div>
+                        <div class="text-[12px] font-semibold text-forest-900/50 mb-1.5">Pengiriman & catatan <span class="font-normal text-forest-900/35">(opsional)</span></div>
+                        <div class="rounded-2xl border border-forest-900/10 px-3.5 py-3 space-y-3">
+                            <label class="flex items-center justify-between gap-3 cursor-pointer">
+                                <span class="flex items-center gap-2 text-[13px] font-semibold"><x-icon name="truck" class="w-[18px] h-[18px] text-forest-900/45" /> Pesanan dikirim</span>
+                                <span class="relative shrink-0">
+                                    <input type="checkbox" wire:model="deliver" class="peer sr-only">
+                                    <span class="block w-11 h-6 rounded-full bg-forest-900/15 peer-checked:bg-forest-900 transition-colors peer-focus-visible:ring-4 peer-focus-visible:ring-zest/50"></span>
+                                    <span class="absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5 peer-checked:bg-zest"></span>
+                                </span>
+                            </label>
+                            <div x-show="$wire.deliver" x-cloak class="grid grid-cols-[minmax(0,1fr)_7rem] gap-2">
+                                <x-ui.date wire:model="deliveryDate" placeholder="Tanggal kirim" ariaLabel="Tanggal kirim" :min="now()->toDateString()" class="!h-10 !px-3 !text-[13px]" />
+                                <input type="time" wire:model="deliveryTime" aria-label="Jam kirim" class="w-full h-10 px-2.5 rounded-xl border-forest-900/10 bg-white text-[13px] focus:border-forest-700 focus:ring-zest/50">
+                            </div>
+                            <textarea wire:model="orderNote" rows="1" maxlength="300" aria-label="Catatan pesanan" placeholder="Catatan pesanan, mis. kirim ke lobi"
+                                      class="block w-full rounded-xl border-forest-900/10 bg-white text-[13px] focus:border-forest-700 focus:ring-zest/50"></textarea>
+                        </div>
+                    </div>
+
                     {{-- Pembayaran --}}
                     <div>
                         <div class="text-[12px] font-semibold text-forest-900/50 mb-1.5">Pembayaran</div>
@@ -1182,18 +1218,18 @@ class extends Component
             </div>
             @if($showNewCustomer)
                 {{-- Form pelanggan baru: tersimpan lalu langsung dipilih untuk transaksi ini --}}
-                <form wire:submit="createCustomer" class="enter-fade px-5 pb-5 space-y-3">
+                <form novalidate wire:submit="createCustomer" class="enter-fade px-5 pb-5 space-y-3">
                     <label class="block">
                         <span class="text-[13px] font-semibold text-forest-900/80">Nama<x-ui.req /></span>
                         <input type="text" wire:model="newCustomerName" maxlength="100" placeholder="Mis. Bu Rina" autofocus
                                class="auth-input mt-1 !h-12 !text-[15px] {{ $errors->has('newCustomerName') ? '!border-rose-400' : '' }}">
-                        @error('newCustomerName') <span class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
+                        @error('newCustomerName') <span data-error="newCustomerName" class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
                     </label>
                     <label class="block">
                         <span class="text-[13px] font-semibold text-forest-900/80">Nomor HP <span class="font-normal text-forest-900/40">(opsional, untuk kirim struk WA)</span></span>
                         <input type="tel" inputmode="tel" wire:model="newCustomerPhone" maxlength="20" placeholder="08xx"
                                class="auth-input mt-1 !h-12 !text-[15px] {{ $errors->has('newCustomerPhone') ? '!border-rose-400' : '' }}">
-                        @error('newCustomerPhone') <span class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
+                        @error('newCustomerPhone') <span data-error="newCustomerPhone" class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
                     </label>
                     <div class="pt-1 flex gap-2">
                         <button type="button" wire:click="$set('showNewCustomer', false)" class="tap flex-1 h-12 rounded-full bg-canvas hover:bg-forest-900/[0.06] font-semibold text-[14px] transition">Kembali</button>
@@ -1359,7 +1395,7 @@ class extends Component
     <div x-data x-show="$wire.showQuickAdd" x-cloak x-transition.opacity.duration.200ms
          class="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-forest-950/50 backdrop-blur-sm sm:px-4"
          @keydown.escape.window="$wire.showQuickAdd = false">
-        <form wire:submit="saveQuickAdd" @click.outside="$wire.showQuickAdd = false"
+        <form novalidate wire:submit="saveQuickAdd" @click.outside="$wire.showQuickAdd = false"
               class="w-full sm:max-w-md bg-white rounded-t-[28px] sm:rounded-[28px] shadow-2xl ring-1 ring-forest-900/5 overflow-hidden">
             <div class="px-6 pt-5 pb-4 border-b border-forest-900/5 flex items-start gap-3">
                 <span class="w-10 h-10 rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
@@ -1376,17 +1412,17 @@ class extends Component
                     <span x-text="$wire.newBarcode"></span>
                     <span class="text-[10px] font-sans font-semibold text-forest-900/45">BARCODE</span>
                 </div>
-                @error('newBarcode') <div class="text-rose-600 text-xs font-medium">{{ $message }}</div> @enderror
+                @error('newBarcode') <div data-error="newBarcode" class="text-rose-600 text-xs font-medium">{{ $message }}</div> @enderror
                 <label class="block">
                     <span class="text-[13px] font-semibold text-forest-900/80">Nama barang<x-ui.req /></span>
                     <input type="text" wire:model="newName" maxlength="120" placeholder="Misal: Indomie Goreng" class="{{ $qf }}" x-init="$watch('$wire.showQuickAdd', v => v && $nextTick(() => $el.focus()))">
-                    @error('newName') <span class="text-rose-600 text-xs font-medium mt-1 inline-block">{{ $message }}</span> @enderror
+                    @error('newName') <span data-error="newName" class="text-rose-600 text-xs font-medium mt-1 inline-block">{{ $message }}</span> @enderror
                 </label>
                 <div class="grid grid-cols-2 gap-3">
                     <label class="block">
                         <span class="text-[13px] font-semibold text-forest-900/80">Harga jual<x-ui.req /></span>
                         <input type="number" min="1" inputmode="numeric" wire:model="newPrice" class="{{ $qf }}">
-                        @error('newPrice') <span class="text-rose-600 text-xs font-medium mt-1 inline-block">{{ $message }}</span> @enderror
+                        @error('newPrice') <span data-error="newPrice" class="text-rose-600 text-xs font-medium mt-1 inline-block">{{ $message }}</span> @enderror
                     </label>
                     <label class="block">
                         <span class="text-[13px] font-semibold text-forest-900/80">Harga beli <span class="text-forest-900/40 font-normal">(opsional)</span></span>
@@ -1396,7 +1432,7 @@ class extends Component
                 <label class="block">
                     <span class="text-[13px] font-semibold text-forest-900/80">Stok awal<x-ui.req /></span>
                     <input type="number" min="1" inputmode="numeric" wire:model="newStock" class="{{ $qf }}">
-                    @error('newStock') <span class="text-rose-600 text-xs font-medium mt-1 inline-block">{{ $message }}</span> @enderror
+                    @error('newStock') <span data-error="newStock" class="text-rose-600 text-xs font-medium mt-1 inline-block">{{ $message }}</span> @enderror
                 </label>
             </div>
             <div class="px-6 pb-5 flex gap-2">

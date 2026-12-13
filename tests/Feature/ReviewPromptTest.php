@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Admin;
 use App\Models\Testimonial;
+use App\Support\Guide;
 use App\Support\ReviewPrompt;
 use App\Support\Site;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -19,6 +20,7 @@ class ReviewPromptTest extends TestCase
     {
         [$user, $tenant] = $this->makeUserWithTenant('owner');
         $tenant->forceFill(['created_at' => now()->subDays($daysAgo)])->save();
+        $user->forceFill(['guide' => ['tours' => ['home' => now()->subDays(2)->toIso8601String()]]])->save();
         $this->actingAs($user);
 
         return [$user, $tenant];
@@ -38,6 +40,23 @@ class ReviewPromptTest extends TestCase
 
         $this->travel(8)->days();
         $this->assertTrue(ReviewPrompt::shouldShow($user->fresh(), 'owner'));  // muncul lagi setelah seminggu
+    }
+
+    public function test_tidak_bertumpuk_dengan_tur_sambutan(): void
+    {
+        [$user] = $this->owner();
+        $user->forceFill(['guide' => null])->save();
+
+        // Tur belum dilihat: hanya tur yang tampil
+        $this->get(route('dashboard'))->assertOk()->assertSee('Selamat datang di Tosellba')->assertDontSee('Bagaimana pengalaman Anda');
+
+        // Baru selesai tur: belum langsung diminta menilai
+        Guide::markSeen($user, 'home');
+        $this->assertFalse(ReviewPrompt::shouldShow($user->fresh(), 'owner'));
+
+        $this->travel(25)->hours();
+        $this->actingAs($user->fresh())->get(route('dashboard'))->assertOk()
+            ->assertDontSee('Selamat datang di Tosellba')->assertSee('Bagaimana pengalaman Anda');
     }
 
     public function test_kirim_penilaian_menghentikan_pengingat(): void

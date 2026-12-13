@@ -85,7 +85,7 @@ class extends Component
     <div class="grid sm:grid-cols-3 gap-3">
         @foreach($channels as $code => $c)
             @php $f = $form[$code]; @endphp
-            <form wire:key="ch-{{ $code }}" wire:submit="saveChannel('{{ $code }}')"
+            <form novalidate wire:key="ch-{{ $code }}" wire:submit="saveChannel('{{ $code }}')"
                   class="rounded-[22px] bg-white border p-4 space-y-3 transition {{ $c->is_active ? 'border-forest-900/20' : 'border-forest-900/5' }}">
                 <div class="flex items-center justify-between gap-2">
                     <span class="font-bold text-[16px]">{{ $c->name }}</span>
@@ -101,7 +101,7 @@ class extends Component
                                class="w-full h-11 pr-9 rounded-xl border-forest-900/10 bg-white transition hover:border-forest-900/25 focus:border-forest-900 focus:ring-4 focus:ring-zest/50 text-sm">
                         <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-sm text-muted">%</span>
                     </div>
-                    @error("form.$code.markup_percent") <span class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
+                    @error("form.$code.markup_percent") <span data-error="{{ "form.$code.markup_percent" }}" class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
                 </label>
                 <label class="block">
                     <span class="text-[12px] font-semibold text-forest-900/70">Bulatkan harga per menu ke atas<x-ui.req /></span>

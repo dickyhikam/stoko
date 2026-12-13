@@ -51,7 +51,7 @@ class ReceiptEscPos
             ->align(0)->rule()
             ->line('Kertas '.$receipt['paper'].' mm ('.$p->width.' kolom)')
             ->line(substr(str_repeat('1234567890', 5), 0, $p->width))
-            ->wrap('Baris angka di atas harus pas satu baris. Kalau turun baris atau terpotong, ganti ukuran kertas di Tampilan Struk.')
+            ->wrap('Baris angka di atas harus pas satu baris. Kalau turun baris atau terpotong, ganti ukuran kertas di Tampilan Struk & Invoice.')
             ->rule()
             ->line('Huruf biasa')
             ->style(bold: true)->line('Huruf tebal')->style()

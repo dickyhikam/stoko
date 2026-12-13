@@ -147,10 +147,10 @@ class extends Component
             <div class="px-6 pt-5 pb-4 border-b border-forest-900/5 text-[17px] font-bold tracking-[-0.01em]">
                 {{ $editingId ? 'Ubah Supplier' : 'Tambah Supplier' }}
             </div>
-            <form wire:submit="save" class="px-5 py-4 space-y-3">
+            <form novalidate wire:submit="save" class="px-5 py-4 space-y-3">
                 <label class="block"><span class="text-[13px] font-semibold text-forest-900/80">Nama<x-ui.req /></span>
                     <input type="text" wire:model.blur="name" class="mt-1 block w-full h-12 rounded-xl border-forest-900/10 bg-white placeholder:text-forest-900/35 transition hover:border-forest-900/25 focus:border-forest-900 focus:ring-4 focus:ring-zest/50">
-                    @error('name') <span class="text-rose-600 text-xs font-medium mt-1 inline-block">{{ $message }}</span> @enderror
+                    @error('name') <span data-error="name" class="text-rose-600 text-xs font-medium mt-1 inline-block">{{ $message }}</span> @enderror
                 </label>
                 <label class="block"><span class="text-[13px] font-semibold text-forest-900/80">Nomor HP</span>
                     <input type="tel" wire:model.blur="phone" class="mt-1 block w-full h-12 rounded-xl border-forest-900/10 bg-white placeholder:text-forest-900/35 transition hover:border-forest-900/25 focus:border-forest-900 focus:ring-4 focus:ring-zest/50">

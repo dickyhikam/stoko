@@ -228,7 +228,7 @@
     "src": "_inter-700-normal-qfdV9bQt.woff2"
   },
   "node_modules/@mediapipe/tasks-vision/vision_bundle.mjs": {
-    "file": "assets/vision_bundle-BUkDO-yy.js",
+    "file": "assets/vision_bundle-CFh33knW.js",
     "name": "vision_bundle",
     "src": "node_modules/@mediapipe/tasks-vision/vision_bundle.mjs",
     "isDynamicEntry": true,
@@ -243,7 +243,7 @@
     "isDynamicEntry": true
   },
   "resources/css/app.css": {
-    "file": "assets/app-DPlhzDjy.css",
+    "file": "assets/app-COeEhQGE.css",
     "name": "app",
     "names": [
       "app.css"
@@ -252,7 +252,7 @@
     "isEntry": true
   },
   "resources/js/app.js": {
-    "file": "assets/app-4JRhmhqM.js",
+    "file": "assets/app-YPG2-b7Y.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,

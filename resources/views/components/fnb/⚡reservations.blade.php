@@ -256,7 +256,7 @@ class extends Component
     {{-- Form --}}
     @if($showForm)
         <div class="fixed inset-0 z-40 flex items-end sm:items-center justify-center bg-forest-950/50 backdrop-blur-sm" @keydown.escape.window="$wire.set('showForm', false)">
-            <form wire:submit="save" role="dialog" aria-modal="true"
+            <form novalidate wire:submit="save" role="dialog" aria-modal="true"
                   class="enter-rise w-full sm:max-w-lg max-h-[92vh] overflow-y-auto bg-white rounded-t-[28px] sm:rounded-[28px] shadow-2xl ring-1 ring-forest-900/5 p-5 space-y-3.5">
                 <div class="flex items-center justify-between">
                     <h3 class="text-[18px] font-bold">{{ $editId ? 'Ubah reservasi' : 'Reservasi baru' }}</h3>
@@ -268,12 +268,12 @@ class extends Component
                     <label class="block">
                         <span class="text-[13px] font-semibold text-forest-900/80">Nama tamu<x-ui.req /></span>
                         <input type="text" wire:model="guestName" maxlength="80" placeholder="Mis. Bu Rina" class="{{ $field }}">
-                        @error('guestName') <span class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
+                        @error('guestName') <span data-error="guestName" class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
                     </label>
                     <label class="block">
                         <span class="text-[13px] font-semibold text-forest-900/80">No. HP / WA <span class="font-normal text-forest-900/40">(opsional)</span></span>
                         <input type="tel" wire:model="phone" maxlength="20" placeholder="08xx" class="{{ $field }}">
-                        @error('phone') <span class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
+                        @error('phone') <span data-error="phone" class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
                     </label>
                 </div>
                 <div class="grid grid-cols-[1.4fr_1fr_1fr] gap-3">
@@ -284,11 +284,12 @@ class extends Component
                     <label class="block">
                         <span class="text-[13px] font-semibold text-forest-900/80">Jam<x-ui.req /></span>
                         <x-ui.select wire:model="formTime" :options="$times" wrapper="mt-1.5" />
-                        @error('formTime') <span class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
+                        @error('formTime') <span data-error="formTime" class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
                     </label>
                     <label class="block">
                         <span class="text-[13px] font-semibold text-forest-900/80">Orang<x-ui.req /></span>
                         <div class="mt-1.5"><x-ui.number-input wireModel="partySize" :min="1" :max="200" suffix="org" /></div>
+                        @error('partySize') <span data-error="partySize" class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
                     </label>
                 </div>
                 <label class="block">
@@ -299,7 +300,7 @@ class extends Component
                     @if($chosen && $partySize > $chosen->seats)
                         <span class="text-amber-700 text-xs font-semibold mt-1 block">{{ $chosen->name }} hanya {{ $chosen->seats }} kursi untuk {{ $partySize }} orang.</span>
                     @endif
-                    @error('tableId') <span class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
+                    @error('tableId') <span data-error="tableId" class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
                 </label>
                 <label class="block">
                     <span class="text-[13px] font-semibold text-forest-900/80">Catatan <span class="font-normal text-forest-900/40">(opsional)</span></span>

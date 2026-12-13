@@ -132,14 +132,14 @@ class extends Component
                 </div>
             </div>
 
-            <form wire:submit="open" class="relative mt-5 space-y-3">
+            <form novalidate wire:submit="open" class="relative mt-5 space-y-3">
                 <label class="block">
                     <span class="text-[13px] font-semibold text-white/70">Uang awal di laci (modal kembalian)</span>
                     <div class="mt-1.5">
                         <x-ui.rupiah-input wireModel="openingCash" placeholder="0" autofocus
                                            class="!h-14 !rounded-2xl !border-white/10 !bg-white !text-[20px] focus:!ring-zest/40" />
                     </div>
-                    @error('openingCash') <span class="text-rose-300 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
+                    @error('openingCash') <span data-error="openingCash" class="text-rose-300 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
                 </label>
                 <div class="flex flex-wrap gap-2">
                     @foreach([100000, 200000, 300000, 500000] as $q)
@@ -209,7 +209,7 @@ class extends Component
             </section>
 
             {{-- ===== Tutup shift: selisih terlihat sebelum ditutup ===== --}}
-            <form wire:submit="close" class="enter-rise [--d:80ms] rounded-[28px] bg-white border border-forest-900/5 p-5 space-y-3"
+            <form novalidate wire:submit="close" class="enter-rise [--d:80ms] rounded-[28px] bg-white border border-forest-900/5 p-5 space-y-3"
                   x-data="{
                       expected: {{ (int) $summary['expected'] }}, confirming: false,
                       get counted() { return parseInt(String($wire.countedCash ?? '').replace(/\D/g, '')) || 0 },
@@ -226,7 +226,7 @@ class extends Component
                     <div class="mt-1.5">
                         <x-ui.rupiah-input wireModel="countedCash" placeholder="0" class="!h-14 !rounded-2xl !text-[20px]" />
                     </div>
-                    @error('countedCash') <span class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
+                    @error('countedCash') <span data-error="countedCash" class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
                 </label>
 
                 {{-- Selisih langsung --}}

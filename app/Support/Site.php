@@ -18,11 +18,19 @@ class Site
 {
     private const CACHE_KEY = 'site.settings';
 
+    /**
+     * Alamat halaman di situs utama (APP_URL), bukan di domain yang sedang dibuka. Dipakai panel admin:
+     * di subdomain panel, route() biasa menghasilkan alamat panel, padahal tautannya untuk pelanggan.
+     */
+    public static function url(string $route, mixed $parameters = []): string
+    {
+        return rtrim((string) config('app.url'), '/').route($route, $parameters, false);
+    }
+
     public static function defaults(): array
     {
         return [
             'hero' => [
-                'badge'     => 'Untuk toko kelontong & warung makan',
                 'title_1'   => 'Tutup buku tulis.',
                 'title_2'   => 'Buka Tosellba di HP.',
                 'highlight' => 'Tosellba',
@@ -31,14 +39,14 @@ class Site
             ],
             'stats' => [
                 // Hanya fakta produk yang bisa dibuktikan. Jumlah toko, kecepatan, dll. baru boleh setelah ada datanya.
-                ['value' => (int) config('plans.trial_days', 14), 'suffix' => 'hari', 'label' => 'Trial gratis semua fitur, tanpa kartu kredit.'],
+                ['value' => self::trialDays(), 'suffix' => 'hari', 'label' => 'Trial gratis semua fitur, tanpa kartu kredit.'],
                 ['value' => 1, 'suffix' => 'paket', 'label' => 'Semua fitur dalam satu harga, tanpa biaya plugin atau per kasir.'],
                 ['value' => 12, 'suffix' => 'bulan', 'label' => 'Riwayat penjualan bisa diunduh ke Excel kapan saja, juga saat paket habis.'],
                 ['value' => 0, 'suffix' => 'instal', 'label' => 'Langsung dibuka di browser HP Android, tanpa pasang aplikasi.'],
             ],
             'seo' => [
                 'title'       => 'Tosellba · Aplikasi Kasir Toko & Warung Makan',
-                'description' => 'Aplikasi kasir untuk toko kelontong dan warung makan. Catat jualan, stok, dan pesanan dari HP. Coba gratis 14 hari.',
+                'description' => 'Aplikasi kasir untuk toko kelontong dan warung makan. Catat jualan, stok, dan pesanan dari HP. Coba gratis '.self::trialDays().' hari.',
             ],
             // Bagian testimoni hanya tampil kalau ada testimoni asli yang disetujui (tidak ada testimoni contoh)
             'testimonials' => [
@@ -63,6 +71,15 @@ class Site
                 'label'  => null,
             ],
         ];
+    }
+
+    /**
+     * Lama trial (hari): nilai dari panel admin, atau config. Dibaca langsung dari pengaturan tersimpan,
+     * bukan lewat get(), karena defaults() di atas ikut memakainya.
+     */
+    public static function trialDays(): int
+    {
+        return (int) ((self::all()['plans']['trial_days'] ?? null) ?: config('plans.trial_days', 30));
     }
 
     /** Nilai satu bagian (hero, stats, seo, promo), digabung dengan bawaannya. */

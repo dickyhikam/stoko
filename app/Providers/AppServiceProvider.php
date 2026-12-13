@@ -14,6 +14,7 @@ use App\Models\Product;
 use App\Models\Sale;
 use App\Models\StockMovement;
 use App\Observers\ActivityObserver;
+use App\Support\ClearFieldErrors;
 use Illuminate\Support\ServiceProvider;
 use Livewire\Livewire;
 
@@ -21,7 +22,8 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        //
+        // Harus di register(), bukan boot(): Livewire memasang daftar hook saat boot-nya sendiri, yang jalan lebih dulu.
+        Livewire::componentHook(ClearFieldErrors::class);
     }
 
     public function boot(): void

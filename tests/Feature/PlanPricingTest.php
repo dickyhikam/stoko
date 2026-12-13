@@ -14,7 +14,7 @@ class PlanPricingTest extends TestCase
 
     public function test_selama_promo_harga_perkenalan(): void
     {
-        $this->travelTo('2026-12-31 23:00:00');
+        $this->travelTo('2027-02-28 23:00:00');
         [, $tenant] = $this->makeUserWithTenant('owner');
 
         $p = PlanLimits::pricing('lengkap', $tenant);
@@ -26,7 +26,7 @@ class PlanPricingTest extends TestCase
 
     public function test_setelah_promo_toko_baru_bayar_harga_normal(): void
     {
-        $this->travelTo('2027-01-01 00:00:01');
+        $this->travelTo('2027-03-01 00:00:01');
         [, $tenant] = $this->makeUserWithTenant('owner');
 
         $this->assertSame(50000, PlanLimits::price('lengkap', $tenant));
@@ -41,7 +41,7 @@ class PlanPricingTest extends TestCase
         $service = app(PaymentService::class);
         $service->markPaid($service->createCheckout($tenant, 'lengkap'));
 
-        $this->travelTo('2027-03-01');
+        $this->travelTo('2027-04-01');
         $p = PlanLimits::pricing('lengkap', $tenant);
         $this->assertSame(35000, $p['price']);
         $this->assertTrue($p['locked']);

@@ -79,13 +79,13 @@ class extends Component
 
         <span class="mt-6 inline-flex items-center gap-1.5 text-[12px] font-semibold text-forest-800 bg-zest-soft border border-zest px-3 py-1 rounded-full">
             <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l4 4L19 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            14 hari gratis, tanpa kartu kredit
+            {{ \App\Support\PlanLimits::trialDays() }} hari gratis, tanpa kartu kredit
         </span>
         <h1 class="mt-4 text-[32px] sm:text-[36px] leading-[1.1] font-bold tracking-[-0.025em]">Mulai pakai Tosellba</h1>
         <p class="mt-2 text-[15px] text-forest-900/55">Cukup 1 menit. Toko bisa Anda buat di langkah berikutnya.</p>
     </div>
 
-    <form wire:submit="submit" class="mt-8 space-y-5">
+    <form novalidate wire:submit="submit" class="mt-8 space-y-5">
         <label class="auth-anim auth-anim-2 block">
             <span class="text-[13px] font-semibold text-forest-900/80">Nama lengkap<x-ui.req /></span>
             <div class="relative mt-1.5">
@@ -94,7 +94,7 @@ class extends Component
                        placeholder="Nama Anda"
                        class="auth-input pl-12">
             </div>
-            @error('name') <span class="text-rose-600 text-[13px] mt-1.5 block">{{ $message }}</span> @enderror
+            @error('name') <span data-error="name" class="text-rose-600 text-[13px] mt-1.5 block">{{ $message }}</span> @enderror
         </label>
 
         <label class="auth-anim auth-anim-3 block">
@@ -105,7 +105,7 @@ class extends Component
                        placeholder="nama@email.com"
                        class="auth-input pl-12">
             </div>
-            @error('email') <span class="text-rose-600 text-[13px] mt-1.5 block">{{ $message }}</span> @enderror
+            @error('email') <span data-error="email" class="text-rose-600 text-[13px] mt-1.5 block">{{ $message }}</span> @enderror
         </label>
 
         <label class="auth-anim auth-anim-4 block">
@@ -128,7 +128,7 @@ class extends Component
                     <x-ui.password-input wireModel="password" wireModifier="live.blur" autocomplete="new-password" placeholder="Minimal 8 karakter" class="auth-input" />
                 </x-ui.password-strength>
             </div>
-            @error('password') <span class="text-rose-600 text-[13px] mt-1.5 block">{{ $message }}</span> @enderror
+            @error('password') <span data-error="password" class="text-rose-600 text-[13px] mt-1.5 block">{{ $message }}</span> @enderror
         </label>
 
         <button type="submit"
@@ -161,7 +161,7 @@ class extends Component
         <div class="auth-anim auth-anim-2">
             <span class="inline-flex items-center gap-2 text-[12px] font-medium text-zest bg-zest/10 border border-zest/25 px-3.5 py-1.5 rounded-full">
                 <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18M12 8S10.5 3 7.5 3a2.5 2.5 0 0 0 0 5M12 8s1.5-5 4.5-5a2.5 2.5 0 0 1 0 5" stroke-linecap="round"/></svg>
-                Gratis 14 hari penuh
+                Gratis {{ \App\Support\PlanLimits::trialDays() }} hari penuh
             </span>
         </div>
 
@@ -177,7 +177,7 @@ class extends Component
             @foreach([
                 ['Buat akun', 'Nama, email, kata sandi.', 'Sekarang'],
                 ['Jenis & data usaha', 'Toko atau warung makan, nama & alamat.', '30 detik'],
-                ['Pilih paket', 'Mulai dari trial gratis 14 hari.', '10 detik'],
+                ['Pilih paket', 'Mulai dari trial gratis '.\App\Support\PlanLimits::trialDays().' hari.', '10 detik'],
             ] as $i => $step)
                 <li class="flex items-center gap-4 rounded-2xl p-3.5 {{ $i === 0 ? 'bg-white/10 border border-white/10' : '' }}">
                     <span class="w-10 h-10 shrink-0 rounded-full flex items-center justify-center text-sm font-bold

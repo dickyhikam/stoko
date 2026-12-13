@@ -7,7 +7,7 @@
         ['label' => \App\Support\BusinessType::term('product'), 'route' => 'products',  'active' => ['products', 'products.import'], 'icon' => 'box', 'tour' => 'nav-products', 'show' => $canManageOperations],
         // Warung F&B memakai kasir khusus (/kasir); retail tetap POS barang (/jual)
         ['label' => 'Jual',    'route' => \App\Support\BusinessType::allows('fnb_cashier') ? 'fnb.cashier' : 'pos', 'active' => ['pos', 'fnb.cashier', 'sales.detail'], 'icon' => 'cart', 'primary' => true, 'tour' => 'nav-sell', 'show' => true],
-        ['label' => 'Laporan', 'route' => 'reports',   'active' => ['reports', 'reports.stock', 'reports.activity'], 'icon' => 'chart', 'tour' => 'nav-reports', 'show' => $canManageOperations],
+        ['label' => 'Laporan', 'route' => 'reports',   'active' => ['reports', 'reports.analysis', 'reports.stock', 'reports.activity'], 'icon' => 'chart', 'tour' => 'nav-reports', 'show' => $canManageOperations],
         ['label' => 'Lainnya', 'route' => 'more',      'active' => ['more'], 'icon' => 'menu', 'tour' => 'nav-more nav-guide', 'show' => true],
     ])->filter(fn($item) => $item['show'])->values();
 

@@ -165,7 +165,7 @@ class extends Component
             @endif
         </div>
         @if($loyaltyOpen && $canManage)
-            <form wire:submit="saveLoyalty" class="mt-3 pt-3 border-t border-line space-y-3">
+            <form novalidate wire:submit="saveLoyalty" class="mt-3 pt-3 border-t border-line space-y-3">
                 <label class="flex items-center gap-2 text-sm cursor-pointer">
                     <input type="checkbox" wire:model="loyaltyActive" class="w-[18px] h-[18px] rounded-md border-forest-900/20 text-forest-900 focus:ring-zest focus:ring-offset-0">
                     Aktifkan poin member
@@ -174,7 +174,7 @@ class extends Component
                     @foreach([['earnPer', 'Belanja per 1 poin (Rp)'], ['pointValue', 'Nilai 1 poin (Rp)'], ['minRedeem', 'Minimal tukar (poin)']] as [$f, $l])
                         <label class="block"><span class="text-[11px] text-muted">{{ $l }}<x-ui.req /></span>
                             <input type="number" min="1" wire:model="{{ $f }}" class="mt-1 w-full h-10 rounded-xl border-forest-900/10 text-sm focus:border-forest-900 focus:ring-4 focus:ring-zest/50">
-                            @error($f) <span class="text-rose-600 text-[11px]">{{ $message }}</span> @enderror
+                            @error($f) <span data-error="{{ $f }}" class="text-rose-600 text-[11px]">{{ $message }}</span> @enderror
                         </label>
                     @endforeach
                 </div>
@@ -236,10 +236,10 @@ class extends Component
             <div class="px-6 pt-5 pb-4 border-b border-forest-900/5 text-[17px] font-bold tracking-[-0.01em]">
                 {{ $editingId ? 'Ubah Pelanggan' : 'Tambah Pelanggan' }}
             </div>
-            <form wire:submit="save" class="px-5 py-4 space-y-3">
+            <form novalidate wire:submit="save" class="px-5 py-4 space-y-3">
                 <label class="block"><span class="text-[13px] font-semibold text-forest-900/80">Nama<x-ui.req /></span>
                     <input type="text" wire:model.blur="name" class="mt-1 block w-full h-12 rounded-xl border-forest-900/10 bg-white placeholder:text-forest-900/35 transition hover:border-forest-900/25 focus:border-forest-900 focus:ring-4 focus:ring-zest/50">
-                    @error('name') <span class="text-rose-600 text-xs font-medium mt-1 inline-block">{{ $message }}</span> @enderror
+                    @error('name') <span data-error="name" class="text-rose-600 text-xs font-medium mt-1 inline-block">{{ $message }}</span> @enderror
                 </label>
                 <label class="block"><span class="text-[13px] font-semibold text-forest-900/80">Nomor HP <span class="text-muted text-xs font-normal">(opsional)</span></span>
                     <input type="tel" wire:model.blur="phone" class="mt-1 block w-full h-12 rounded-xl border-forest-900/10 bg-white placeholder:text-forest-900/35 transition hover:border-forest-900/25 focus:border-forest-900 focus:ring-4 focus:ring-zest/50">

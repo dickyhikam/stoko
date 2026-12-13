@@ -193,6 +193,9 @@
                 </form>
             @endif
             @php $unseenSupport = $user && $tenant ? \App\Models\SupportTicket::unseenFor($user, $tenant) : 0; @endphp
+            <a href="{{ route('guide') }}" wire:navigate class="w-full flex items-center gap-2.5 px-3 h-11 rounded-xl text-[14px] font-medium hover:bg-canvas transition">
+                <x-icon name="compass" class="w-[18px] h-[18px] text-forest-900/60" /> <span class="flex-1">Panduan</span>
+            </a>
             <a href="{{ route('whats-new') }}" wire:navigate class="w-full flex items-center gap-2.5 px-3 h-11 rounded-xl text-[14px] font-medium hover:bg-canvas transition">
                 <x-icon name="sparkles" class="w-[18px] h-[18px] text-forest-900/60" /> <span class="flex-1">Yang baru</span>
                 @if(\App\Support\WhatsNew::hasUnseen($user))<span class="w-2.5 h-2.5 rounded-full bg-zest ring-2 ring-white"></span>@endif

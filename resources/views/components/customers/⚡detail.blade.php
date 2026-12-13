@@ -171,12 +171,12 @@ class extends Component
                 </ul>
             @endif
             @if($canManage)
-                <form wire:submit="adjustPoints" class="mt-3 pt-3 border-t border-line flex flex-wrap gap-2">
+                <form novalidate wire:submit="adjustPoints" class="mt-3 pt-3 border-t border-line flex flex-wrap gap-2">
                     <input type="number" wire:model="pointDelta" placeholder="+/− poin" class="w-24 h-10 rounded-xl border-forest-900/10 text-sm focus:border-forest-900 focus:ring-4 focus:ring-zest/50">
                     <input type="text" wire:model="pointNote" maxlength="150" placeholder="Alasan, mis. hadiah ulang tahun" class="flex-1 min-w-[140px] h-10 rounded-xl border-forest-900/10 text-sm focus:border-forest-900 focus:ring-4 focus:ring-zest/50">
                     <button type="submit" class="tap h-10 px-4 rounded-xl border border-forest-900/15 text-sm font-semibold">Koreksi</button>
-                    @error('pointDelta') <div class="w-full text-rose-600 text-xs">{{ $message }}</div> @enderror
-                    @error('pointNote') <div class="w-full text-rose-600 text-xs">{{ $message }}</div> @enderror
+                    @error('pointDelta') <div data-error="pointDelta" class="w-full text-rose-600 text-xs">{{ $message }}</div> @enderror
+                    @error('pointNote') <div data-error="pointNote" class="w-full text-rose-600 text-xs">{{ $message }}</div> @enderror
                 </form>
             @endif
         </div>
@@ -240,7 +240,7 @@ class extends Component
              @click.outside="$wire.showPayment = false"
              class="w-full sm:max-w-sm bg-white rounded-t-[28px] sm:rounded-[28px] shadow-2xl shadow-forest-950/20 ring-1 ring-forest-900/5 overflow-hidden">
             <div class="px-6 pt-5 pb-4 border-b border-forest-900/5 text-[17px] font-bold tracking-[-0.01em]">Catat Pembayaran</div>
-            <form wire:submit="recordPayment" class="px-5 py-4 space-y-3">
+            <form novalidate wire:submit="recordPayment" class="px-5 py-4 space-y-3">
                 <div class="rounded-xl bg-canvas hover:bg-forest-900/[0.06] transition p-3 flex justify-between text-sm">
                     <span class="text-muted">Sisa hutang</span>
                     <span class="font-semibold text-warning">Rp {{ number_format($customer->debt_balance, 0, ',', '.') }}</span>
@@ -250,7 +250,7 @@ class extends Component
                     <div class="mt-1">
                         <x-ui.rupiah-input wireModel="payAmount" :max="$customer->debt_balance" placeholder="0" />
                     </div>
-                    @error('payAmount') <span class="text-rose-600 text-xs font-medium mt-1 inline-block">{{ $message }}</span> @enderror
+                    @error('payAmount') <span data-error="payAmount" class="text-rose-600 text-xs font-medium mt-1 inline-block">{{ $message }}</span> @enderror
                 </label>
                 <button type="button" wire:click="$set('payAmount', {{ $customer->debt_balance }})"
                         class="tap w-full h-10 rounded-xl bg-canvas hover:bg-forest-900/[0.06] transition text-sm font-medium">

@@ -13,17 +13,19 @@ class SalesChannel extends Model
 
     protected $table = 'fnb_channels';
 
-    protected $fillable = ['tenant_id', 'code', 'is_active', 'markup_percent', 'round_to'];
+    protected $fillable = ['tenant_id', 'code', 'is_active', 'markup_percent', 'commission_percent', 'round_to'];
 
     protected $attributes = [
         'is_active'      => false,
         'markup_percent' => 0,
+        'commission_percent' => 20,   // potongan aplikasi ojol, dipakai Analisa usaha
         'round_to'       => 500,
     ];
 
     protected $casts = [
         'is_active'      => 'boolean',
         'markup_percent' => 'integer',
+        'commission_percent' => 'integer',
         'round_to'       => 'integer',
     ];
 

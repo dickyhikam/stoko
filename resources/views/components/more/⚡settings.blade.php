@@ -1,16 +1,22 @@
 <?php
 
 use App\Support\BusinessType;
+use App\Support\PlanLimits;
 use App\Support\TenantContext;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 
 new
 #[Layout('components.layouts.app')]
 #[Title('Pengaturan Toko')]
 class extends Component
 {
+    use WithFileUploads;
+
+    public $logo = null;
     public string $name = '';
     public string $phone = '';
     public string $address = '';
@@ -27,6 +33,30 @@ class extends Component
         $this->latitude = $t->latitude !== null ? (float) $t->latitude : null;
         $this->longitude = $t->longitude !== null ? (float) $t->longitude : null;
         $this->receipt_footer = (string) $t->receipt_footer;
+    }
+
+    /** Logo langsung tersimpan begitu dipilih. Struk & invoice memakainya (App\Support\ReceiptSettings::logoPath). */
+    public function updatedLogo(): void
+    {
+        $this->validate(['logo' => ['image', 'mimes:png,jpg,jpeg,webp', 'max:1024']], [], ['logo' => 'Logo']);
+
+        $t = TenantContext::current();
+        $old = $t->logo_path;
+        $t->update(['logo_path' => $this->logo->store('logos/'.$t->id, 'public')]);
+        if ($old) Storage::disk('public')->delete($old);
+
+        $this->logo = null;
+        $this->dispatch('toast', message: 'Logo tersimpan');
+    }
+
+    public function removeLogo(): void
+    {
+        $t = TenantContext::current();
+        if ($t->logo_path) {
+            Storage::disk('public')->delete($t->logo_path);
+            $t->update(['logo_path' => null]);
+        }
+        $this->dispatch('toast', message: 'Logo dihapus');
     }
 
     public function save(): void
@@ -56,6 +86,8 @@ class extends Component
     {
         return [
             'storeTerm' => BusinessType::term('store'),
+            'logoUrl'   => ($path = TenantContext::current()->logo_path) ? Storage::disk('public')->url($path) : null,
+            'onReceipt' => PlanLimits::can(TenantContext::current(), 'custom_receipt'),
         ];
     }
 };
@@ -69,11 +101,36 @@ class extends Component
         <h1 class="text-[24px] font-bold tracking-[-0.02em]">Pengaturan {{ $storeTerm }}</h1>
     </div>
 
-    <form wire:submit="save" class="rounded-[22px] bg-white border border-forest-900/5 shadow-[0_1px_2px_rgba(12,38,41,0.04)] p-4 space-y-3">
+    <form novalidate wire:submit="save" class="rounded-[22px] bg-white border border-forest-900/5 shadow-[0_1px_2px_rgba(12,38,41,0.04)] p-4 space-y-3">
+        <div class="flex items-center gap-4 pb-1">
+            <div class="w-20 h-20 shrink-0 rounded-2xl border border-dashed border-forest-900/15 bg-canvas overflow-hidden flex items-center justify-center">
+                @if($logoUrl)
+                    <img src="{{ $logoUrl }}" alt="Logo {{ $name }}" class="w-full h-full object-contain bg-white">
+                @else
+                    <x-icon name="store" class="w-7 h-7 text-forest-900/30" />
+                @endif
+            </div>
+            <div class="min-w-0 space-y-1.5">
+                <div class="text-[13px] font-semibold text-forest-900/80">Logo {{ mb_strtolower($storeTerm) }}</div>
+                <div class="flex items-center gap-2">
+                    <label class="tap cursor-pointer h-9 px-4 rounded-full bg-forest-900 text-white hover:bg-forest-800 transition text-[13px] font-semibold inline-flex items-center">
+                        {{ $logoUrl ? 'Ganti logo' : 'Unggah logo' }}
+                        <input type="file" wire:model="logo" accept="image/png,image/jpeg,image/webp" class="sr-only">
+                    </label>
+                    @if($logoUrl)
+                        <button type="button" wire:click="removeLogo" class="h-9 px-3 rounded-full text-[13px] font-semibold text-forest-900/55 hover:text-rose-600">Hapus</button>
+                    @endif
+                </div>
+                <div wire:loading wire:target="logo" class="text-[12px] text-forest-900/50">Mengunggah…</div>
+                @error('logo') <span data-error="logo" class="text-rose-600 text-xs font-medium block">{{ $message }}</span> @enderror
+                <div class="text-[11px] text-forest-900/50">{{ $onReceipt ? 'Tampil di struk & invoice.' : 'Logo di struk & invoice tersedia di Paket Lengkap.' }} PNG/JPG, maks. 1 MB.</div>
+            </div>
+        </div>
+
         <label class="block">
             <span class="text-[13px] font-semibold text-forest-900/80">Nama {{ mb_strtolower($storeTerm) }}<x-ui.req /></span>
             <input type="text" wire:model.blur="name" class="mt-1 block w-full h-12 rounded-xl border-forest-900/10 bg-white placeholder:text-forest-900/35 transition hover:border-forest-900/25 focus:border-forest-900 focus:ring-4 focus:ring-zest/50">
-            @error('name') <span class="text-rose-600 text-xs font-medium mt-1 inline-block">{{ $message }}</span> @enderror
+            @error('name') <span data-error="name" class="text-rose-600 text-xs font-medium mt-1 inline-block">{{ $message }}</span> @enderror
         </label>
 
         <label class="block">
@@ -96,14 +153,14 @@ class extends Component
             <span class="text-[11px] text-muted block mt-1">
                 Muncul di bawah struk. Boleh berisi ucapan terima kasih, jam buka, atau kebijakan toko. Kosongkan jika tidak ingin tampil.
             </span>
-            @error('receipt_footer') <span class="text-rose-600 text-xs font-medium mt-1 inline-block">{{ $message }}</span> @enderror
+            @error('receipt_footer') <span data-error="receipt_footer" class="text-rose-600 text-xs font-medium mt-1 inline-block">{{ $message }}</span> @enderror
         </label>
 
         <a href="{{ route('more.receipt') }}" wire:navigate
            class="flex items-center gap-3 rounded-xl border border-forest-900/10 hover:border-forest-900/25 px-3.5 py-3 transition">
             <span class="w-9 h-9 shrink-0 rounded-xl bg-zest-soft text-forest-800 flex items-center justify-center"><x-icon name="receipt" class="w-[18px] h-[18px]" /></span>
             <span class="min-w-0 flex-1">
-                <span class="block text-[14px] font-semibold">Tampilan struk</span>
+                <span class="block text-[14px] font-semibold">Tampilan struk & invoice</span>
                 <span class="block text-[12px] text-muted">Logo, ukuran kertas, QR, dan info yang dicetak</span>
             </span>
             <x-icon name="chevron-right" class="w-4 h-4 text-forest-900/40" />

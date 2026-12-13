@@ -242,7 +242,7 @@ class extends Component
                             class="inline-flex items-center gap-2 text-[13px] font-semibold text-forest-900 underline decoration-zest decoration-2 underline-offset-4">
                         <x-icon name="ticket" class="w-4 h-4" /> Punya kode voucher?
                     </button>
-                    <form x-show="open" x-cloak wire:submit="applyVoucher">
+                    <form novalidate x-show="open" x-cloak wire:submit="applyVoucher">
                         <label for="voucher-code" class="text-[13px] font-semibold">Kode voucher</label>
                         <div class="mt-1.5 flex gap-2">
                             <input id="voucher-code" x-ref="code" type="text" wire:model="code" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false"
@@ -255,7 +255,7 @@ class extends Component
                                 <span wire:loading wire:target="applyVoucher">Cek…</span>
                             </button>
                         </div>
-                        @error('code')<p class="mt-1.5 text-[12px] text-rose-600">{{ $message }}</p>@enderror
+                        @error('code')<p data-error="code" class="mt-1.5 text-[12px] text-rose-600">{{ $message }}</p>@enderror
                     </form>
                 </div>
             @endunless

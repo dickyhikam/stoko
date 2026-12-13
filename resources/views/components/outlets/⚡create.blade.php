@@ -97,12 +97,12 @@ class extends Component
         @endforeach
     </div>
 
-    <form wire:submit="save" class="rounded-[24px] bg-white border border-forest-900/5 p-5 space-y-4">
+    <form novalidate wire:submit="save" class="rounded-[24px] bg-white border border-forest-900/5 p-5 space-y-4">
         <label class="block">
             <span class="text-[13px] font-semibold">Nama cabang<x-ui.req /></span>
             <input type="text" wire:model.blur="name" placeholder="{{ $root->name }} Cabang 2" maxlength="80"
                    class="mt-1.5 block w-full h-12 rounded-2xl border-forest-900/10 bg-white focus:border-forest-700 focus:ring-zest/50">
-            @error('name') <span class="text-rose-600 text-xs">{{ $message }}</span> @enderror
+            @error('name') <span data-error="name" class="text-rose-600 text-xs">{{ $message }}</span> @enderror
         </label>
         <div class="grid sm:grid-cols-2 gap-3">
             <label class="block">

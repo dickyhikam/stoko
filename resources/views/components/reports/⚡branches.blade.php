@@ -40,7 +40,8 @@ class extends Component
         // Rumus laba sama dengan beranda: (harga jual - harga beli) × jumlah
         $profit = SaleItem::query()->join('sales', 'sales.id', '=', 'sale_items.sale_id')
             ->whereIn('sales.tenant_id', $ids)->where('sales.status', Sale::STATUS_COMPLETED)->where('sales.created_at', '>=', $from)
-            ->selectRaw('sales.tenant_id, SUM((sale_items.selling_price - sale_items.purchase_price) * sale_items.quantity) as profit')
+            // Dijumlahkan dulu, baru dikurangi: kolomnya unsigned, jadi (jual - beli) per baris error di MySQL kalau ada yang dijual di bawah modal
+            ->selectRaw('sales.tenant_id, SUM(sale_items.selling_price * sale_items.quantity) - SUM(sale_items.purchase_price * sale_items.quantity) as profit')
             ->groupBy('sales.tenant_id')->pluck('profit', 'sales.tenant_id');
 
         $rows = $tenants->map(fn ($t) => [

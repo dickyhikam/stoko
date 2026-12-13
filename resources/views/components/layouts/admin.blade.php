@@ -96,7 +96,7 @@
                                 <div class="text-sm font-semibold truncate">{{ $admin?->name }}</div>
                                 <div class="text-xs text-forest-900/50 truncate">{{ $admin?->email }}</div>
                             </div>
-                            <a href="{{ url('/') }}" target="_blank" class="block px-3 py-2 rounded-xl text-sm hover:bg-canvas">Lihat landing ↗</a>
+                            <a href="{{ \App\Support\Site::url('welcome') }}" target="_blank" class="block px-3 py-2 rounded-xl text-sm hover:bg-canvas">Lihat landing ↗</a>
                             <form method="post" action="{{ route('admin.logout') }}">@csrf
                                 <button type="submit" class="w-full text-left px-3 py-2 rounded-xl text-sm text-rose-600 hover:bg-rose-50">Keluar</button>
                             </form>

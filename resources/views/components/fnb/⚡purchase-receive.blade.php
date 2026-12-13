@@ -65,7 +65,7 @@ class extends Component
     $mismatch = $items->filter(fn ($it) => (int) ($received[$it->id]['packs'] ?? 0) !== (int) $it->ordered_packs)->count();
 @endphp
 
-<form wire:submit="receive" class="space-y-4">
+<form novalidate wire:submit="receive" class="space-y-4">
     <div class="enter-fade flex items-center gap-3">
         <a href="{{ route('fnb.purchases') }}" wire:navigate aria-label="Kembali"
            class="tap w-11 h-11 rounded-2xl bg-white border border-forest-900/5 hover:border-forest-900/15 transition flex items-center justify-center shrink-0">

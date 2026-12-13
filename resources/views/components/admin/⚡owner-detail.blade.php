@@ -145,7 +145,7 @@ class extends Component
                         <span class="text-[12px] font-semibold text-forest-900/70">Alasan penangguhan<x-ui.req /></span>
                         <textarea wire:model="reason" rows="3" maxlength="255" placeholder="mis. laporan penipuan, tunggakan, permintaan pemilik"
                                   class="mt-1 w-full rounded-xl border border-forest-900/10 text-[13px] focus:border-forest-700 focus:ring-zest/50"></textarea>
-                        @error('reason')<span class="block text-[12px] text-rose-600">{{ $message }}</span>@enderror
+                        @error('reason')<span data-error="reason" class="block text-[12px] text-rose-600">{{ $message }}</span>@enderror
                     </label>
                     <p class="mt-1 text-[11px] text-forest-900/45">Akun langsung keluar dan tidak bisa masuk. Karyawan tetap bisa memakai toko — untuk menghentikan toko, suspend tokonya.</p>
                     <div class="mt-3 grid grid-cols-2 gap-2">

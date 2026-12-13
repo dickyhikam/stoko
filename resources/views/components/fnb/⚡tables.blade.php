@@ -399,7 +399,7 @@ class extends Component
                         <span class="font-bold text-[14px]">Total</span>
                         <span class="font-extrabold text-[24px] tracking-tight">{{ $rp($total) }}</span>
                     </div>
-                    @error('pay') <p class="mt-2 text-[13px] text-rose-600">{{ $message }}</p> @enderror
+                    @error('pay') <p data-error="pay" class="mt-2 text-[13px] text-rose-600">{{ $message }}</p> @enderror
 
                     <div x-show="mode === null" class="mt-3 grid grid-cols-[1fr_auto_auto] gap-2">
                         <button type="button" wire:click="pay(@js($ids), 'tunai', {{ $total }})" wire:loading.attr="disabled"
@@ -433,7 +433,7 @@ class extends Component
                         @if($qrisUrl)
                             <img src="{{ $qrisUrl }}" alt="QRIS" class="mx-auto w-full max-w-[220px] aspect-square object-contain rounded-2xl border border-forest-900/10">
                         @else
-                            <div class="rounded-2xl bg-canvas px-4 py-5 text-[13px] text-forest-900/60">Belum ada gambar QRIS. Owner bisa mengunggahnya di Pengaturan.</div>
+                            <div class="rounded-2xl bg-canvas px-4 py-5 text-[13px] text-forest-900/60">Belum ada gambar QRIS. Owner atau admin bisa mengunggahnya di Lainnya › Metode Pembayaran.</div>
                         @endif
                         <p class="mt-2 text-[12px] text-forest-900/50">Pastikan notifikasi pembayaran sudah masuk. Jangan percaya screenshot saja.</p>
                         <div class="mt-3 grid grid-cols-[auto_1fr] gap-2">

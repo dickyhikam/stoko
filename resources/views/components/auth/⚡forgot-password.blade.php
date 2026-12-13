@@ -63,7 +63,7 @@ class extends Component
         </div>
     @endif
 
-    <form wire:submit="submit" class="mt-8 space-y-5">
+    <form novalidate wire:submit="submit" class="mt-8 space-y-5">
         <label class="auth-anim auth-anim-2 block">
             <span class="text-[13px] font-semibold text-forest-900/80">Email<x-ui.req /></span>
             <div class="relative mt-1.5">
@@ -72,7 +72,7 @@ class extends Component
                        placeholder="nama@email.com"
                        class="auth-input pl-12">
             </div>
-            @error('email') <span class="text-rose-600 text-[13px] mt-1.5 block">{{ $message }}</span> @enderror
+            @error('email') <span data-error="email" class="text-rose-600 text-[13px] mt-1.5 block">{{ $message }}</span> @enderror
         </label>
 
         <button type="submit"

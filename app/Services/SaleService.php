@@ -11,9 +11,11 @@ use App\Models\SaleItemModifier;
 use App\Models\SalesChannel;
 use App\Models\StockMovement;
 use App\Models\User;
+use App\Support\BusinessType;
 use App\Support\PaymentMethods;
 use App\Support\TenantContext;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -35,11 +37,12 @@ class SaleService
      * @param  array{customer_id?:?int, allow_debt?:bool, discount?:int, discount_note?:?string,
      *               payment_method?:string, order_type?:?string, customer_label?:?string,
      *               dining_table_id?:?int, pay_later?:bool, source?:string, kitchen?:bool, channel?:?string,
-     *               redeem_points?:int}  $meta
+     *               redeem_points?:int, order_note?:?string, delivery_at?:?string}  $meta
      *         `pay_later` = simpan sebagai tagihan terbuka (dibayar lewat settle());
      *         `kitchen`   = masuk papan pesanan dapur
      *         `channel`   = pesanan ojol (gofood/grabfood/shopeefood): harga ojol, dibayar lewat aplikasi
      *         `redeem_points` = poin member yang ditukar jadi potongan (butuh customer_id)
+     *         `order_note`  = catatan pesanan; `delivery_at` = jadwal kirim 'Y-m-d H:i' (keduanya opsional)
      *         `client_uuid` = ID transaksi dari HP kasir; kiriman ulang mengembalikan transaksi yang sama
      *         `offline`     = transaksi sudah terjadi saat HP offline: stok boleh minus, bayar dianggap pas
      *         `occurred_at` = waktu transaksi terjadi (offline); bawaan sekarang
@@ -106,6 +109,9 @@ class SaleService
         if ($payLater && ! $tableId && ! $label) {
             throw new RuntimeException('Pilih meja atau isi nama untuk bayar nanti');
         }
+
+        $meta['order_note'] = $this->cleanNote($meta['order_note'] ?? null);
+        $meta['delivery_at'] = $channel ? null : $this->parseDelivery($meta['delivery_at'] ?? null, (bool) ($meta['offline'] ?? false));
 
         // Nomor invoice dihitung dari jumlah transaksi hari ini; kalau dua pesanan masuk
         // bersamaan (kasir + pembeli dari meja), yang kalah bentrok cukup diulang.
@@ -253,10 +259,21 @@ class SaleService
                 'status'          => $payLater ? Sale::STATUS_OPEN : Sale::STATUS_COMPLETED,
                 // Pesanan offline yang sudah lama ditangani dapur tanpa papan: jangan muncul lagi di antrean
                 'fulfillment_status' => ($meta['kitchen'] ?? false) ? ($at->lt(now()->subMinutes(15)) ? 'served' : 'waiting') : null,
+                'order_note'         => $meta['order_note'],
+                'delivery_at'        => $meta['delivery_at'],
+                'delivery_status'    => $meta['delivery_at'] ? 'preparing' : null,
+                'delivery_status_at' => $meta['delivery_at'] ? $at : null,
             ]);
             // Offline: tanggal transaksi = saat terjadi di HP (laporan & shift), bukan saat terkirim
             $sale->created_at = $at;
             $sale->save();
+
+            // Pesanan bungkus: biaya kemasan ikut masuk modal, supaya untungnya tidak kelihatan lebih besar dari sebenarnya.
+            // Modal menunya sendiri masih kosong → tetap 0 (belum diketahui), jangan sampai harga kotaknya dikira modal menunya
+            $packaging = $sale->order_type === 'takeaway' && BusinessType::allows('recipes');
+            if ($packaging) {
+                $products->load('recipeItems.ingredient');
+            }
 
             foreach ($lines as $line) {
                 $p = $line['product'];
@@ -265,7 +282,7 @@ class SaleService
                     'sale_id'        => $sale->id,
                     'product_id'     => $p->id,
                     'product_name'   => $p->name,
-                    'purchase_price' => $p->purchase_price,
+                    'purchase_price' => (int) $p->purchase_price + ($packaging && $p->purchase_price > 0 ? app(RecipeService::class)->takeawayCostOf($p) : 0),
                     // Harga satuan sudah termasuk modifier, supaya laporan untung tetap benar
                     'selling_price'  => $line['unit'],
                     'quantity'       => $line['qty'],
@@ -347,6 +364,68 @@ class SaleService
 
             return $sales;
         });
+    }
+
+    /**
+     * Ubah catatan & jadwal kirim setelah transaksi tersimpan. Jadwal kosong = bukan pesanan kirim.
+     *
+     * @throws RuntimeException
+     */
+    public function updateOrderInfo(Sale $sale, ?string $note, ?string $deliveryAt): void
+    {
+        $this->assertNotVoid($sale);
+        $at = $this->parseDelivery($deliveryAt);
+
+        $sale->fill(['order_note' => $this->cleanNote($note), 'delivery_at' => $at]);
+        if (! $at) {
+            $sale->fill(['delivery_status' => null, 'delivery_status_at' => null]);
+        } elseif (! $sale->delivery_status) {
+            $sale->fill(['delivery_status' => 'preparing', 'delivery_status_at' => now()]);
+        }
+        $sale->save();
+    }
+
+    /** @throws RuntimeException */
+    public function setDeliveryStatus(Sale $sale, string $status): void
+    {
+        $this->assertNotVoid($sale);
+        if (! $sale->delivery_at || ! array_key_exists($status, Sale::DELIVERY)) {
+            throw new RuntimeException('Status kirim tidak dikenal');
+        }
+        if ($sale->delivery_status !== $status) {
+            $sale->update(['delivery_status' => $status, 'delivery_status_at' => now()]);
+        }
+    }
+
+    private function assertNotVoid(Sale $sale): void
+    {
+        if ($sale->isVoid()) {
+            throw new RuntimeException('Transaksi ini sudah dibatalkan');
+        }
+    }
+
+    private function cleanNote(mixed $note): ?string
+    {
+        return is_string($note) ? (mb_substr(trim($note), 0, 300) ?: null) : null;
+    }
+
+    /** Transaksi offline sudah terjadi: jadwal yang rusak diabaikan, jangan sampai transaksinya ditolak. */
+    private function parseDelivery(mixed $value, bool $lenient = false): ?Carbon
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+        if (is_string($value) && preg_match('/^20\d{2}-/', $value) && Carbon::canBeCreatedFromFormat($value, 'Y-m-d H:i')) {
+            $at = Carbon::createFromFormat('Y-m-d H:i', $value)->startOfMinute();
+            // 31 Februari diam-diam jadi 3 Maret: tolak, jangan digeser
+            if ($at->format('Y-m-d H:i') === $value) {
+                return $at;
+            }
+        }
+        if ($lenient) {
+            return null;
+        }
+        throw new RuntimeException('Tanggal atau jam kirim tidak valid');
     }
 
     /**

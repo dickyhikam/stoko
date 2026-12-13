@@ -2,10 +2,7 @@
      Gambar & PDF dibuat di browser dari elemen #invoice (SVG foreignObject -> canvas), tanpa library:
      karena itu semua gaya invoice ada di <style id="invoice-css"> dan gambar memakai data URI. --}}
 @php
-    $rp = fn ($v) => 'Rp'.number_format((int) $v, 0, ',', '.');
-    $billTo = $sale->customer?->name ?: ($sale->customer_label ?: 'Pelanggan umum');
     $fileBase = 'invoice-'.preg_replace('/[^A-Za-z0-9_-]/', '-', $sale->invoice_number);
-    $footer = trim((string) ($tenant->receipt_footer ?? ''));
 @endphp
 <!DOCTYPE html>
 <html lang="id">
@@ -16,55 +13,7 @@
     <meta name="theme-color" content="#e9ece4">
     <style id="invoice-css">
         * { box-sizing: border-box; }
-        .invoice {
-            --ink: #0c2629; --muted: #5d6b6c; --line: #e3e6df; --soft: #f1f3ec;
-            width: 100%; max-width: 560px; margin: 0 auto; background: #fff; color: var(--ink);
-            border-radius: 18px; overflow: hidden; border: 1px solid var(--line);
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-            font-size: 13px; line-height: 1.45;
-            -webkit-print-color-adjust: exact; print-color-adjust: exact;
-        }
-        .invoice .head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 22px; background: var(--soft); border-bottom: 1px solid var(--line); }
-        .invoice .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
-        .invoice .logo { max-height: 56px; max-width: 150px; object-fit: contain; display: block; }
-        .invoice .mark { width: 44px; height: 44px; border-radius: 12px; background: var(--ink); color: #cdf065; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 20px; flex-shrink: 0; }
-        .invoice .shop { font-weight: 800; font-size: 17px; letter-spacing: -.01em; line-height: 1.2; }
-        .invoice .shop-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
-        .invoice .title { font-size: 13px; font-weight: 700; letter-spacing: .28em; flex-shrink: 0; }
-        .invoice .body { padding: 20px 22px 8px; }
-        .invoice .parties { display: flex; justify-content: space-between; gap: 16px; }
-        .invoice .label { font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-        .invoice .strong { font-weight: 700; font-size: 14px; margin-top: 6px; word-break: break-word; }
-        .invoice .small { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
-        .invoice .right { text-align: right; }
-        .invoice .pill { display: inline-block; margin-top: 18px; padding: 6px 14px; border-radius: 999px; border: 1.5px solid; font-weight: 700; font-size: 12px; letter-spacing: .02em; }
-        .invoice .pill.green { color: #1f7a4d; border-color: #1f7a4d; background: #eefaf3; }
-        .invoice .pill.amber { color: #a15c00; border-color: #d98e1f; background: #fff7e8; }
-        .invoice .pill.red { color: #b4232c; border-color: #d9434c; background: #fff0f1; }
-        .invoice .meta { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 11.5px; color: var(--muted); }
-        .invoice .meta b { color: var(--ink); font-weight: 600; }
-        .invoice .void { margin-top: 14px; padding: 10px 12px; border-radius: 10px; background: #fff0f1; color: #b4232c; font-size: 12px; }
-        .invoice table { width: 100%; border-collapse: collapse; margin-top: 18px; }
-        .invoice th { background: var(--soft); text-align: right; font-size: 11.5px; font-weight: 700; padding: 10px 8px; border-bottom: 2px solid var(--line); white-space: nowrap; }
-        .invoice th:first-child, .invoice td:first-child { text-align: left; }
-        .invoice td { text-align: right; padding: 11px 8px; vertical-align: top; border-bottom: 1px solid var(--line); font-size: 12.5px; white-space: nowrap; }
-        .invoice td:first-child { white-space: normal; word-break: break-word; }
-        .invoice td.qty, .invoice th.qty { text-align: center; }
-        .invoice .note { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }
-        .invoice .group td { background: #fafbf8; font-size: 11px; font-weight: 700; color: var(--muted); padding: 6px 8px; }
-        .invoice .sum { margin: 14px 0 0 auto; width: 100%; max-width: 360px; }
-        .invoice .row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 7px 0; }
-        .invoice .row .k { font-size: 11px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
-        .invoice .row .v { font-weight: 700; font-size: 14px; white-space: nowrap; }
-        .invoice .row .v.due { color: #a15c00; }
-        .invoice .total { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 8px 0; padding: 16px 18px; background: var(--ink); color: #fff; border-radius: 4px; }
-        .invoice .total .k { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; }
-        .invoice .total .v { font-size: 21px; font-weight: 800; white-space: nowrap; }
-        .invoice .foot { margin: 18px 22px 0; padding: 16px 0 20px; border-top: 1px solid var(--line); text-align: center; font-size: 12.5px; }
-        .invoice .foot .msg { white-space: pre-line; }
-        .invoice .qr { width: 96px; height: 96px; margin: 12px auto 4px; }
-        .invoice .qr svg { width: 100%; height: 100%; display: block; }
-        .invoice .made { margin-top: 10px; font-size: 10.5px; color: var(--muted); }
+        @include('receipts.partials.invoice-style')
 
         /* ===== Layar saja ===== */
         @media screen {
@@ -105,107 +54,7 @@
     </div>
 
     <main class="stage">
-    <div class="invoice" id="invoice">
-        <div class="head">
-            <div class="brand">
-                @if($logo)
-                    <img class="logo" src="{{ $logo }}" alt="{{ $tenant->name }}">
-                @else
-                    <div class="mark">{{ mb_strtoupper(mb_substr($tenant->name, 0, 1)) }}</div>
-                @endif
-                <div style="min-width: 0;">
-                    @unless($logo)<div class="shop">{{ $tenant->name }}</div>@endunless
-                    @if($receipt['header_note'] !== '')<div class="shop-sub">{{ $receipt['header_note'] }}</div>@endif
-                    @if($receipt['show_address'] && $tenant->address)<div class="shop-sub">{{ $tenant->address }}</div>@endif
-                    @if($receipt['show_phone'] && $tenant->phone)<div class="shop-sub">{{ $tenant->phone }}</div>@endif
-                </div>
-            </div>
-            <div class="title">INVOICE</div>
-        </div>
-
-        <div class="body">
-            <div class="parties">
-                <div>
-                    <div class="label">Ditagihkan kepada</div>
-                    <div class="strong">{{ $billTo }}</div>
-                    @if($sale->customer?->phone)<div class="small">{{ $sale->customer->phone }}</div>@endif
-                </div>
-                <div class="right">
-                    <div class="label">Nomor invoice</div>
-                    <div class="strong">{{ $sale->invoice_number }}</div>
-                    <div class="small">Tanggal: {{ $sale->created_at->translatedFormat('d M Y, H:i') }}</div>
-                </div>
-            </div>
-
-            <span class="pill {{ $bill['tone'] }}">{{ $bill['label'] }}</span>
-
-            <div class="meta">
-                @if($sale->orderLabel())<span>{{ $sale->orderLabel() }}@if($sale->customer_label && $sale->customer) · <b>{{ $sale->customer_label }}</b>@endif</span>@endif
-                @if($receipt['show_cashier'] && $sale->user)<span>Kasir: <b>{{ $sale->user->name }}</b></span>@endif
-                @unless($sale->isOpen())<span>Pembayaran: <b>{{ \App\Models\Sale::paymentLabel($sale->payment_method) }}</b></span>@endunless
-            </div>
-
-            @if($sale->isVoid())
-                <div class="void"><b>Transaksi dibatalkan.</b>@if($sale->void_reason) Alasan: {{ $sale->void_reason }}@endif</div>
-            @endif
-
-            <table>
-                <thead>
-                    <tr><th>Produk</th><th class="qty">Qty</th><th>Harga</th><th>Jumlah</th></tr>
-                </thead>
-                <tbody>
-                    @foreach(\App\Support\ReceiptText::groups($sale) as $groupNo => $items)
-                        @if($groupNo > 0)
-                            <tr class="group"><td colspan="4">Mangkuk {{ $groupNo }}</td></tr>
-                        @endif
-                        @foreach($items as $item)
-                            <tr>
-                                <td>
-                                    {{ $item->product_name }}
-                                    @foreach($item->modifiers as $m)
-                                        <span class="note">+ {{ $m->name }}{{ $m->quantity > 1 ? ' ×'.$m->quantity : '' }}</span>
-                                    @endforeach
-                                    @if($item->note)<span class="note">Catatan: {{ $item->note }}</span>@endif
-                                </td>
-                                <td class="qty">{{ $item->quantity }}</td>
-                                <td>{{ $rp($item->selling_price) }}</td>
-                                <td>{{ $rp($item->subtotal) }}</td>
-                            </tr>
-                        @endforeach
-                    @endforeach
-                </tbody>
-            </table>
-
-            <div class="sum">
-                <div class="row"><span class="k">Subtotal</span><span class="v">{{ $rp($sale->subtotal_amount ?: $sale->total_amount) }}</span></div>
-                @if(($sale->discount_amount ?? 0) > 0)
-                    <div class="row"><span class="k">Diskon{{ $sale->discount_note ? ' ('.$sale->discount_note.')' : '' }}</span><span class="v">-{{ $rp($sale->discount_amount) }}</span></div>
-                @endif
-                <div class="total"><span class="k">Total tagihan</span><span class="v">{{ $rp($sale->total_amount) }}</span></div>
-                @unless($sale->isVoid())
-                    <div class="row"><span class="k">Sudah dibayar</span><span class="v">{{ $rp($bill['paid']) }}</span></div>
-                    @if($sale->change_amount > 0)
-                        <div class="row"><span class="k">Kembalian</span><span class="v">{{ $rp($sale->change_amount) }}</span></div>
-                    @endif
-                    <div class="row"><span class="k">Sisa tagihan</span><span class="v {{ $bill['due'] > 0 ? 'due' : '' }}">{{ $rp($bill['due']) }}</span></div>
-                    @if($receipt['show_customer'] && $sale->customer && $sale->points_earned > 0)
-                        <div class="row"><span class="k">Poin didapat</span><span class="v">+{{ number_format($sale->points_earned, 0, ',', '.') }}</span></div>
-                    @endif
-                @endunless
-            </div>
-        </div>
-
-        <div class="foot">
-            <div class="msg">{{ $footer !== '' ? $footer : 'Terima kasih sudah belanja di '.$tenant->name }}</div>
-            @if($qrSvg)
-                <div class="qr">{!! $qrSvg !!}</div>
-                @if($receipt['qr_label'] !== '')<div class="small">{{ $receipt['qr_label'] }}</div>@endif
-            @endif
-            @unless(\App\Support\PlanLimits::can($tenant, 'clean_receipt'))
-                <div class="made">Dibuat dengan Tosellba · tosellba.com</div>
-            @endunless
-        </div>
-    </div>
+    @include('receipts.partials.invoice-body')
     <p class="status" id="status" role="status"></p>
     </main>
 

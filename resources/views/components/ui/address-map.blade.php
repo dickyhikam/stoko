@@ -15,7 +15,7 @@
         <span class="text-[13px] font-semibold">{{ $label }} @if($optional)<span class="text-forest-900/40 font-normal">(opsional)</span>@endif</span>
         <textarea wire:model.blur="{{ $model }}" rows="2" maxlength="200" placeholder="{{ $placeholder }}"
                   class="mt-1.5 block w-full rounded-2xl border-forest-900/10 bg-white text-[14px] focus:border-forest-700 focus:ring-zest/50 resize-none"></textarea>
-        @error($model) <span class="text-rose-600 text-xs">{{ $message }}</span> @enderror
+        @error($model) <span data-error="{{ $model }}" class="text-rose-600 text-xs">{{ $message }}</span> @enderror
     </label>
 
     <div class="rounded-2xl border border-forest-900/10 bg-white overflow-hidden">

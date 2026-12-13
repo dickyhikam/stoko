@@ -59,7 +59,7 @@ class PlanLimits
     /** Lama trial untuk toko baru (hari). */
     public static function trialDays(): int
     {
-        return (int) (Site::get('plans')['trial_days'] ?? null ?: config('plans.trial_days', 14));
+        return Site::trialDays();
     }
 
     /**

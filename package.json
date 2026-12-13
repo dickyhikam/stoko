@@ -5,6 +5,7 @@
     "scripts": {
         "build": "vite build",
         "dev": "vite",
+        "guide:shots": "node scripts/guide-shots.mjs",
         "vendor:mediapipe": "mkdir -p public/vendor/mediapipe/wasm && cp node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_internal.* node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_nosimd_internal.* public/vendor/mediapipe/wasm/"
     },
     "devDependencies": {

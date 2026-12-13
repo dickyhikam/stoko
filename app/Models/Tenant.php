@@ -13,7 +13,7 @@ class Tenant extends Model
     use HasFactory;
 
     protected $fillable = [
-        'name', 'slug', 'business_type', 'owner_user_id', 'parent_id', 'phone', 'address', 'latitude', 'longitude', 'receipt_footer', 'receipt_settings', 'receipt_logo_path', 'qris_image_path', 'payment_settings', 'fnb_settings',
+        'name', 'logo_path', 'slug', 'business_type', 'owner_user_id', 'parent_id', 'phone', 'address', 'latitude', 'longitude', 'receipt_footer', 'receipt_settings', 'receipt_logo_path', 'qris_image_path', 'payment_settings', 'fnb_settings', 'startup_capital',
         'subscription_plan', 'subscription_status',
         'trial_ends_at', 'subscription_ends_at',
     ];
@@ -26,6 +26,7 @@ class Tenant extends Model
         'receipt_settings'     => 'array',
         'payment_settings'     => 'array',
         'fnb_settings'         => 'array',
+        'startup_capital'      => 'integer',
     ];
 
     public function owner(): BelongsTo

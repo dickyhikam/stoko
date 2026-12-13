@@ -128,6 +128,13 @@ class extends Component
                                     @endforeach
                                 </ul>
 
+                                @if($o->delivery_at)
+                                    <p class="mt-2.5 flex items-center gap-1.5 text-[12px] font-semibold text-forest-900/70"><x-icon name="truck" class="w-4 h-4" /> Kirim {{ $o->delivery_at->translatedFormat('j M, H:i') }}</p>
+                                @endif
+                                @if($o->order_note)
+                                    <p class="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-[12px] font-semibold text-amber-800 whitespace-pre-line break-words">{{ $o->order_note }}</p>
+                                @endif
+
                                 <button type="button" wire:sort:ignore wire:click="advance({{ $o->id }})" wire:loading.attr="disabled"
                                         class="mt-3 w-full h-11 rounded-full text-[14px] font-semibold transition disabled:opacity-40
                                                {{ $status === 'ready' ? 'bg-forest-900 text-white' : 'bg-zest text-forest-900' }}">

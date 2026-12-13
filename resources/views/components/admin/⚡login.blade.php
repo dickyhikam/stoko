@@ -64,7 +64,7 @@ class extends Component
         <p class="mt-2 text-[15px] text-forest-900/55">Khusus tim internal Tosellba.</p>
     </div>
 
-    <form wire:submit="submit" class="mt-8 space-y-5">
+    <form novalidate wire:submit="submit" class="mt-8 space-y-5">
         <label class="auth-anim auth-anim-2 block">
             <span class="text-[13px] font-semibold text-forest-900/80">Email<x-ui.req /></span>
             <div class="relative mt-1.5">
@@ -73,7 +73,7 @@ class extends Component
                        placeholder="nama@tosellba.com"
                        class="auth-input pl-12">
             </div>
-            @error('email') <span class="text-rose-600 text-[13px] mt-1.5 block">{{ $message }}</span> @enderror
+            @error('email') <span data-error="email" class="text-rose-600 text-[13px] mt-1.5 block">{{ $message }}</span> @enderror
         </label>
 
         <label class="auth-anim auth-anim-3 block">
@@ -81,7 +81,7 @@ class extends Component
             <div class="mt-1.5">
                 <x-ui.password-input wireModel="password" autocomplete="current-password" placeholder="••••••••" class="auth-input" />
             </div>
-            @error('password') <span class="text-rose-600 text-[13px] mt-1.5 block">{{ $message }}</span> @enderror
+            @error('password') <span data-error="password" class="text-rose-600 text-[13px] mt-1.5 block">{{ $message }}</span> @enderror
         </label>
 
         <button type="submit"

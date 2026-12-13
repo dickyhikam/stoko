@@ -96,6 +96,8 @@ class CashierSyncController extends Controller
                     'channel'         => $channel,
                     'customer_id'     => $entry['customer_id'] ?? null,
                     'redeem_points'   => $later || $channel ? 0 : (int) ($entry['redeem_points'] ?? 0),
+                    'order_note'      => $entry['order_note'] ?? null,
+                    'delivery_at'     => $entry['delivery_at'] ?? null,
                     'kitchen'         => BusinessType::allows('order_board'),
                     'client_uuid'     => $uuid,
                     'offline'         => $offline,

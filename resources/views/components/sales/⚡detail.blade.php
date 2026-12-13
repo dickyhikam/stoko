@@ -21,6 +21,13 @@ class extends Component
     public bool $showVoid = false;
     public string $voidReason = '';
 
+    // Pengiriman & catatan pesanan (semua peran yang bisa membuka transaksi ini)
+    public bool $editInfo = false;
+    public bool $deliver = false;
+    public ?string $deliveryDate = null;
+    public string $deliveryTime = '09:00';
+    public string $orderNote = '';
+
     public function mount(int $id): void
     {
         // findOrFail otomatis tenant-scoped via BelongsToTenant
@@ -49,6 +56,47 @@ class extends Component
         $this->sale = Sale::with(['items.modifiers', 'user', 'customer', 'voidedBy'])->findOrFail($this->sale->id);
         $this->reset(['showVoid', 'voidReason']);
         $this->dispatch('toast', message: 'Transaksi dibatalkan');
+    }
+
+    public function startEditInfo(): void
+    {
+        $at = $this->sale->delivery_at;
+        $this->deliver = (bool) $at;
+        $this->deliveryDate = $at?->format('Y-m-d');
+        $this->deliveryTime = $at?->format('H:i') ?? '09:00';
+        $this->orderNote = (string) $this->sale->order_note;
+        $this->resetErrorBag();
+        $this->editInfo = true;
+    }
+
+    public function saveInfo(SaleService $service): void
+    {
+        $this->validate([
+            'deliveryDate' => [$this->deliver ? 'required' : 'nullable', 'date_format:Y-m-d'],
+            'deliveryTime' => [$this->deliver ? 'required' : 'nullable', 'date_format:H:i'],
+            'orderNote'    => ['nullable', 'string', 'max:300'],
+        ], [], ['deliveryDate' => 'Tanggal kirim', 'deliveryTime' => 'Jam kirim', 'orderNote' => 'Catatan']);
+
+        try {
+            $service->updateOrderInfo($this->sale, $this->orderNote, $this->deliver ? $this->deliveryDate.' '.$this->deliveryTime : null);
+        } catch (\RuntimeException $e) {
+            $this->addError('deliveryDate', $e->getMessage());
+            return;
+        }
+
+        $this->editInfo = false;
+        $this->dispatch('toast', message: 'Pengiriman & catatan tersimpan');
+    }
+
+    public function setDelivery(SaleService $service, string $status): void
+    {
+        try {
+            $service->setDeliveryStatus($this->sale, $status);
+        } catch (\RuntimeException $e) {
+            $this->dispatch('toast', message: $e->getMessage(), type: 'warning');
+            return;
+        }
+        $this->dispatch('toast', message: 'Status kirim: '.$this->sale->deliveryLabel());
     }
 
     public function with(): array
@@ -290,6 +338,63 @@ class extends Component
                 @endif
             </section>
 
+            {{-- Pengiriman & catatan: tampil di invoice pelanggan --}}
+            @if(! $sale->isVoid() || $sale->delivery_at || $sale->order_note)
+                <section class="enter-rise [--d:150ms] rounded-[24px] bg-white border border-forest-900/5 p-5">
+                    <div class="flex items-center justify-between gap-3">
+                        <h2 class="text-[16px] font-bold">Pengiriman & catatan</h2>
+                        @if(! $sale->isVoid() && ! $editInfo)
+                            <button type="button" wire:click="startEditInfo" class="h-8 px-3 rounded-full bg-canvas hover:bg-forest-900/[0.06] text-[12px] font-semibold transition">{{ $sale->delivery_at || $sale->order_note ? 'Ubah' : 'Isi' }}</button>
+                        @endif
+                    </div>
+
+                    @if($editInfo && ! $sale->isVoid())
+                        <form novalidate wire:submit="saveInfo" class="mt-3 space-y-3">
+                            <label class="flex items-center justify-between gap-3 cursor-pointer">
+                                <span class="text-[14px] font-semibold">Pesanan dikirim</span>
+                                <span class="relative shrink-0">
+                                    <input type="checkbox" wire:model="deliver" class="peer sr-only">
+                                    <span class="block w-11 h-6 rounded-full bg-forest-900/15 peer-checked:bg-forest-900 transition-colors peer-focus-visible:ring-4 peer-focus-visible:ring-zest/50"></span>
+                                    <span class="absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5 peer-checked:bg-zest"></span>
+                                </span>
+                            </label>
+                            <div x-data x-show="$wire.deliver" x-cloak class="grid grid-cols-[minmax(0,1fr)_7rem] gap-2">
+                                <x-ui.date wire:model="deliveryDate" placeholder="Tanggal kirim" ariaLabel="Tanggal kirim" class="!h-11 !px-3 !text-[14px]" />
+                                <input type="time" wire:model="deliveryTime" aria-label="Jam kirim" class="w-full h-11 px-2.5 rounded-xl border-forest-900/10 bg-white text-[14px] focus:border-forest-900 focus:ring-4 focus:ring-zest/50">
+                            </div>
+                            @error('deliveryDate') <span data-error="deliveryDate" class="text-rose-600 text-xs font-medium block">{{ $message }}</span> @enderror
+                            @error('deliveryTime') <span data-error="deliveryTime" class="text-rose-600 text-xs font-medium block">{{ $message }}</span> @enderror
+                            <label class="block">
+                                <span class="text-[13px] font-semibold text-forest-900/80">Catatan pesanan</span>
+                                <textarea wire:model="orderNote" rows="3" maxlength="300" placeholder="Mis. es dipisah, kirim ke lobi"
+                                          class="mt-1 block w-full rounded-xl border-forest-900/10 bg-white text-[14px] focus:border-forest-900 focus:ring-4 focus:ring-zest/50"></textarea>
+                            </label>
+                            @error('orderNote') <span data-error="orderNote" class="text-rose-600 text-xs font-medium block">{{ $message }}</span> @enderror
+                            <div class="flex gap-2">
+                                <button type="button" wire:click="$set('editInfo', false)" class="tap flex-1 h-11 rounded-full bg-canvas hover:bg-forest-900/[0.06] transition font-semibold text-[14px]">Batal</button>
+                                <button type="submit" wire:loading.attr="disabled" wire:target="saveInfo" class="tap flex-1 h-11 rounded-full bg-forest-900 hover:bg-forest-800 text-white font-semibold text-[14px] disabled:opacity-60 transition">Simpan</button>
+                            </div>
+                        </form>
+                    @else
+                        @if($sale->delivery_at)
+                            <div class="mt-3 flex items-center gap-2 text-[14px] font-semibold"><x-icon name="truck" class="w-[18px] h-[18px] text-forest-900/45" /> {{ $sale->delivery_at->translatedFormat('l, j M Y · H:i') }}</div>
+                            <div class="mt-3 grid grid-cols-2 gap-1.5" role="group" aria-label="Status kirim">
+                                @foreach(\App\Models\Sale::DELIVERY as $key => $label)
+                                    <button type="button" wire:click="setDelivery('{{ $key }}')" wire:loading.attr="disabled" wire:target="setDelivery" @disabled($sale->isVoid()) aria-pressed="{{ $sale->delivery_status === $key ? 'true' : 'false' }}"
+                                            class="h-10 rounded-xl text-[13px] font-semibold transition {{ $sale->delivery_status === $key ? 'bg-forest-900 text-zest' : 'bg-canvas text-forest-900/60 hover:text-forest-900' }}">{{ $label }}</button>
+                                @endforeach
+                            </div>
+                        @endif
+                        @if($sale->order_note)
+                            <p class="mt-3 rounded-2xl bg-canvas px-4 py-3 text-[13px] whitespace-pre-line break-words">{{ $sale->order_note }}</p>
+                        @endif
+                        @unless($sale->delivery_at || $sale->order_note)
+                            <p class="mt-1 text-[13px] text-forest-900/50">Belum ada. Kalau diisi, ikut tampil di invoice pelanggan.</p>
+                        @endunless
+                    @endif
+                </section>
+            @endif
+
             {{-- Estimasi untung — hanya owner/admin --}}
             {{-- Disembunyikan kalau harga modal belum diisi (umum di menu F&B) — angkanya akan sama dengan total --}}
             @if($canSeeProfit && $sale->items->sum('purchase_price') > 0)
@@ -332,7 +437,7 @@ class extends Component
                     <span class="text-[13px] font-semibold text-forest-900/80">Alasan<x-ui.req /></span>
                     <input type="text" wire:model="voidReason" maxlength="200" placeholder="Mis. salah input menu"
                            class="mt-1 block w-full h-12 rounded-xl border-forest-900/10 bg-white text-[15px] focus:border-rose-500 focus:ring-4 focus:ring-rose-100">
-                    @error('voidReason') <span class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
+                    @error('voidReason') <span data-error="voidReason" class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
                 </label>
                 <div class="mt-4 flex gap-2">
                     <button type="button" wire:click="$set('showVoid', false)" class="tap flex-1 h-12 rounded-full bg-canvas hover:bg-forest-900/[0.06] transition font-semibold text-[14px]">Kembali</button>

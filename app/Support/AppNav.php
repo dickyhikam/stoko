@@ -42,6 +42,7 @@ class AppNav
             // Grup sendiri (bukan di bawah Penjualan) supaya laporan langsung kelihatan
             $groups[] = ['key' => 'reports', 'title' => 'Laporan', 'icon' => 'chart', 'route' => null, 'items' => $only([
                 $item('reports', 'Penjualan & laba'),
+                $owner ? $item('reports.analysis', 'Analisa usaha', [], 'business_analysis') : null,
                 $owner && $groupSize > 1 ? $item('reports.branches', 'Semua cabang') : null,
             ])];
 
@@ -72,7 +73,7 @@ class AppNav
         if ($owner) {
             $groups[] = ['key' => 'settings', 'title' => 'Pengaturan', 'icon' => 'settings', 'route' => null, 'items' => [
                 $item('more.settings', 'Profil '.strtolower(BusinessType::term('store'))),
-                $item('more.receipt', 'Tampilan struk', [], 'custom_receipt'),
+                $item('more.receipt', 'Struk & invoice', [], 'custom_receipt'),
                 $item('more.users', 'Kasir & admin'),
                 $item('more.plan', 'Paket langganan'),
                 $item('billing.history', 'Riwayat pembayaran'),
@@ -94,7 +95,7 @@ class AppNav
     public static function activeGroup(array $groups): ?array
     {
         foreach ($groups as $g) {
-            if (($g['route'] && request()->routeIs($g['route'])) || collect($g['items'])->contains(fn ($i) => self::isActive($i))) {
+            if (($g['route'] && request()->routeIs($g['route'], $g['route'].'.*')) || collect($g['items'])->contains(fn ($i) => self::isActive($i))) {
                 return $g;
             }
         }

@@ -102,6 +102,8 @@ class extends Component
                     <x-icon name="sparkles" class="w-3.5 h-3.5" /> Selamanya
                 @elseif($subEnd)
                     <x-icon name="calendar" class="w-3.5 h-3.5" /> Sampai {{ $subEnd->translatedFormat('j M Y') }}
+                @else
+                    <x-icon name="sparkles" class="w-3.5 h-3.5" /> Tanpa batas waktu
                 @endif
             </span>
         </div>

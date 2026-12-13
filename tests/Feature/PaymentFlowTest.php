@@ -27,7 +27,7 @@ class PaymentFlowTest extends TestCase
 
         $this->assertSame('pending', $payment->status);
         $this->assertSame('lengkap', $payment->plan);
-        $this->assertSame(35000, $payment->amount); // harga perkenalan (promo s.d. 31 Des 2026)
+        $this->assertSame(35000, $payment->amount); // harga perkenalan (promo s.d. 28 Feb 2027)
         $this->assertSame($tenant->id, $payment->tenant_id);
         $this->assertStringStartsWith('ORD-', $payment->order_id);
     }

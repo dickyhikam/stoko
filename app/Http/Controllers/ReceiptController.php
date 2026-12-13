@@ -56,7 +56,7 @@ class ReceiptController extends Controller
     }
 
     /**
-     * Status bayar untuk invoice: label, warna, sudah dibayar & sisa tagihan.
+     * Status bayar untuk invoice: label (+ status kirim kalau ada), warna, sudah dibayar & sisa tagihan.
      *
      * @return array{label: string, tone: string, paid: int, due: int}
      */
@@ -67,14 +67,18 @@ class ReceiptController extends Controller
         if ($sale->isVoid()) {
             return ['label' => 'DIBATALKAN', 'tone' => 'red', 'paid' => 0, 'due' => 0];
         }
+        // Pesanan kirim: "LUNAS · Siap dikirim · 12 Des 2026" (tanggal = saat status kirim terakhir diubah)
+        $delivery = $sale->deliveryLabel();
+        $suffix = $delivery ? ' · '.$delivery.' · '.($sale->delivery_status_at ?? $sale->created_at)->translatedFormat('d M Y') : '';
+
         if ($sale->isOpen()) {
-            return ['label' => 'BELUM DIBAYAR', 'tone' => 'amber', 'paid' => 0, 'due' => $total];
+            return ['label' => 'BELUM DIBAYAR'.$suffix, 'tone' => 'amber', 'paid' => 0, 'due' => $total];
         }
 
         $due = $sale->is_paid_off ? 0 : max(0, (int) $sale->debt_amount);
         $label = $due > 0
-            ? 'BELUM LUNAS'
-            : 'LUNAS · '.($sale->paid_at ?? $sale->created_at)->translatedFormat('d M Y');
+            ? 'BELUM LUNAS'.$suffix
+            : 'LUNAS'.($suffix ?: ' · '.($sale->paid_at ?? $sale->created_at)->translatedFormat('d M Y'));
 
         return ['label' => $label, 'tone' => $due > 0 ? 'amber' : 'green', 'paid' => $total - $due, 'due' => $due];
     }
@@ -82,8 +86,8 @@ class ReceiptController extends Controller
     /** Logo struk sebagai data URI: gambar dari halaman bisa dijadikan PNG/PDF tanpa ambil file lain. */
     private static function logoDataUri(Tenant $tenant): ?string
     {
-        $path = $tenant->receipt_logo_path;
-        if (! ReceiptSettings::allowed($tenant) || ! $path || ! Storage::disk('public')->exists($path)) {
+        $path = ReceiptSettings::printedLogoPath($tenant);
+        if (! $path || ! Storage::disk('public')->exists($path)) {
             return null;
         }
 

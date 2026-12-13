@@ -106,4 +106,43 @@ class ImportProductsTest extends TestCase
 
         $this->assertSame(499, Product::count());
     }
+
+    public function test_judul_kolom_indonesia_titik_koma_dan_harga_bertitik_terbaca(): void
+    {
+        [$user] = $this->makeUserWithTenant('owner');
+
+        // Simpanan Excel berbahasa Indonesia: dipisah titik koma, ada BOM, harga bertitik
+        $csv = "\xEF\xBB\xBFNama;Satuan;Harga Beli;Harga Jual;Stok;Kategori\n";
+        $csv .= "Beras 5 kg;karung;62.000;Rp 70.000;1.200;Sembako\n";
+        $csv .= "Gula;kg;\"16500,00\";17500;24;\n";
+        $csv .= "Salah;pcs;murah;1000;1;\n";
+
+        $rows = Livewire::actingAs($user)->test('products.import')->set('file', $this->fakeUpload($csv))
+            ->assertSee('2 barang siap diimport')->assertSee('Harga beli bukan angka (Salah)')->get('rows');
+        $this->assertSame([[62000, 70000, 1200, 'Sembako'], [16500, 17500, 24, null]], array_map(fn ($r) => [$r['purchase_price'], $r['selling_price'], $r['stock'], $r['category']], $rows));
+    }
+
+    public function test_contoh_file_bisa_langsung_diimport(): void
+    {
+        foreach (['retail' => [3, 50, true], 'fnb' => [3, 0, false]] as $type => [$count, $stock, $tracked]) {
+            [$user, $tenant] = $this->makeUserWithTenant('owner');
+            $tenant->update(['business_type' => $type]);
+            $c = Livewire::actingAs($user)->test('products.import');
+            $csv = base64_decode($c->call('downloadTemplate')->effects['download']['content']);
+            $this->assertStringStartsWith('Nama,', $csv);
+
+            $c->set('file', $this->fakeUpload($csv))->assertSet('errors_list', [])->call('commit')->assertRedirect(route('products'));
+            $first = Product::orderBy('id')->first();
+            $this->assertSame([$count, $stock, $tracked], [Product::count(), $first->stock, $first->track_stock]);   // menu warung tidak langsung "habis"
+        }
+    }
+
+    public function test_kolom_wajib_yang_hilang_disebutkan_dan_file_bukan_csv_diberi_petunjuk(): void
+    {
+        [$user] = $this->makeUserWithTenant('owner');
+        Livewire::actingAs($user)->test('products.import')
+            ->set('file', $this->fakeUpload("Nama,Harga jual\nBeras,70000\n"))->assertSee('"Harga beli", "Stok"')
+            ->set('file', \Illuminate\Http\UploadedFile::fake()->create('daftar.xlsx', 20, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'))
+            ->assertHasErrors('file')->assertSee('Simpan sebagai');
+    }
 }

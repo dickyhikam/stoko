@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Models\BusinessCost;
 use App\Models\Admin;
 use App\Models\AdminActivityLog;
 use App\Models\CashierShift;
@@ -25,6 +26,7 @@ use App\Services\RecipeService;
 use App\Services\SaleService;
 use App\Services\ShiftService;
 use App\Support\BusinessType;
+use App\Support\KitchenLibrary;
 use App\Support\TenantContext;
 use Database\Seeders\Demo\Catalog;
 use Database\Seeders\Demo\Simulator;
@@ -43,8 +45,9 @@ use RuntimeException;
  */
 class DatabaseSeeder extends Seeder
 {
-    private Carbon $now;
-    private Admin $admin;
+    protected Carbon $now;
+    protected Admin $admin;
+    protected string $password = 'password';
 
     public function run(): void
     {
@@ -71,28 +74,28 @@ class DatabaseSeeder extends Seeder
         }
     }
 
-    private function ago(int $days, int $hour = 9, int $minute = 0): Carbon
+    protected function ago(int $days, int $hour = 9, int $minute = 0): Carbon
     {
         return $this->now->copy()->subDays($days)->setTime($hour, $minute);
     }
 
-    private function admins(): void
+    protected function admins(): void
     {
         Simulator::at($this->ago(200));
         $this->admin = Admin::create(['name' => 'Super Admin Tosellba', 'email' => 'admin@stoko.test', 'password' => 'password']);
         Admin::create(['name' => 'Nadia Putri (Support)', 'email' => 'support@stoko.test', 'password' => 'password']);
     }
 
-    private function user(string $name, string $email, ?string $phone, Carbon $at): User
+    protected function user(string $name, string $email, ?string $phone, Carbon $at): User
     {
         Simulator::at($at);
-        $u = User::create(['name' => $name, 'email' => $email, 'phone' => $phone, 'password' => 'password']);
+        $u = User::create(['name' => $name, 'email' => $email, 'phone' => $phone, 'password' => $this->password]);
         $u->forceFill(['email_verified_at' => $at])->save();
 
         return $u;
     }
 
-    private function store(User $owner, array $data, Carbon $at, int $trialDays = 14): Tenant
+    protected function store(User $owner, array $data, Carbon $at, int $trialDays = 14): Tenant
     {
         Simulator::at($at);
         $tenant = Tenant::create($data + [
@@ -108,14 +111,14 @@ class DatabaseSeeder extends Seeder
         return $tenant;
     }
 
-    private function staff(Tenant $tenant, User $user, string $role): void
+    protected function staff(Tenant $tenant, User $user, string $role): void
     {
         TenantUser::create(['tenant_id' => $tenant->id, 'user_id' => $user->id, 'role' => $role]);
         $user->forceFill(['current_tenant_id' => $user->current_tenant_id ?? $tenant->id])->save();
     }
 
     /** Pembayaran langganan bulanan lewat PaymentService (masa aktif ikut diperpanjang). */
-    private function pay(Tenant $tenant, array $daysAgo): void
+    protected function pay(Tenant $tenant, array $daysAgo): void
     {
         TenantContext::clear();
         foreach ($daysAgo as $d) {
@@ -135,7 +138,7 @@ class DatabaseSeeder extends Seeder
     }
 
     /** Barang toko kelontong dari katalog. $only = indeks katalog yang dijual (null = semua). */
-    private function retailCatalog(Simulator $sim, ?array $only = null, int $jitter = 0, array $neglect = []): void
+    protected function retailCatalog(Simulator $sim, ?array $only = null, int $jitter = 0, array $neglect = []): void
     {
         TenantContext::set($sim->tenant, 'owner');
         $categories = [];
@@ -171,10 +174,35 @@ class DatabaseSeeder extends Seeder
         }
     }
 
-    /** Menu F&B: contoh bawaan aplikasi (warung mie/seblak) + HPP supaya laporan untung terisi. */
-    private function sampleMenu(Simulator $sim): void
+    /** Menu F&B: warung mie & seblak + HPP supaya laporan untung terisi. */
+    protected function sampleMenu(Simulator $sim): void
     {
-        BusinessType::seedSample($sim->tenant);
+        TenantContext::set($sim->tenant, 'owner');
+        $groups = [];
+        foreach (Catalog::WARUNG_MODIFIERS as $name => [$required, $max, $options]) {
+            $groups[$name] = ModifierGroup::create([
+                'name' => $name, 'is_required' => $required, 'min_select' => $required ? 1 : 0,
+                'max_select' => $max, 'sort_order' => count($groups),
+            ]);
+            foreach ($options as $i => [$opt, $price]) {
+                $groups[$name]->modifiers()->create(['name' => $opt, 'price' => $price, 'sort_order' => $i]);
+            }
+        }
+        foreach (Catalog::WARUNG_MENU as $cat => $menu) {
+            $category = Category::create([
+                'name' => $cat, 'display_mode' => $cat === Catalog::WARUNG_PRASMANAN ? Category::MODE_PRASMANAN : Category::MODE_GRID,
+            ]);
+            foreach ($menu as [$name, $price, $mods]) {
+                $p = Product::create([
+                    'category_id' => $category->id, 'name' => $name, 'unit' => 'porsi',
+                    'purchase_price' => 0, 'selling_price' => $price, 'stock' => 0, 'track_stock' => false,
+                ]);
+                foreach ($mods as $i => $g) {
+                    $p->modifierGroups()->attach($groups[$g]->id, ['sort_order' => $i]);
+                }
+            }
+        }
+
         $weights = [
             'Mie Ayam' => 10, 'Mie Ayam Bakso' => 8, 'Bakso Urat' => 6, 'Seblak Original' => 9, 'Ayam Geprek' => 9,
             'Es Teh Manis' => 14, 'Jeruk' => 6, 'Kopi Hitam' => 4, 'Nasi Putih' => 6, 'Kerupuk' => 5, 'Telur Ceplok' => 4,
@@ -182,7 +210,7 @@ class DatabaseSeeder extends Seeder
         $this->trackMenu($sim, $weights, 0.4);
     }
 
-    private function coffeeMenu(Simulator $sim): void
+    protected function coffeeMenu(Simulator $sim): void
     {
         TenantContext::set($sim->tenant, 'owner');
         $groups = [];
@@ -214,7 +242,7 @@ class DatabaseSeeder extends Seeder
         $this->trackMenu($sim, $weights, null);
     }
 
-    private function trackMenu(Simulator $sim, array $weights, ?float $hppRatio): void
+    protected function trackMenu(Simulator $sim, array $weights, ?float $hppRatio): void
     {
         TenantContext::set($sim->tenant, 'owner');
         foreach (Product::with(['category', 'modifierGroups.modifiers'])->get() as $p) {
@@ -229,7 +257,7 @@ class DatabaseSeeder extends Seeder
     // Akun demo utama: Pak Madun — toko kelontong + cabang + kedai kopi
     // ---------------------------------------------------------------------------------
 
-    private function tokoBerkah(): void
+    protected function tokoBerkah(): void
     {
         $owner = $this->user('Madun Hidayat', 'owner@toko.test', '0812-3045-7781', $this->ago(122, 20));
         $rizal = $this->user('Rizal Firmansyah', 'rizal@toko.test', '0857-4412-0938', $this->ago(118, 10));
@@ -290,6 +318,7 @@ class DatabaseSeeder extends Seeder
             $this->productId('Minyakita 1 L') => 24,
             $this->productId('Gula Pasir Gulaku 1 kg') => 20,
         ]), 'draft', 'Tunggu konfirmasi harga telur dari UD Makmur');
+        $this->costs($main, ['rent' => [12_000_000, 'year'], 'salary' => [1_800_000, 'month'], 'utilities' => [400_000, 'month'], 'internet' => [150_000, 'month'], 'Kantong plastik' => [50_000, 'week']], 35_000_000);
         $sim->finish();
 
         // Cabang Rungkut: katalog disalin dari pusat (tanpa stok), lalu stok awal sendiri
@@ -351,12 +380,14 @@ class DatabaseSeeder extends Seeder
 
         $ksim = new Simulator($kedai, $owner, [[$fajar, 7, 15], [$sinta, 15, 24]], $this->now);
         $this->coffeeMenu($ksim);
+        $this->sampleRecipes($owner, $this->ago(24, 10));
         $ksim->run($this->ago(23, 0), ['per_day' => [28, 45], 'hours' => 'coffee']);
+        $this->warungRestockHistory($owner, 23);
         $this->shiftHistory($kedai, [[$fajar, 7, 15, 300000], [$sinta, 15, 24, 300000]], 10);
         $ksim->finish();
     }
 
-    private function productId(string $name): ?int
+    protected function productId(string $name): ?int
     {
         return Product::where('name', $name)->value('id');
     }
@@ -365,7 +396,7 @@ class DatabaseSeeder extends Seeder
     // Akun demo F&B: Bu Sri — warung mie & seblak
     // ---------------------------------------------------------------------------------
 
-    private function warungBuSri(): void
+    protected function warungBuSri(): void
     {
         $owner = $this->user('Sri Wahyuni', 'warung@toko.test', '0812-2701-5530', $this->ago(76, 8));
         $tini  = $this->user('Tini Rahmawati', 'kasirwarung@toko.test', '0857-2266-0913', $this->ago(70, 10));
@@ -380,7 +411,7 @@ class DatabaseSeeder extends Seeder
         $sim = new Simulator($tenant, $owner, [[$tini, 11, 21]], $this->now);
         $this->sampleMenu($sim);
         $this->warungOjol();
-        $this->warungRecipes($owner);
+        $this->sampleRecipes($owner, $this->ago(46, 10));
         $sim->addCustomers([
             ['Dimas Pratama', '0812-6620-1145', 'Mahasiswa UGM, mie ayam tiap siang'],
             ['Bu Ratna', '0857-3301-2290', 'Pesan seblak level 5'],
@@ -396,10 +427,25 @@ class DatabaseSeeder extends Seeder
         $this->warungRestockHistory($owner, 45);
         $this->shiftHistory($tenant, [[$tini, 11, 21, 150000]], 21);
         $this->warungTables($tenant, $tini);
+        $this->costs($tenant, ['rent' => [15_000_000, 'year'], 'salary' => [4_000_000, 'month'], 'utilities' => [600_000, 'month'], 'gas' => [800_000, 'month'], 'internet' => [200_000, 'month']], 40_000_000);
         $sim->finish();
     }
 
-    private function loyalty(Tenant $tenant, int $earnPer, int $pointValue, int $minRedeem, Carbon $at): void
+    /**
+     * Biaya rutin & modal awal untuk Analisa usaha.
+     *
+     * @param  array<string, array{0:int, 1:string}>  $costs  [jenis bawaan atau nama biaya => [jumlah, seberapa sering]]
+     */
+    protected function costs(Tenant $tenant, array $costs, int $capital): void
+    {
+        TenantContext::set($tenant, 'owner');
+        $presets = BusinessCost::presets();
+        $items = collect($costs)->map(fn ($c, $k) => ['kind' => isset($presets[$k]) ? $k : 'other', 'name' => $presets[$k] ?? $k, 'amount' => $c[0], 'period' => $c[1]])->values()->all();
+        BusinessCost::updateOrCreate(['month' => $this->now->copy()->subMonthsNoOverflow(2)->format('Y-m')], ['items' => $items]);
+        $tenant->forceFill(['startup_capital' => $capital])->save();
+    }
+
+    protected function loyalty(Tenant $tenant, int $earnPer, int $pointValue, int $minRedeem, Carbon $at): void
     {
         Simulator::at($at);
         TenantContext::set($tenant, 'owner');
@@ -412,7 +458,7 @@ class DatabaseSeeder extends Seeder
      *
      * @param  list<array{0:User,1:int,2:int,3:int}>  $shifts  [kasir, jam mulai, jam selesai, uang awal]
      */
-    private function shiftHistory(Tenant $tenant, array $shifts, int $days): void
+    protected function shiftHistory(Tenant $tenant, array $shifts, int $days): void
     {
         $service = app(ShiftService::class);
         for ($d = $days; $d >= 0; $d--) {
@@ -436,55 +482,19 @@ class DatabaseSeeder extends Seeder
         }
     }
 
-    /** Bahan & resep Warung Bu Sri: HPP tiap menu dari bahan, dipasang sebelum simulasi penjualan. */
-    private function warungRecipes(User $owner): void
+    /**
+     * Bahan, takaran, resep, dan kemasan dari contoh umum (config/fnb_library.php), sama seperti tombol "Isi dari contoh".
+     * Dipasang sebelum simulasi penjualan supaya HPP dan stok bahan ikut berjalan. TenantContext sudah di warung.
+     */
+    protected function sampleRecipes(User $owner, Carbon $at): void
     {
-        Simulator::at($this->ago(46, 10));
+        Simulator::at($at);
         Auth::guard('web')->setUser($owner);
-        // [nama, satuan, isi kemasan, harga kemasan, minimal stok]
-        $ingredients = collect([
-            ['Mie basah', 'gram', 1000, 12000, 2000], ['Daging ayam', 'gram', 1000, 38000, 2000],
-            ['Bakso sapi', 'pcs', 50, 45000, 40], ['Sawi hijau', 'gram', 1000, 10000, 500],
-            ['Bumbu kuah', 'gram', 1000, 30000, 500], ['Beras', 'gram', 5000, 70000, 3000],
-            ['Minyak goreng', 'ml', 2000, 36000, 1000], ['Tepung bumbu', 'gram', 1000, 18000, 500],
-            ['Cabai rawit', 'gram', 1000, 60000, 300], ['Kerupuk mentah', 'gram', 1000, 25000, 500],
-            ['Telur ayam', 'pcs', 30, 54000, 30], ['Telur puyuh', 'pcs', 50, 25000, 30],
-            ['Gula pasir', 'gram', 1000, 17000, 1000], ['Teh celup', 'pcs', 100, 25000, 50],
-            ['Jeruk peras', 'pcs', 20, 20000, 15], ['Kopi bubuk', 'gram', 500, 40000, 150],
-            ['Makaroni', 'gram', 1000, 22000, 300], ['Sosis', 'pcs', 50, 40000, 30],
-            ['Ceker', 'gram', 1000, 25000, 500], ['Bakso ikan', 'pcs', 50, 30000, 30],
-            ['Cup plastik', 'pcs', 50, 15000, 50],
-        ])->mapWithKeys(fn ($r) => [$r[0] => Ingredient::create([
-            'name' => $r[0], 'unit' => $r[1], 'pack_size' => $r[2], 'pack_price' => $r[3], 'min_stock' => $r[4], 'stock' => 0,
-        ])]);
-
         $service = app(RecipeService::class);
-        foreach ($ingredients as $ing) {
-            $service->adjust($ing, $ing->min_stock * 3, 'Stok awal');
-        }
 
-        $recipes = [
-            'Mie Ayam' => ['Mie basah' => 150, 'Daging ayam' => 60, 'Sawi hijau' => 30, 'Bumbu kuah' => 25],
-            'Mie Ayam Bakso' => ['Mie basah' => 150, 'Daging ayam' => 50, 'Bakso sapi' => 3, 'Sawi hijau' => 30, 'Bumbu kuah' => 25],
-            'Bakso Urat' => ['Bakso sapi' => 6, 'Mie basah' => 50, 'Sawi hijau' => 20, 'Bumbu kuah' => 30],
-            'Seblak Original' => ['Kerupuk mentah' => 60, 'Telur ayam' => 1, 'Cabai rawit' => 15, 'Bumbu kuah' => 20, 'Sawi hijau' => 20],
-            'Ayam Geprek' => ['Daging ayam' => 150, 'Tepung bumbu' => 40, 'Minyak goreng' => 60, 'Cabai rawit' => 20, 'Beras' => 120],
-            'Es Teh Manis' => ['Teh celup' => 1, 'Gula pasir' => 25, 'Cup plastik' => 1],
-            'Jeruk' => ['Jeruk peras' => 2, 'Gula pasir' => 20, 'Cup plastik' => 1],
-            'Kopi Hitam' => ['Kopi bubuk' => 15, 'Gula pasir' => 15],
-            'Nasi Putih' => ['Beras' => 120],
-            'Kerupuk' => ['Kerupuk mentah' => 15, 'Minyak goreng' => 10],
-            'Telur Ceplok' => ['Telur ayam' => 1, 'Minyak goreng' => 15],
-            'Racikan Seblak' => ['Cabai rawit' => 10, 'Bumbu kuah' => 20],
-            'Kerupuk Mawar' => ['Kerupuk mentah' => 15], 'Makaroni' => ['Makaroni' => 30], 'Mie Kuning' => ['Mie basah' => 60],
-            'Bakso Ikan' => ['Bakso ikan' => 2], 'Sosis' => ['Sosis' => 1], 'Ceker' => ['Ceker' => 80],
-            'Telur Puyuh' => ['Telur puyuh' => 3], 'Sawi' => ['Sawi hijau' => 30],
-        ];
-        foreach ($recipes as $menu => $rows) {
-            $product = Product::where('name', $menu)->first();
-            if ($product) {
-                $service->saveRecipe($product, collect($rows)->mapWithKeys(fn ($q, $n) => [$ingredients[$n]->id => $q])->all());
-            }
+        KitchenLibrary::apply(Product::all(), perOrder: true);
+        foreach (Ingredient::all() as $ing) {
+            $service->adjust($ing, $ing->min_stock * 3, 'Stok awal');
         }
     }
 
@@ -492,7 +502,7 @@ class DatabaseSeeder extends Seeder
      * Belanja bahan tiap 3 hari selama simulasi (jumlahnya mengikuti pemakaian), lalu hitung stok terakhir.
      * Dibuat setelah simulasi karena pemakaian baru diketahui setelah penjualan terjadi.
      */
-    private function warungRestockHistory(User $owner, int $days): void
+    protected function warungRestockHistory(User $owner, int $days): void
     {
         $service = app(RecipeService::class);
         Auth::guard('web')->setUser($owner);
@@ -522,7 +532,7 @@ class DatabaseSeeder extends Seeder
     }
 
     /** Harga ojol Bu Sri: GoFood & GrabFood naik 25% (komisi ±20%), es teh dipatok pas. TenantContext sudah di warung. */
-    private function warungOjol(): void
+    protected function warungOjol(): void
     {
         $channels = SalesChannel::forTenant();
         $channels['gofood']->update(['is_active' => true, 'markup_percent' => 25, 'round_to' => 500]);
@@ -534,7 +544,7 @@ class DatabaseSeeder extends Seeder
     }
 
     /** Meja + pesanan yang sedang berjalan saat demo dibuka (papan pesanan & tagihan tidak kosong). */
-    private function warungTables(Tenant $tenant, User $kasir): void
+    protected function warungTables(Tenant $tenant, User $kasir): void
     {
         TenantContext::set($tenant, 'kasir');
         Simulator::at($this->ago(40, 10));
@@ -584,7 +594,7 @@ class DatabaseSeeder extends Seeder
     // Pendaftar lain: variasi status langganan untuk panel Super Admin
     // ---------------------------------------------------------------------------------
 
-    private function otherStores(): void
+    protected function otherStores(): void
     {
         $count = count(Catalog::RETAIL);
         $pick = function (int $n) use ($count): array {
@@ -721,7 +731,7 @@ class DatabaseSeeder extends Seeder
      * @param  int  $days  lama riwayat transaksi
      * @param  int|null  $until  hari terakhir berjualan (hari lalu), null = sampai sekarang
      */
-    private function smallRetail(Tenant $t, User $owner, array $shifts, array $only, int $days, array $perDay, array $suppliers, ?int $until = null): Simulator
+    protected function smallRetail(Tenant $t, User $owner, array $shifts, array $only, int $days, array $perDay, array $suppliers, ?int $until = null): Simulator
     {
         $sim = new Simulator($t, $owner, $shifts, $until ? $this->ago($until, 21) : $this->now);
         foreach (array_slice($suppliers, 0, 2) as $i => $name) {
@@ -743,7 +753,7 @@ class DatabaseSeeder extends Seeder
         return $sim;
     }
 
-    private function log(string $action, string $subject, ?array $changes, $target): void
+    protected function log(string $action, string $subject, ?array $changes, $target): void
     {
         AdminActivityLog::create([
             'admin_id' => $this->admin->id, 'action' => $action, 'subject' => $subject,
@@ -757,7 +767,7 @@ class DatabaseSeeder extends Seeder
     // ---------------------------------------------------------------------------------
 
     /** Iklan contoh dari mitra fiktif (tayang di toko Paket Gratis). */
-    private function ads(): void
+    protected function ads(): void
     {
         $rows = [
             ['Grosir Sinar Jaya', 'Minyak goreng 2 L lebih murah Rp 3.000', 'Khusus toko kelontong. Gratis antar untuk pesanan di atas Rp 500.000 se-Surabaya.', 'Pesan via WA', 'https://wa.me/6281252809913', ['dashboard', 'reports'], 'retail', 3, 21, null, 9420, 211],
@@ -777,7 +787,7 @@ class DatabaseSeeder extends Seeder
         }
     }
 
-    private function landing(): void
+    protected function landing(): void
     {
         TenantContext::clear();
         $tenant = fn (string $name) => Tenant::where('name', $name)->first();

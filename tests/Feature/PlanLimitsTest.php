@@ -92,8 +92,14 @@ class PlanLimitsTest extends TestCase
         $this->assertSame(11, TenantUser::where(['tenant_id' => $tenant->id, 'role' => 'kasir'])->count());
     }
 
-    public function test_trial_dibatasi_100_barang(): void
+    public function test_trial_tanpa_batas_barang(): void
     {
+        $this->assertNull(config('plans.plans.trial.limits.products'));
+    }
+
+    public function test_batas_barang_paket_menolak_barang_berikutnya(): void
+    {
+        config(['plans.plans.trial.limits.products' => 100]);
         [$owner, $tenant] = $this->makeUserWithTenant('owner');
         $tenant->update(['subscription_plan' => 'trial', 'subscription_status' => 'trial', 'trial_ends_at' => now()->addDays(10)]);
 

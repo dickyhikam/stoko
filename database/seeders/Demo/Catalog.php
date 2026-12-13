@@ -154,6 +154,29 @@ final class Catalog
 
     public const FIRST_NAMES = ['Andi', 'Budi', 'Rina', 'Siti', 'Dewi', 'Agus', 'Wawan', 'Yuni', 'Rudi', 'Eko', 'Lilis', 'Fitri', 'Hendra', 'Anton', 'Nur', 'Lina', 'Bayu', 'Putri', 'Rizky', 'Indah'];
 
+    /** Grup pilihan menu warung: nama => [wajib, maks pilih, [[pilihan, harga tambahan]]] */
+    public const WARUNG_MODIFIERS = [
+        'Level Pedas' => [true, 1, [['Level 0', 0], ['Level 1', 0], ['Level 2', 0], ['Level 3', 0], ['Level 4', 0], ['Level 5', 1000]]],
+        'Kuah'        => [true, 1, [['Original', 0], ['Kental', 0], ['Nyemek', 0]]],
+        'Tambahan'    => [false, null, [['Bakso', 3000], ['Ceker', 3000], ['Pangsit', 2000], ['Telur', 3000]]],
+        'Es / Panas'  => [true, 1, [['Es', 0], ['Panas', 0]]],
+    ];
+
+    /** Menu warung mie & seblak: kategori => [[nama, harga jual, grup pilihan]]. "Seblak Prasmanan" dijual per mangkuk. */
+    public const WARUNG_PRASMANAN = 'Seblak Prasmanan';
+    public const WARUNG_MENU = [
+        'Makanan' => [
+            ['Mie Ayam', 12000, ['Tambahan']], ['Mie Ayam Bakso', 15000, ['Tambahan']], ['Bakso Urat', 15000, ['Tambahan']],
+            ['Seblak Original', 12000, ['Level Pedas', 'Kuah']], ['Ayam Geprek', 15000, ['Level Pedas']],
+        ],
+        'Minuman' => [['Es Teh Manis', 4000, []], ['Jeruk', 6000, ['Es / Panas']], ['Kopi Hitam', 5000, ['Es / Panas']]],
+        'Tambahan' => [['Nasi Putih', 4000, []], ['Kerupuk', 2000, []], ['Telur Ceplok', 4000, []]],
+        self::WARUNG_PRASMANAN => [
+            ['Racikan Seblak', 5000, ['Level Pedas', 'Kuah']], ['Kerupuk Mawar', 1000, []], ['Makaroni', 1000, []], ['Mie Kuning', 2000, []],
+            ['Bakso Ikan', 2000, []], ['Sosis', 2000, []], ['Ceker', 3000, []], ['Telur Puyuh', 3000, []], ['Sawi', 1000, []],
+        ],
+    ];
+
     /** EAN-13 valid dengan prefiks Indonesia 899. */
     public static function ean13(int $n): string
     {

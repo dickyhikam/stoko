@@ -101,7 +101,7 @@ class extends Component
         </div>
     @endif
 
-    <form wire:submit="submit" class="mt-8 space-y-5">
+    <form novalidate wire:submit="submit" class="mt-8 space-y-5">
         <label class="auth-anim auth-anim-2 block">
             <span class="text-[13px] font-semibold text-forest-900/80">Email<x-ui.req /></span>
             <div class="relative mt-1.5">
@@ -109,7 +109,7 @@ class extends Component
                 <input type="email" wire:model.live="email" autocomplete="email" inputmode="email"
                        class="auth-input pl-12">
             </div>
-            @error('email') <span class="text-rose-600 text-[13px] mt-1.5 block">{{ $message }}</span> @enderror
+            @error('email') <span data-error="email" class="text-rose-600 text-[13px] mt-1.5 block">{{ $message }}</span> @enderror
         </label>
 
         <label class="auth-anim auth-anim-3 block">
@@ -119,7 +119,7 @@ class extends Component
                     <x-ui.password-input wireModel="password" wireModifier="live.blur" autocomplete="new-password" placeholder="Minimal 8 karakter" class="auth-input" />
                 </x-ui.password-strength>
             </div>
-            @error('password') <span class="text-rose-600 text-[13px] mt-1.5 block">{{ $message }}</span> @enderror
+            @error('password') <span data-error="password" class="text-rose-600 text-[13px] mt-1.5 block">{{ $message }}</span> @enderror
         </label>
 
         <label class="auth-anim auth-anim-4 block">

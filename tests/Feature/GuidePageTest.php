@@ -13,9 +13,24 @@ class GuidePageTest extends TestCase
 {
     use RefreshDatabase;
 
+    private function topics($tenant, string $role): \Illuminate\Support\Collection
+    {
+        return collect(GuideTopics::sections($tenant->fresh(), $role))->flatMap(fn ($s) => $s['topics']);
+    }
+
     private function topicKeys($tenant, string $role): array
     {
-        return collect(GuideTopics::sections($tenant->fresh(), $role))->flatMap(fn ($s) => array_column($s['topics'], 'key'))->all();
+        return $this->topics($tenant, $role)->pluck('key')->all();
+    }
+
+    /** Pengguna dengan toko / warung. $type: 'retail' | 'fnb'. */
+    private function userOf(string $type, string $role, string $plan = 'trial'): array
+    {
+        [$user, $tenant] = $this->makeUserWithTenant($role);
+        $tenant->update(['business_type' => $type, 'subscription_plan' => $plan, 'subscription_status' => $plan === 'trial' ? 'trial' : 'active']);
+        TenantContext::clear();
+
+        return [$user, $tenant->fresh()];
     }
 
     public function test_tur_beranda_muncul_sekali_lalu_bisa_diputar_ulang(): void
@@ -100,21 +115,139 @@ class GuidePageTest extends TestCase
         $this->assertSame('fnb.cashier', $sell['link']['route']);
     }
 
-    public function test_tautan_di_panduan_mengarah_ke_route_yang_ada(): void
+    public function test_kasir_warung_hanya_melihat_panduan_yang_bisa_ia_lakukan(): void
+    {
+        [$kasir, $warung] = $this->userOf('fnb', 'kasir');
+        $this->assertSame(['nav', 'sell', 'bill', 'receipt', 'shift', 'offline', 'orders'], $this->topicKeys($warung, 'kasir'));
+
+        // Kasir warung tidak punya daftar transaksi: jangan diarahkan ke tombol yang tidak ia punya
+        $this->actingAs($kasir)->get(route('guide.topic', 'receipt'))->assertOk()
+            ->assertSee('Cetak &amp; kirim struk', false)
+            ->assertDontSee('detail-invoice')
+            ->assertDontSee('Tampilan Struk');
+    }
+
+    public function test_setiap_langkah_bergambar_dan_tidak_ada_gambar_yang_menganggur(): void
+    {
+        $keys = [];
+        foreach (['retail' => 'toko', 'fnb' => 'warung'] as $type => $dir) {
+            [, $tenant] = $this->userOf($type, 'owner');
+            $shots = [];
+            foreach (['owner', 'admin', 'kasir'] as $role) {
+                foreach ($this->topics($tenant, $role) as $t) {
+                    $keys[] = $t['key'];
+                    foreach ($t['steps'] as $i => $step) {
+                        $this->assertNotNull($step['shot'], "{$dir}: {$t['key']} langkah ".($i + 1).' belum bergambar');
+                        $shots[] = $step['shot'];
+                    }
+                }
+            }
+            $files = array_map(fn ($f) => basename($f, '.webp'), glob(public_path("images/guide/{$dir}/*.webp")));
+            $this->assertEqualsCanonicalizing(array_values(array_unique($shots)), $files, "Gambar {$dir} tidak cocok dengan GuideTopics. Jalankan: npm run guide:shots");
+            foreach ($files as $file) {
+                $this->assertSame([GuideTopics::SHOT_W, GuideTopics::SHOT_H], array_slice(getimagesize(public_path("images/guide/{$dir}/{$file}.webp")), 0, 2), $file);
+            }
+        }
+
+        // Kata kunci pencarian hanya untuk topik yang ada
+        $this->assertSame([], array_diff(array_keys((new \ReflectionClassConstant(GuideTopics::class, 'KEYWORDS'))->getValue()), $keys));
+    }
+
+    public function test_halaman_topik_menampilkan_gambar_sesuai_jenis_usaha(): void
+    {
+        [$owner] = $this->userOf('retail', 'owner');
+        $this->actingAs($owner)->get(route('guide'))->assertOk()
+            ->assertSee('Paling sering dicari')
+            ->assertSee(route('guide.topic', 'sell'), false);
+        $this->actingAs($owner)->get(route('guide.topic', 'sell'))->assertOk()
+            ->assertSee('<title>Mencatat penjualan', false)
+            ->assertSee('images/guide/toko/jual-cari.webp?v=', false)
+            ->assertSee('<strong class="font-bold text-forest-900">Proses Transaksi</strong>', false)
+            ->assertSee(route('guide.replay', 'pos'), false)
+            ->assertSee(route('guide.topic', 'receipt'), false)     // selanjutnya
+            ->assertSee(route('guide.topic', 'nav'), false)         // sebelumnya
+            ->assertSee('Masih bingung?');
+
+        [$owner] = $this->userOf('fnb', 'owner');
+        $this->actingAs($owner)->get(route('guide.topic', 'sell'))->assertOk()
+            ->assertSee('<title>Mencatat pesanan', false)
+            ->assertSee('images/guide/warung/kasir-pilih.webp?v=', false)
+            ->assertDontSee('images/guide/toko/');
+    }
+
+    public function test_topik_yang_bukan_untuk_peran_atau_usahanya_kembali_ke_daftar(): void
+    {
+        [$kasir] = $this->userOf('retail', 'kasir');
+        $this->actingAs($kasir)->get(route('guide.topic', 'reports'))->assertRedirect(route('guide'));
+        $this->get(route('guide.topic', 'ngawur'))->assertRedirect(route('guide'));
+        $this->get('/lainnya/panduan/Sell-1')->assertNotFound();
+
+        [$owner] = $this->userOf('fnb', 'owner');
+        $this->actingAs($owner)->get(route('guide.topic', 'debt'))->assertRedirect(route('guide'));
+    }
+
+    public function test_topik_fitur_berbayar_diberi_tanda_tanpa_tautan_ke_halaman_terkunci(): void
+    {
+        [$owner] = $this->userOf('fnb', 'owner', 'free');
+        $this->actingAs($owner)->get(route('guide'))->assertOk()->assertSee('Paket berbayar');
+        $this->get(route('guide.topic', 'shopping'))->assertOk()
+            ->assertSee('Fitur ini ada di paket berbayar.')
+            ->assertSee(route('more.plan'), false)
+            ->assertSee('images/guide/warung/belanja-catat.webp', false)   // langkahnya tetap bisa dilihat dulu
+            ->assertDontSee('Buka halamannya');
+
+        // Admin tidak bisa membeli paket: diarahkan ke pemilik
+        [$admin] = $this->userOf('fnb', 'admin', 'free');
+        $this->actingAs($admin)->get(route('guide.topic', 'shopping'))->assertOk()
+            ->assertSee('Minta pemilik untuk naik paket.')
+            ->assertDontSee('Lihat paket');
+
+        [$owner] = $this->userOf('fnb', 'owner');
+        $this->actingAs($owner)->get(route('guide.topic', 'shopping'))->assertOk()
+            ->assertDontSee('Fitur ini ada di paket berbayar.')
+            ->assertSee('Buka halamannya');
+    }
+
+    public function test_kasir_menemukan_panduan_di_panel_akun(): void
+    {
+        [$kasir] = $this->userOf('retail', 'kasir');
+        $this->actingAs($kasir)->get(route('pos'))->assertOk()->assertSee('href="'.route('guide').'"', false);
+
+        [$kasir] = $this->userOf('fnb', 'kasir');
+        $this->actingAs($kasir)->get(route('fnb.cashier'))->assertOk()->assertSee('href="'.route('guide').'"', false);
+    }
+
+    public function test_panduan_bisa_dicari_dengan_kata_sehari_hari(): void
+    {
+        [, $toko] = $this->userOf('retail', 'owner');
+        $cari = fn ($tenant, string $q) => $this->topics($tenant, 'owner')->filter(fn ($t) => str_contains(GuideTopics::haystack($t), $q))->pluck('key')->all();
+        $this->assertSame(['debt'], $cari($toko, 'kasbon'));
+        $this->assertSame(['receipt'], $cari($toko, 'nota'));
+        $this->assertSame(['void'], $cari($toko, 'refund'));
+
+        [, $warung] = $this->userOf('fnb', 'owner');
+        $this->assertSame(['ingredients'], $cari($warung, 'es batu'));
+        $this->assertSame(['packaging'], $cari($warung, 'sedotan'));
+    }
+
+    public function test_teks_panduan_aman_dan_nama_tombol_ditebalkan(): void
+    {
+        $this->assertSame('Ketuk <strong class="font-bold text-forest-900">Simpan &amp; cetak</strong> &lt;b&gt;', (string) GuideTopics::html('Ketuk **Simpan & cetak** <b>'));
+    }
+
+    public function test_tautan_di_panduan_bisa_dibuka_perannya(): void
     {
         foreach (['retail', 'fnb'] as $type) {
-            [, $tenant] = $this->makeUserWithTenant('owner');
-            $tenant->update(['business_type' => $type]);
             foreach (['owner', 'admin', 'kasir'] as $role) {
-                foreach (GuideTopics::sections($tenant->fresh(), $role) as $section) {
-                    foreach ($section['topics'] as $t) {
-                        if ($t['link']) {
-                            $this->assertTrue(\Illuminate\Support\Facades\Route::has($t['link']['route']), $t['link']['route']);
-                        }
-                        if ($t['tour']) {
-                            $this->assertContains($t['tour'], Guide::TOURS);
-                        }
-                    }
+                [$user, $tenant] = $this->userOf($type, $role);
+                $routes = [];
+                foreach ($this->topics($tenant, $role) as $t) {
+                    $this->assertContains($t['tour'], [null, ...Guide::TOURS]);
+                    $routes = [...$routes, $t['link']['route'] ?? null, ...array_column($t['steps'], 'route')];
+                }
+                foreach (array_unique(array_filter($routes)) as $route) {
+                    TenantContext::clear();
+                    $this->assertSame(200, $this->actingAs($user)->get(route($route))->status(), "{$type} {$role} tidak bisa membuka {$route}");
                 }
             }
         }

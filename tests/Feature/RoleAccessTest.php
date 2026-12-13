@@ -120,7 +120,7 @@ class RoleAccessTest extends TestCase
         $this->actingAs($user)->get('/beranda');
 
         $groups = collect(\App\Support\AppNav::groups('owner'));
-        $this->assertSame(['reports'], collect($groups->firstWhere('key', 'reports')['items'])->pluck('route')->all());
+        $this->assertSame(['reports', 'reports.analysis'], collect($groups->firstWhere('key', 'reports')['items'])->pluck('route')->all());
         $this->assertNotContains('reports', collect($groups->firstWhere('key', 'sales')['items'])->pluck('route')->all());
         $this->assertNull(collect(\App\Support\AppNav::groups('kasir'))->firstWhere('key', 'reports'));
     }

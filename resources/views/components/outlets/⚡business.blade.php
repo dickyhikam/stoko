@@ -168,7 +168,7 @@ class extends Component
                     <x-ui.business-type-card :type="$key" :on="$businessType === $key" wire:click="chooseType('{{ $key }}')"
                                              class="auth-anim auth-anim-{{ $i + 2 }}" />
                 @endforeach
-                @error('businessType') <span class="text-rose-600 text-[13px] block">{{ $message }}</span> @enderror
+                @error('businessType') <span data-error="businessType" class="text-rose-600 text-[13px] block">{{ $message }}</span> @enderror
             </div>
         </div>
     @endif
@@ -206,7 +206,7 @@ class extends Component
                         <input type="text" wire:model.live.debounce.250ms="name" maxlength="80" autofocus
                                placeholder="{{ $isFnb ? 'Warung Seblak Bu Sri' : 'Toko Sembako Berkah' }}" class="auth-input pl-12">
                     </div>
-                    @error('name') <span class="text-rose-600 text-[13px] mt-1.5 block">{{ $message }}</span> @enderror
+                    @error('name') <span data-error="name" class="text-rose-600 text-[13px] mt-1.5 block">{{ $message }}</span> @enderror
                 </label>
 
                 <label class="auth-anim auth-anim-3 block">
@@ -272,7 +272,7 @@ class extends Component
                         </span>
                     </button>
                 @endforeach
-                @error('starter') <span class="text-rose-600 text-[13px] block">{{ $message }}</span> @enderror
+                @error('starter') <span data-error="starter" class="text-rose-600 text-[13px] block">{{ $message }}</span> @enderror
             </div>
 
             <div class="auth-anim auth-anim-5 mt-5 flex items-start gap-3 rounded-[20px] bg-white border border-forest-900/10 p-4">

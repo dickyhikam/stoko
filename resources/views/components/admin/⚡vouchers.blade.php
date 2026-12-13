@@ -204,10 +204,9 @@ class extends Component
         'ended'     => ['Berakhir', 'bg-canvas text-forest-900/50'],
         'off'       => ['Nonaktif', 'bg-canvas text-forest-900/50'],
     ];
-    $appUrl = rtrim(config('app.url'), '/');
     $defaultPlan = array_key_first($paidPlans);
     $planName = fn ($key) => $paidPlans[$key ?: $defaultPlan]['name'] ?? 'Lengkap';
-    $link = fn ($v) => $appUrl.route('billing.checkout', ['plan' => $v->plan ?: $defaultPlan, 'voucher' => $v->code], false);
+    $link = fn ($v) => \App\Support\Site::url('billing.checkout', ['plan' => $v->plan ?: $defaultPlan, 'voucher' => $v->code]);
     $message = fn ($v) => "Kode voucher Tosellba: *{$v->code}*\n{$v->summary()} Paket {$planName($v->plan)}"
         .($v->ends_at ? ', berlaku s.d. '.$v->ends_at->translatedFormat('j F Y') : '').".\n"
         ."Pakai di menu Lainnya > Paket Langganan > Punya kode voucher, atau buka:\n".$link($v);
@@ -320,7 +319,7 @@ class extends Component
 
     {{-- Form --}}
     <div x-show="$wire.showForm" x-cloak x-transition.opacity class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-forest-950/50 backdrop-blur-sm p-0 sm:p-4">
-        <form wire:submit="save" @click.outside="$wire.showForm = false"
+        <form novalidate wire:submit="save" @click.outside="$wire.showForm = false"
               class="w-full sm:max-w-3xl max-h-[92vh] overflow-y-auto bg-canvas rounded-t-[28px] sm:rounded-[28px] shadow-2xl p-5 sm:p-6">
             <div class="flex items-center justify-between">
                 <div class="text-[18px] font-bold">{{ $editingId ? 'Ubah voucher' : 'Voucher baru' }}</div>
@@ -340,7 +339,7 @@ class extends Component
                                 </button>
                             @endunless
                         </div>
-                        @error('form.code')<span class="text-rose-600 text-xs">{{ $message }}</span>@enderror
+                        @error('form.code')<span data-error="form.code" class="text-rose-600 text-xs">{{ $message }}</span>@enderror
                     </div>
 
                     <div>
@@ -362,10 +361,10 @@ class extends Component
                     <div class="grid sm:grid-cols-2 gap-3">
                         <label class="block"><span class="text-[13px] font-semibold">{{ ['percent' => 'Potongan (%)', 'amount' => 'Potongan (Rp)', 'free_days' => 'Lama gratis (hari)'][$fType] ?? 'Nilai' }}<x-ui.req /></span>
                             <input type="number" min="1" wire:model.live.debounce.300ms="form.value" class="{{ $input }}">
-                            @error('form.value')<span class="text-rose-600 text-xs">{{ $message }}</span>@enderror</label>
+                            @error('form.value')<span data-error="form.value" class="text-rose-600 text-xs">{{ $message }}</span>@enderror</label>
                         <label class="block"><span class="text-[13px] font-semibold">Kuota pemakaian <span class="font-normal text-forest-900/40">(opsional)</span></span>
                             <input type="number" min="1" wire:model.live.debounce.300ms="form.max_uses" placeholder="Tanpa batas" class="{{ $input }}">
-                            @error('form.max_uses')<span class="text-rose-600 text-xs">{{ $message }}</span>@enderror</label>
+                            @error('form.max_uses')<span data-error="form.max_uses" class="text-rose-600 text-xs">{{ $message }}</span>@enderror</label>
                     </div>
 
                     @if(count($paidPlans) > 1)
@@ -375,19 +374,19 @@ class extends Component
 
                     <label class="block"><span class="text-[13px] font-semibold">Khusus email pemilik <span class="font-normal text-forest-900/40">(opsional)</span></span>
                         <input type="email" wire:model.live.debounce.400ms="form.email" maxlength="120" placeholder="Kosongkan agar bisa dipakai siapa saja" class="{{ $input }}">
-                        @error('form.email')<span class="text-rose-600 text-xs">{{ $message }}</span>@enderror</label>
+                        @error('form.email')<span data-error="form.email" class="text-rose-600 text-xs">{{ $message }}</span>@enderror</label>
 
                     <div class="grid sm:grid-cols-2 gap-3">
                         <label class="block"><span class="text-[13px] font-semibold">Mulai</span>
                             <x-ui.date wire:model.live="form.starts_at" placeholder="Langsung berlaku" :clearable="true" wrapper="mt-1" /></label>
                         <label class="block"><span class="text-[13px] font-semibold">Berakhir</span>
                             <x-ui.date wire:model.live="form.ends_at" placeholder="Tanpa batas" :clearable="true" wrapper="mt-1" />
-                            @error('form.ends_at')<span class="text-rose-600 text-xs">{{ $message }}</span>@enderror</label>
+                            @error('form.ends_at')<span data-error="form.ends_at" class="text-rose-600 text-xs">{{ $message }}</span>@enderror</label>
                     </div>
 
                     <label class="block"><span class="text-[13px] font-semibold">Catatan internal <span class="font-normal text-forest-900/40">(tidak terlihat pemilik)</span></span>
                         <input type="text" wire:model="form.note" maxlength="160" placeholder="Promo Ramadan, ganti rugi gangguan 2 Nov, …" class="{{ $input }}">
-                        @error('form.note')<span class="text-rose-600 text-xs">{{ $message }}</span>@enderror</label>
+                        @error('form.note')<span data-error="form.note" class="text-rose-600 text-xs">{{ $message }}</span>@enderror</label>
 
                     <div class="flex flex-col gap-2 pt-1">
                         <label class="flex items-center gap-2 text-[13px] font-medium"><input type="checkbox" wire:model.live="form.new_only" class="rounded border-forest-900/20 text-forest-900 focus:ring-zest"> Hanya untuk pemilik yang belum pernah berlangganan</label>

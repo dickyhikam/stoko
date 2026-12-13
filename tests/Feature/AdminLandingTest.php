@@ -41,7 +41,6 @@ class AdminLandingTest extends TestCase
 
         Livewire::actingAs($admin, 'admin')->test('admin.landing')
             ->set('hero.title_1', 'Jualan makin rapi.')
-            ->set('hero.badge', 'Khusus UMKM Indonesia')
             ->set('rotatorText', "warung bakso\ntoko pakan")
             ->call('saveHero')->assertHasNoErrors()
             ->set('tab', 'stats')
@@ -51,7 +50,6 @@ class AdminLandingTest extends TestCase
 
         $this->get('/')->assertOk()
             ->assertSee('Jualan makin rapi.')
-            ->assertSee('Khusus UMKM Indonesia')
             ->assertSee('warung bakso')
             ->assertSee('Warung sudah mencoba.')
             ->assertDontSee('<span class="sr-only">Tutup buku tulis.', false); // judul hero lama ("Tutup buku tulis Anda." di CTA bawah tetap)

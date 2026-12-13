@@ -265,7 +265,7 @@ class extends Component
                     @endif
                 </div>
 
-                <form x-show="adding" x-cloak wire:submit="addArea" class="mt-2 rounded-2xl bg-canvas p-2">
+                <form novalidate x-show="adding" x-cloak wire:submit="addArea" class="mt-2 rounded-2xl bg-canvas p-2">
                     <div class="flex flex-wrap items-center gap-2">
                         <input x-ref="area" type="text" wire:model="newArea" maxlength="40" placeholder="Nama area, mis. Teras / Lantai 2"
                                class="flex-1 min-w-[160px] h-9 rounded-full border-forest-900/10 text-[13px] px-3.5 focus:border-forest-900 focus:ring-2 focus:ring-zest/50">
@@ -273,7 +273,7 @@ class extends Component
                         <button type="button" @click="adding = false" class="tap h-9 px-3 rounded-full text-[12px] font-semibold text-forest-900/55 hover:text-forest-900">Batal</button>
                     </div>
                     <p class="mt-1.5 px-2 text-[11.5px] text-forest-900/50">Area baru tersimpan setelah ada mejanya.</p>
-                    @error('newArea') <div class="mt-1 px-2 text-rose-600 text-xs font-medium">{{ $message }}</div> @enderror
+                    @error('newArea') <div data-error="newArea" class="mt-1 px-2 text-rose-600 text-xs font-medium">{{ $message }}</div> @enderror
                 </form>
             </div>
 
@@ -336,7 +336,7 @@ class extends Component
         <aside class="enter-rise [--d:80ms] space-y-4 lg:sticky lg:top-[var(--pos-top,4.5rem)]">
             @if($selected)
                 {{-- HP: panel ada di bawah denah, jadi gulir ke sini begitu meja diketuk --}}
-                <form wire:submit="saveTable" wire:key="sel-{{ $selected->id }}" x-init="window.innerWidth < 1024 && $el.scrollIntoView({ behavior: 'smooth', block: 'start' })"
+                <form novalidate wire:submit="saveTable" wire:key="sel-{{ $selected->id }}" x-init="window.innerWidth < 1024 && $el.scrollIntoView({ behavior: 'smooth', block: 'start' })"
                       class="rounded-[24px] bg-white border-2 border-forest-900 p-4 space-y-3 scroll-mt-20">
                     <div class="flex items-center justify-between gap-2">
                         <div class="min-w-0">
@@ -350,7 +350,7 @@ class extends Component
                     <label class="block">
                         <span class="text-[12px] font-semibold text-forest-900/70">Nama meja<x-ui.req /></span>
                         <input type="text" wire:model="tName" maxlength="30" class="{{ $input }} mt-1">
-                        @error('tName') <span class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
+                        @error('tName') <span data-error="tName" class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
                     </label>
                     <div class="grid grid-cols-2 gap-2">
                         <label class="block">
@@ -359,8 +359,8 @@ class extends Component
                         </label>
                         <label class="block">
                             <span class="text-[12px] font-semibold text-forest-900/70">Kursi<x-ui.req /></span>
-                            <div class="mt-1"><x-ui.number-input wireModel="tSeats" :min="1" :max="30" suffix="kursi" /></div>
-                            @error('tSeats') <span class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
+                            <div class="mt-1"><x-ui.number-input wireModel="tSeats" :min="1" :max="30" suffix="kursi" class="!h-11" /></div>
+                            @error('tSeats') <span data-error="tSeats" class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
                         </label>
                     </div>
                     <div>
@@ -425,7 +425,7 @@ class extends Component
                 <h2 class="text-[15px] font-bold">Tambah meja</h2>
                 <p class="text-[12px] text-forest-900/50">Masuk ke area <b class="font-semibold text-forest-900/70">{{ $activeArea }}</b>.</p>
 
-                <form wire:submit="addBulk" x-data="{ n: $wire.entangle('bulkCount') }" class="mt-3 rounded-2xl bg-canvas p-3">
+                <form novalidate wire:submit="addBulk" x-data="{ n: $wire.entangle('bulkCount') }" class="mt-3 rounded-2xl bg-canvas p-3">
                     <div class="text-[12px] font-semibold text-forest-900/70">Banyak sekaligus, bernomor urut</div>
                     <div class="mt-2 flex items-center gap-2">
                         <div class="h-10 shrink-0 rounded-full bg-white border border-forest-900/10 flex items-center">
@@ -436,18 +436,18 @@ class extends Component
                         <button type="submit" class="tap flex-1 h-10 rounded-full bg-forest-900 hover:bg-forest-800 text-white text-[13px] font-semibold transition" x-text="'Tambah ' + n + ' meja'">Tambah {{ $bulkCount }} meja</button>
                     </div>
                     <div class="mt-1.5 text-[11.5px] text-forest-900/50" x-text="n > 1 ? 'Jadi Meja {{ $nextNo }} sampai Meja ' + ({{ $nextNo }} + (+n) - 1) : 'Jadi Meja {{ $nextNo }}'"></div>
-                    @error('bulkCount') <div class="mt-1 text-rose-600 text-xs font-medium">{{ $message }}</div> @enderror
+                    @error('bulkCount') <div data-error="bulkCount" class="mt-1 text-rose-600 text-xs font-medium">{{ $message }}</div> @enderror
                 </form>
 
                 <div class="my-3 flex items-center gap-2 text-[11px] font-semibold text-forest-900/40">
                     <span class="flex-1 h-px bg-forest-900/10"></span>atau satu meja dengan nama sendiri<span class="flex-1 h-px bg-forest-900/10"></span>
                 </div>
 
-                <form wire:submit="add" class="flex gap-2">
+                <form novalidate wire:submit="add" class="flex gap-2">
                     <input type="text" wire:model="newName" maxlength="30" placeholder="mis. Lesehan A / VIP 1" class="{{ $input }} flex-1 min-w-0">
                     <button type="submit" class="tap h-11 px-4 rounded-xl border border-forest-900/15 hover:border-forest-900/30 text-[13px] font-semibold transition">Tambah</button>
                 </form>
-                @error('newName') <div class="mt-1 text-rose-600 text-xs font-medium">{{ $message }}</div> @enderror
+                @error('newName') <div data-error="newName" class="mt-1 text-rose-600 text-xs font-medium">{{ $message }}</div> @enderror
             </section>
 
             <p class="px-1 text-[12px] text-forest-900/45">Meja itu opsional. Tanpa meja, kasir tetap bisa mencatat nama pembeli. Dengan meja, pembeli bisa scan QR di meja untuk pesan sendiri.</p>

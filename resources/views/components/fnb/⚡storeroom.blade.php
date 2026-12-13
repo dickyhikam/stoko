@@ -141,7 +141,7 @@ class extends Component
     {{-- Keluarkan ke dapur --}}
     @if($moving)
         <div class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-forest-950/50 backdrop-blur-sm" @keydown.escape.window="$wire.set('moveId', null)">
-            <form wire:submit="move" @click.outside="$wire.set('moveId', null)" role="dialog" aria-modal="true"
+            <form novalidate wire:submit="move" @click.outside="$wire.set('moveId', null)" role="dialog" aria-modal="true"
                   class="enter-rise w-full sm:max-w-sm bg-white rounded-t-[28px] sm:rounded-[28px] shadow-2xl shadow-forest-950/20 ring-1 ring-forest-900/5 p-5 space-y-3">
                 <div>
                     <h3 class="text-[18px] font-bold">Keluarkan {{ $moving->name }}</h3>
@@ -161,7 +161,7 @@ class extends Component
                 <label class="block">
                     <span class="text-[13px] font-semibold text-forest-900/80">Jumlah<x-ui.req /></span>
                     <div class="mt-1"><x-ui.number-input wireModel="moveQty" :suffix="$moving->unit" :max="$moving->storeroom_stock" /></div>
-                    @error('moveQty') <span class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
+                    @error('moveQty') <span data-error="moveQty" class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
                 </label>
                 <input type="text" wire:model="moveNote" maxlength="100" placeholder="Catatan (opsional), mis. untuk display pagi"
                        class="w-full h-11 rounded-xl border-forest-900/10 text-[14px] placeholder:text-forest-900/35 focus:border-forest-900 focus:ring-4 focus:ring-zest/50">

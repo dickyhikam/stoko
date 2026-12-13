@@ -21,7 +21,7 @@
             <input type="number" min="1" max="90" wire:model="form.trial_days" class="{{ $input }} w-24 text-right">
             <span class="text-[13px] text-forest-900/60">hari</span>
         </div>
-        @error('form.trial_days')<div class="mt-1 text-[12px] text-rose-600">{{ $message }}</div>@enderror
+        @error('form.trial_days')<div data-error="form.trial_days" class="mt-1 text-[12px] text-rose-600">{{ $message }}</div>@enderror
     </div>
 </div>
 
@@ -36,12 +36,12 @@
             <label class="block">
                 <span class="text-[12px] font-semibold text-forest-900/70">Nama paket<x-ui.req /></span>
                 <input type="text" maxlength="40" wire:model="form.plans.{{ $key }}.name" class="{{ $input }} mt-1">
-                @error("form.plans.$key.name")<span class="mt-1 block text-[12px] text-rose-600">{{ $message }}</span>@enderror
+                @error("form.plans.$key.name")<span data-error="{{ "form.plans.$key.name" }}" class="mt-1 block text-[12px] text-rose-600">{{ $message }}</span>@enderror
             </label>
             <label class="block">
                 <span class="text-[12px] font-semibold text-forest-900/70">Deskripsi singkat</span>
                 <input type="text" maxlength="160" wire:model="form.plans.{{ $key }}.desc" class="{{ $input }} mt-1">
-                @error("form.plans.$key.desc")<span class="mt-1 block text-[12px] text-rose-600">{{ $message }}</span>@enderror
+                @error("form.plans.$key.desc")<span data-error="{{ "form.plans.$key.desc" }}" class="mt-1 block text-[12px] text-rose-600">{{ $message }}</span>@enderror
             </label>
 
             @if($key === 'lengkap')
@@ -58,7 +58,7 @@
                                 <span class="text-[11px] text-forest-900/50">{{ $pl }}@if($pk === 'normal')<x-ui.req />@endif</span>
                                 <input type="{{ $type }}" @if($type === 'number') min="0" @endif @if($pk === 'label') maxlength="40" @endif
                                        wire:model="form.promo.{{ $pk }}" placeholder="{{ $ph }}" class="{{ $input }} mt-0.5">
-                                @error("form.promo.$pk")<span class="mt-1 block text-[12px] text-rose-600">{{ $message }}</span>@enderror
+                                @error("form.promo.$pk")<span data-error="{{ "form.promo.$pk" }}" class="mt-1 block text-[12px] text-rose-600">{{ $message }}</span>@enderror
                             </label>
                         @endforeach
                     </div>
@@ -83,7 +83,7 @@
                                     </label>
                                 </div>
                             </div>
-                            @error("form.plans.$key.limits.$lk.value")<div class="mt-1 text-[12px] text-rose-600">{{ $message }}</div>@enderror
+                            @error("form.plans.$key.limits.$lk.value")<div data-error="{{ "form.plans.$key.limits.$lk.value" }}" class="mt-1 text-[12px] text-rose-600">{{ $message }}</div>@enderror
                         </div>
                     @endforeach
                 </div>

@@ -181,6 +181,28 @@ class extends Component
                 </div>
             @endif
 
+            {{-- Jadwal kirim & catatan: opsional, tampil di invoice (catatan juga di papan pesanan) --}}
+            <div class="px-5 pb-3">
+                <button type="button" x-show="!infoOpen" @click="infoOpen = true"
+                        class="w-full h-9 rounded-xl border border-dashed border-forest-900/20 text-[12px] font-semibold text-forest-900/55 hover:text-forest-900">+ Jadwal kirim / catatan pesanan</button>
+                <div x-show="infoOpen" x-cloak class="rounded-2xl border border-forest-900/10 px-3 py-2.5 space-y-2.5">
+                    <label x-show="!channel" class="flex items-center justify-between gap-3 cursor-pointer">
+                        <span class="flex items-center gap-2 text-[13px] font-semibold"><x-icon name="truck" class="w-[18px] h-[18px] text-forest-900/45" /> Pesanan dikirim</span>
+                        <span class="relative shrink-0">
+                                    <input type="checkbox" :checked="isDelivery" @change="deliver = $event.target.checked; if (deliver) orderType = 'takeaway'" class="peer sr-only">
+                                    <span class="block w-11 h-6 rounded-full bg-forest-900/15 peer-checked:bg-forest-900 transition-colors peer-focus-visible:ring-4 peer-focus-visible:ring-zest/50"></span>
+                                    <span class="absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5 peer-checked:bg-zest"></span>
+                                </span>
+                    </label>
+                    <div x-show="isDelivery" class="grid grid-cols-[minmax(0,1fr)_7rem] gap-2">
+                        <x-ui.date x-model="deliveryDate" placeholder="Tanggal kirim" ariaLabel="Tanggal kirim" :min="now()->toDateString()" class="!h-10 !px-3 !text-[13px]" />
+                        <input type="time" x-model="deliveryTime" aria-label="Jam kirim" class="w-full h-10 px-2.5 rounded-xl border-forest-900/10 bg-white text-[13px] focus:border-forest-700 focus:ring-zest/50">
+                    </div>
+                    <textarea x-model="orderNote" rows="1" maxlength="300" aria-label="Catatan pesanan" placeholder="Catatan pesanan, mis. kirim ke lobi"
+                              class="block w-full rounded-xl border-forest-900/10 bg-white text-[13px] focus:border-forest-700 focus:ring-zest/50"></textarea>
+                </div>
+            </div>
+
             {{-- Item --}}
             <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 pb-3">
                 <div x-show="!lines.length" class="rounded-2xl border border-dashed border-forest-900/15 px-5 py-8 text-center">
@@ -328,7 +350,7 @@ class extends Component
             </template>
             <template x-if="!qrisUrl">
                 <div class="mt-3 rounded-2xl bg-canvas px-4 py-6 text-[13px] text-forest-900/60">
-                    Belum ada gambar QRIS. Owner bisa mengunggahnya di <b>Lainnya → Pengaturan {{ \App\Support\BusinessType::term('store') }}</b>.
+                    Belum ada gambar QRIS. Owner atau admin bisa mengunggahnya di <b>Lainnya › Metode Pembayaran</b>.
                 </div>
             </template>
             <p class="mt-3 text-[12px] text-forest-900/50">Pastikan notifikasi pembayaran sudah masuk sebelum menekan tombol di bawah.</p>

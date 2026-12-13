@@ -96,7 +96,7 @@ class extends Component
     {
         $tenant = $this->inviteTenantId ? Tenant::find($this->inviteTenantId) : null;
         $t = Testimonial::invite($tenant);
-        $this->inviteUrl = route('testimonial.submit', $t->invite_token);
+        $this->inviteUrl = Site::url('testimonial.submit', $t->invite_token);
         AdminActivityLog::record('testimonial.invite', $tenant?->name ?? 'Tanpa toko');
     }
 
@@ -169,7 +169,7 @@ class extends Component
     </x-admin.ui.page-header>
 
     {{-- Pengingat penilaian untuk pemilik di dalam aplikasi --}}
-    <form wire:submit="savePrompt" class="rounded-[24px] bg-white border border-forest-900/5 p-5">
+    <form novalidate wire:submit="savePrompt" class="rounded-[24px] bg-white border border-forest-900/5 p-5">
         <div class="flex flex-wrap items-start justify-between gap-3">
             <div class="flex items-start gap-3 min-w-0">
                 <span class="w-10 h-10 shrink-0 rounded-2xl bg-zest-soft text-forest-800 flex items-center justify-center"><x-icon name="sparkles" class="w-5 h-5" /></span>
@@ -194,13 +194,13 @@ class extends Component
                     <input type="number" min="0" max="365" wire:model="prompt.first_after_days" class="min-w-0 flex-1 h-11 border-0 bg-transparent rounded-2xl text-[14px] focus:ring-0">
                     <span class="pr-4 text-[12.5px] text-forest-900/50 whitespace-nowrap">hari pemakaian</span>
                 </span>
-                @error('prompt.first_after_days')<span class="text-rose-600 text-xs">{{ $message }}</span>@enderror</label>
+                @error('prompt.first_after_days')<span data-error="prompt.first_after_days" class="text-rose-600 text-xs">{{ $message }}</span>@enderror</label>
             <label class="block"><span class="text-[12.5px] font-semibold">Kalau ditunda, muncul lagi tiap<x-ui.req /></span>
                 <span class="mt-1 flex items-center rounded-2xl border border-forest-900/10 bg-white focus-within:border-forest-700 focus-within:ring-4 focus-within:ring-zest/40">
                     <input type="number" min="1" max="90" wire:model="prompt.repeat_days" class="min-w-0 flex-1 h-11 border-0 bg-transparent rounded-2xl text-[14px] focus:ring-0">
                     <span class="pr-4 text-[12.5px] text-forest-900/50">hari</span>
                 </span>
-                @error('prompt.repeat_days')<span class="text-rose-600 text-xs">{{ $message }}</span>@enderror</label>
+                @error('prompt.repeat_days')<span data-error="prompt.repeat_days" class="text-rose-600 text-xs">{{ $message }}</span>@enderror</label>
             <button type="submit" wire:loading.attr="disabled" wire:target="savePrompt" class="tap h-11 px-5 rounded-full bg-forest-900 text-white text-[13px] font-semibold disabled:opacity-60">Simpan</button>
         </div>
     </form>
@@ -222,10 +222,10 @@ class extends Component
                     <div class="flex flex-wrap items-center justify-between gap-3 text-sm">
                         <div class="min-w-0">
                             <div class="font-medium">Undangan {{ $t->tenant?->name ? 'untuk '.$t->tenant->name : '' }}</div>
-                            <div class="text-xs text-forest-900/50 truncate">{{ route('testimonial.submit', $t->invite_token) }}</div>
+                            <div class="text-xs text-forest-900/50 truncate">{{ Site::url('testimonial.submit', $t->invite_token) }}</div>
                         </div>
                         <div class="flex gap-2" x-data="{ copied: false }">
-                            <button type="button" @click="navigator.clipboard.writeText(@js(route('testimonial.submit', $t->invite_token))); copied = true; setTimeout(() => copied = false, 1500)"
+                            <button type="button" @click="navigator.clipboard.writeText(@js(Site::url('testimonial.submit', $t->invite_token))); copied = true; setTimeout(() => copied = false, 1500)"
                                     class="h-8 px-3 rounded-md bg-canvas text-xs font-semibold" x-text="copied ? 'Tersalin ✓' : 'Salin link'"></button>
                             <button type="button" wire:click="delete({{ $t->id }})" wire:confirm="Batalkan undangan ini? Link tidak bisa dipakai lagi." class="h-8 px-3 rounded-md text-danger text-xs font-semibold">Batalkan</button>
                         </div>
@@ -262,7 +262,7 @@ class extends Component
 
     {{-- Modal tulis/ubah --}}
     <div x-data x-show="$wire.showForm" x-cloak x-transition.opacity class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40">
-        <form wire:submit="save" @click.outside="$wire.showForm = false" class="w-full sm:max-w-lg bg-surface rounded-t-xl sm:rounded-xl shadow-soft p-5 space-y-3">
+        <form novalidate wire:submit="save" @click.outside="$wire.showForm = false" class="w-full sm:max-w-lg bg-surface rounded-t-xl sm:rounded-xl shadow-soft p-5 space-y-3">
             <div class="font-semibold text-lg">{{ $editingId ? 'Ubah testimoni' : 'Tulis testimoni' }}</div>
             @unless($editingId)
                 <p class="text-xs text-forest-900/50">Hanya untuk testimoni asli yang sudah disetujui pemiliknya untuk ditampilkan.</p>
@@ -270,14 +270,14 @@ class extends Component
             <div class="grid sm:grid-cols-2 gap-3">
                 <label class="block"><span class="text-sm font-medium">Nama<x-ui.req /></span>
                     <input type="text" wire:model="name" class="mt-1 block w-full h-11 rounded-md border-forest-900/10 bg-surface focus:border-forest-700 focus:ring-zest/50 text-sm" placeholder="Bu Sri">
-                    @error('name')<span class="text-danger text-xs">{{ $message }}</span>@enderror</label>
+                    @error('name')<span data-error="name" class="text-danger text-xs">{{ $message }}</span>@enderror</label>
                 <label class="block"><span class="text-sm font-medium">Usaha & kota<x-ui.req /></span>
                     <input type="text" wire:model="business" class="mt-1 block w-full h-11 rounded-md border-forest-900/10 bg-surface focus:border-forest-700 focus:ring-zest/50 text-sm" placeholder="Warung Seblak, Bandung">
-                    @error('business')<span class="text-danger text-xs">{{ $message }}</span>@enderror</label>
+                    @error('business')<span data-error="business" class="text-danger text-xs">{{ $message }}</span>@enderror</label>
             </div>
             <label class="block"><span class="text-sm font-medium">Isi testimoni<x-ui.req /></span>
                 <textarea wire:model="quote" rows="4" maxlength="500" class="mt-1 block w-full rounded-md border-forest-900/10 bg-surface focus:border-forest-700 focus:ring-zest/50 text-sm"></textarea>
-                @error('quote')<span class="text-danger text-xs">{{ $message }}</span>@enderror</label>
+                @error('quote')<span data-error="quote" class="text-danger text-xs">{{ $message }}</span>@enderror</label>
             <div class="grid grid-cols-2 gap-3">
                 <label class="block"><span class="text-sm font-medium">Bintang<x-ui.req /></span>
                     <x-ui.select wire:model="rating" wrapper="mt-1" class="h-11 text-sm"

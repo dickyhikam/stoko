@@ -35,6 +35,7 @@ Yang sudah jalan:
 Penyesuaian dari rencana:
 - `products.track_stock` (bagian 5.1) dimajukan ke fase 0, karena contoh menu F&B tanpa stok harus bisa dijual di POS yang ada. `image_path` tetap di fase 1.
 - Akun demo F&B: `warung@toko.test` / `password` (Warung Bu Sri).
+- Akun demo lengkap di database yang sudah berisi data: `php artisan demo:create` (`owner@demo.test` dkk., Paket Lengkap tanpa tanggal habis). `--fresh` membuat ulang supaya tanggalnya terbaru.
 - Jumlah test akhir fase 0: 196 lolos.
 
 **Fase 1: selesai (2026-10-28)**, dengan catatan di bawah.
@@ -58,7 +59,7 @@ Susulan (2026-10-28):
 - Kriteria #1 dicek: 0 kata "Stoko" di halaman publik dan halaman app (login demo warung).
 
 Admin landing page (2026-10-28):
-- Panel super-admin tetap satu project; produksi di subdomain lewat `ADMIN_DOMAIN` (+ `SESSION_DOMAIN=.tosellba.com`). Kosong = `/admin`.
+- Panel super-admin tetap satu project; produksi di subdomain lewat `ADMIN_DOMAIN` (+ `SESSION_DOMAIN=.tosellba.com`). Kosong = `/admin`. Subdomain itu hanya melayani panel: halaman toko yang dibuka di sana (mis. `admin.tosellba.com/beranda`) diarahkan ke `APP_URL` (`KeepStoreOffAdminDomain`, 2026-12-13).
 - Menu baru: **Landing** (hero, angka, SEO, harga & promo, tampil/sembunyi testimoni), **FAQ**, **Testimoni** (tulis manual atau link undangan → pelanggan mengisi sendiri dengan persetujuan → admin menyetujui), **Log** aktivitas admin.
 - Tabel baru (milik situs, tanpa `tenant_id`): `site_settings`, `faqs`, `testimonials`, `admin_activity_logs`. Isi landing awal jadi nilai bawaan selama belum diubah.
 
@@ -90,7 +91,7 @@ Yang sudah jalan:
 **Fase 4: selesai sebagian (2026-10-29).**
 - **Shift kasir** (`/shift`, semua peran): buka dengan uang awal, ringkasan berjalan (tunai/QRIS/ojol), tutup dengan uang dihitung → selisih. Dihitung dari `sales.paid_by` + `paid_at` (yang menerima uang & kapan), jadi tagihan bayar-nanti masuk shift kasir yang menerimanya. Owner/admin melihat semua shift; kasir hanya miliknya.
 - **Poin member** (retail & warung): diatur di halaman Pelanggan (belanja Rp X = 1 poin, 1 poin = Rp Y, minimal tukar). Poin didapat dari transaksi yang sudah dibayar (tagihan terbuka dapat poin saat dilunasi), ditukar jadi potongan di kasir toko (toggle "Pakai poin") dan kasir warung (cari member + "Pakai poin"). Void menarik poin yang didapat & mengembalikan poin yang ditukar. Riwayat + koreksi manual di detail pelanggan.
-- **Bahan & resep / HPP** (`/bahan`, warung, owner/admin): bahan dengan harga kemasan → harga per satuan, resep per porsi → HPP otomatis jadi harga modal menu (laporan untung ikut benar). Stok bahan berkurang tiap menu terjual (termasuk pesan dari meja), kembali saat void. Tambah stok (harga beli baru → HPP semua menu terkait ikut berubah), hitung ulang stok, riwayat, peringatan hampir habis.
+- **Bahan & resep / HPP** (`/bahan`, warung, owner/admin): bahan dengan harga kemasan → harga per satuan, resep per porsi → HPP otomatis jadi harga modal menu (laporan untung ikut benar). Stok bahan berkurang tiap menu terjual (termasuk pesan dari meja), kembali saat void. Tambah stok (harga beli baru → HPP semua menu terkait ikut berubah), hitung ulang stok, riwayat, peringatan hampir habis. Takaran dapur, contoh resep, dan kemasan menyusul 2026-12-13 (lihat di bawah).
 - Belum: desain ulang multi-outlet (Pertanyaan Terbuka #3, butuh keputusan pemilik).
 
 Data dummy (2026-10-29): `php artisan migrate:fresh --seed` mengisi semua fitur di atas — Warung Bu Sri (meja, pesanan berjalan, harga ojol + ±380 pesanan ojol, 21 bahan + resep semua menu + riwayat belanja bahan, 8 member, shift 3 minggu), Toko Berkah (poin member + riwayat tukar, shift Ana & Dewi), Kedai Kopi (shift).
@@ -123,15 +124,34 @@ Data dummy (2026-10-29): `php artisan migrate:fresh --seed` mengisi semua fitur 
 - **Printer & struk (fix #6).** Tombol **Cetak tes** (Tampilan Struk, mode RawBT): struk uji dengan baris penggaris kolom, ukuran kertas, huruf tebal/tinggi, perataan (`ReceiptEscPos::testPage`) + tips kalau struk kosong/terpotong. **Struk gambar** `GET /jual/{id}/struk.png` (`App\Support\ReceiptImage`): perintah ESC/POS diurai lalu digambar dengan GD, jadi isinya sama dengan struk cetak. Tombol "Bagikan gambar" di detail transaksi memakai menu bagikan HP (Web Share API), atau membuka gambar kalau browser tidak mendukung. Daftar "printer teruji" sengaja tidak dibuat sampai ada pengujian nyata. Belum: cetak struk saat offline.
 - **Yang baru (fix #7).** `config/changelog.php` (terbaru di atas) tampil di `/lainnya/yang-baru`, dengan penanda di menu Lainnya & panel akun mode kasir sampai dibaca (`users.guide.changelog`, tetap tersimpan saat "Ulangi panduan"; pembaruan sebelum akun dibuat tidak dihitung). Perubahan yang memindah tombol utama kasir wajib ditulis di sini.
 - **Pantau waktu respons (fix #8).** Middleware `LogSlowRequests` (paling depan di grup web) mencatat request ≥ `LOG_SLOW_REQUEST_MS` (bawaan 1500, -1 = mati) ke `storage/logs/slow-*.log`: ms, route, status, tenant, peran. Belum: uji beban sungguhan di server staging dengan pola jam ramai.
-- **Landing hanya berisi klaim yang bisa dibuktikan (2026-11-06).** Dihapus: "500+ toko aktif" (hero, login, daftar), "3 dtk per transaksi", "100% mobile-first", bintang 5 di hero, avatar "Gabung bersama mereka", dan **testimoni contoh** (Pak Madun, Bu Susi, Mas Adi) yang dulu tampil selama belum ada testimoni asli. Diganti fakta produk: trial 14 hari, satu paket, riwayat 12 bulan bisa diunduh, tanpa instal. Bagian testimoni hanya tampil kalau ada testimoni asli yang disetujui. Aturan: jumlah pengguna, kecepatan, rating, atau testimoni baru boleh dipasang setelah ada datanya (`LandingHonestyTest`).
+- **Landing hanya berisi klaim yang bisa dibuktikan (2026-11-06).** Dihapus: "500+ toko aktif" (hero, login, daftar), "3 dtk per transaksi", "100% mobile-first", bintang 5 di hero, avatar "Gabung bersama mereka", dan **testimoni contoh** (Pak Madun, Bu Susi, Mas Adi) yang dulu tampil selama belum ada testimoni asli. Diganti fakta produk: lama trial, satu paket, riwayat 12 bulan bisa diunduh, tanpa instal. Bagian testimoni hanya tampil kalau ada testimoni asli yang disetujui. Aturan: jumlah pengguna, kecepatan, rating, atau testimoni baru boleh dipasang setelah ada datanya (`LandingHonestyTest`).
 - Jumlah test sekarang: **523 lolos** (termasuk `LandingHonestyTest`); sebelumnya **519 lolos** (baru: `ActivityLogTest`, `PaymentTrustTest`, `StayLoggedInTest`, `SupportTest`, `PrinterTestPageTest`, `ReceiptImageTest`, `WhatsNewTest`, `SlowRequestLogTest`, tambahan di `ReportExportTest`, `FreePlanTest`).
+
+**Penyempurnaan 2026-12-13:**
+- **Panduan bergambar** (`/lainnya/panduan`, `/lainnya/panduan/{topik}`, semua peran). Isi di `App\Support\GuideTopics`: topik mengikuti jenis usaha, peran, dan paket (fitur berbayar diberi tanda, langkahnya tetap bisa dilihat). Satu langkah = teks + gambar layar. Gambarnya dipotret dari akun demo, bukan digambar: `npm run guide:shots` (`scripts/guide-shots.mjs`, butuh Google Chrome dan `php artisan demo:create`) → `public/images/guide/{toko,warung}/*.webp` (780×624, total ±3 MB). **Tampilan layar atau label tombol berubah → sesuaikan teksnya dan potret ulang** (bisa sebagian: `npm run guide:shots -- toko/jual`). `GuidePageTest` menolak langkah tanpa gambar, gambar yang tidak dipakai, dan tautan yang tidak bisa dibuka perannya. Kolom cari mengenali kata sehari-hari (kasbon, nota, refund) lewat `GuideTopics::KEYWORDS`.
+- **Takaran dapur.** Bahan menyimpan isi tiap takaran (`fnb_ingredients.measures`, mis. 1 gelas es = 150 gram), resep ditulis dalam takaran itu (`fnb_recipe_items.measure` + `measure_qty`). `quantity` tetap dalam gram/ml/pcs dan jadi satu-satunya dasar HPP & stok; isi takaran diubah → semua resep yang memakainya ikut dihitung ulang.
+- **Contoh resep & bahan umum** (`config/fnb_library.php`, `App\Support\KitchenLibrary`): bahan dikenali dari namanya, resep contoh dicocokkan dari nama menu. Semua angkanya perkiraan rumahan, selalu disebut perkiraan di layar, dan tidak menimpa resep yang sudah ada.
+- **Kemasan** (`fnb_ingredients.kind = kemasan`, tab Kemasan): di resep bisa **Selalu** atau **Saat dibungkus** (`takeaway_only`; biayanya masuk modal transaksi bungkus, bukan HPP menu). Kantong kresek dihitung per pesanan (`tenants.fnb_settings.order_packaging`): stok berkurang, biaya tidak masuk modal. Void mengembalikan persis yang terpakai, walau resepnya sudah diubah.
+- **Logo di profil** (`tenants.logo_path`, Pengaturan Toko/Warung): dipakai struk & invoice selama tidak ada logo khusus struk (`receipt_logo_path`). Tetap fitur paket `custom_receipt`.
+- **Invoice**: catatan pesanan, jadwal & status kirim (`sales.order_note`, `delivery_at`, `delivery_status`), semuanya opsional.
+- **Import CSV**: judul kolom bahasa Indonesia (nama lama tetap diterima), pemisah koma / titik koma / tab, harga `3.500` / `Rp 3.500` dibaca 3500 (dulu jadi Rp 3), stok tidak wajib untuk warung.
+- **Beranda**: grafik 7 hari jadi batang; persentase "vs kemarin" dihitung sampai jam yang sama, sama dengan Laporan.
+- **Pesan validasi** tampil di bawah kolomnya dan hilang begitu isinya diubah (`App\Support\ClearFieldErrors` + `resources/js/form-errors.js`). Aturan untuk form baru: `<form wire:submit novalidate>` dan `data-error="nama-kolom"` di elemen `@error` (dijaga `FormValidationTest`).
+- **Analisa usaha** (`/laporan/analisa`, owner saja, fitur paket `business_analysis`). `App\Support\BusinessAnalysis` menghitung satu bulan: omzet − HPP − potongan ojol − biaya = laba bersih; ditambah perkiraan akhir bulan, minimal jualan sehari, tanggal biaya tertutup, balik modal, dan ke mana uangnya (stok, hutang). `BusinessItems` mengelompokkan menu/barang (laris & untung, untung tipis, rugi, tidak laku, stok mandek), `BusinessHours` jam & hari ramai, `BusinessAdvice` merangkai kalimat Hasilnya dan Saran. Aturannya:
+  - Biaya rutin di `business_costs` (satu daftar per toko per bulan, berlaku sampai ada daftar bulan yang lebih baru), modal awal di `tenants.startup_capital`, potongan ojol di `fnb_channels.commission_percent` (bawaan 20%).
+  - Bulan berjalan: biaya dihitung sampai hari terakhir yang ada datanya. Hari ini ikut di jumlah, tapi tidak di rata-rata; di perkiraan hanya kelebihannya kalau sudah lebih ramai dari hari biasa. Penjualan sebelum jam 5 pagi dianggap lanjutan buka semalam.
+  - Untung/rugi baru disimpulkan setelah 5 hari jualan penuh, balik modal setelah 30 hari, dan tidak disimpulkan sama sekali kalau lebih dari 10% penjualan belum punya harga modal.
+  - Barang yang terjual sebelum harga modalnya diisi memakai harga modal sekarang, begitu juga modal salah ketik (≥ 1,3× harga jual) yang sudah dibetulkan. Bahan susut dan barang hilang ikut sebagai biaya. Modal topping/pilihan belum dihitung (ditulis di halamannya).
+  - "Untung" di Laporan › Penjualan & laba tetap laba kotor per barang, jadi angkanya memang lebih besar daripada laba bersih di sini.
+- **Perbaikan:** barang yang dijual di bawah modal membuat Beranda, Laporan, dan Semua cabang error di MySQL (hasil pengurangan kolom unsigned minus, error 1690). Aturan: jumlahkan dulu tiap kolom, baru dikurangi.
+- Jumlah test sekarang: **640 lolos** (baru: `BusinessAnalysisTest`, `KitchenRecipeTest`, `OrderDeliveryTest`, `DemoAccountTest`, `AdminDomainTest`, `FormValidationTest`, tambahan di `GuidePageTest`, `ImportProductsTest`, `ReceiptSettingsTest`).
 
 ---
 
 ## 1. Objective
 
 ### Apa yang dibangun
-**Tosellba**: aplikasi kasir berlangganan (SaaS) untuk usaha kecil Indonesia. Pemilik usaha mendaftar sendiri, mencoba gratis 14 hari, lalu membayar bulanan. Satu platform melayani beberapa jenis usaha. Spec ini mencakup rebrand dan **jenis usaha F&B**.
+**Tosellba**: aplikasi kasir berlangganan (SaaS) untuk usaha kecil Indonesia. Pemilik usaha mendaftar sendiri, mencoba gratis 30 hari (`trial_days`, bisa diubah di panel admin), lalu membayar bulanan. Satu platform melayani beberapa jenis usaha. Spec ini mencakup rebrand dan **jenis usaha F&B**.
 
 ### Kenapa
 - Fondasi SaaS sudah jadi di Stoko (tenant, trial, plan gate, billing demo, super-admin, multi-outlet, 178 test lolos). Membangun ulang adalah pemborosan.
@@ -454,7 +474,7 @@ Fase 0 dan 1 dianggap selesai bila:
 ## 11. Pertanyaan terbuka
 
 1. **Nama folder repo dan database**: ganti `stoko` menjadi `tosellba` sekarang, atau nanti saat deploy?
-2. ~~**Paket dan harga**~~: diputuskan 2026-10-28 (sebelum launching) — **satu paket berbayar "Lengkap"** untuk semua jenis usaha: semua fitur, tanpa batas, Rp 50.000/bulan, dengan **harga perkenalan Rp 35.000** untuk pembayaran s.d. 31 Des 2026 (`PLAN_PROMO_UNTIL`). Toko yang pernah membayar harga perkenalan tetap dapat harga itu saat perpanjang. Basic/Pro/Premium dihapus. Multi outlet tetap ditagih per outlet.
+2. ~~**Paket dan harga**~~: diputuskan 2026-10-28 (sebelum launching) — **satu paket berbayar "Lengkap"** untuk semua jenis usaha: semua fitur, tanpa batas, Rp 50.000/bulan, dengan **harga perkenalan Rp 35.000** untuk pembayaran s.d. 28 Feb 2027 (`PLAN_PROMO_UNTIL`, diperpanjang 2026-12-13 supaya trial 30 hari selesai sebelum promo habis). Toko yang pernah membayar harga perkenalan tetap dapat harga itu saat perpanjang. Basic/Pro/Premium dihapus. Multi outlet tetap ditagih per outlet.
 3. **Multi-outlet**: di Stoko, satu outlet = satu tenant baru (tagihan terpisah per outlet). Apakah ini tetap dipakai, atau nanti dirombak jadi satu akun dengan banyak outlet? Spec ini tidak mengubahnya; keputusan bisa ditunda ke fase 4.
 4. **Prasmanan**: apakah warung seblak kenalanmu menghitung per item, ditimbang, atau harga per mangkuk + topping? Spec ini mengasumsikan per item. Ini perlu dicek langsung ke pemiliknya.
 5. ~~**QRIS**~~: diputuskan QRIS statis dulu (gambar diunggah, kasir konfirmasi "Sudah dibayar"). QRIS dinamis menyusul bersama gateway (fase 3).

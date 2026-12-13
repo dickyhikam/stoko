@@ -105,7 +105,7 @@ class extends Component
     <x-admin.ui.page-header icon="message" title="Bantuan" subtitle="Laporan masalah dari toko, dan pengumuman gangguan." />
 
     {{-- Pengumuman gangguan --}}
-    <form wire:submit="saveAnnouncement" class="rounded-[24px] bg-white border border-forest-900/5 p-4 space-y-3">
+    <form novalidate wire:submit="saveAnnouncement" class="rounded-[24px] bg-white border border-forest-900/5 p-4 space-y-3">
         <div class="flex items-center justify-between gap-3">
             <div class="font-semibold">Pengumuman untuk semua toko</div>
             @if($current)
@@ -114,7 +114,7 @@ class extends Component
         </div>
         <input type="text" wire:model="announcementText" maxlength="200" placeholder="Contoh: QRIS sedang gangguan dari bank, pakai tunai dulu ya."
                class="block w-full h-11 rounded-md border-forest-900/10 text-sm focus:border-forest-700 focus:ring-zest/50">
-        @error('announcementText')<span class="text-danger text-xs">{{ $message }}</span>@enderror
+        @error('announcementText')<span data-error="announcementText" class="text-danger text-xs">{{ $message }}</span>@enderror
         <div class="grid sm:grid-cols-[1fr_1fr_auto_auto] gap-2">
             <x-ui.select wire:model="announcementLevel" :options="\App\Support\Announcement::LEVELS" ariaLabel="Jenis pengumuman" class="h-11 text-sm" />
             <x-ui.select wire:model="announcementFor" :options="\App\Support\Announcement::DURATIONS" ariaLabel="Lama tampil" class="h-11 text-sm" />
@@ -173,9 +173,9 @@ class extends Component
                         </div>
                     @endforeach
                 </div>
-                <form wire:submit="sendReply" class="space-y-2">
+                <form novalidate wire:submit="sendReply" class="space-y-2">
                     <textarea wire:model="reply" rows="3" placeholder="Tulis balasan untuk toko ini…" class="block w-full rounded-md border-forest-900/10 text-sm focus:border-forest-700 focus:ring-zest/50"></textarea>
-                    @error('reply')<span class="text-danger text-xs">{{ $message }}</span>@enderror
+                    @error('reply')<span data-error="reply" class="text-danger text-xs">{{ $message }}</span>@enderror
                     <div class="flex gap-2">
                         <button type="submit" class="tap flex-1 h-11 rounded-md bg-forest-900 text-white text-sm font-semibold">Kirim balasan</button>
                         @if($selected->status !== 'closed')

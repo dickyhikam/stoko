@@ -8,16 +8,22 @@
 
 {{-- Pengganti <select> bawaan browser. Ikat dengan wire:model / x-model seperti input biasa (lewat x-modelable).
      Keyboard: panah, Enter, Esc; ketik untuk mencari. Daftar dipindah ke <body> dan menempel ke tombol (x-anchor),
-     jadi tidak terpotong kartu ber-overflow dan otomatis membuka ke atas kalau mentok di bawah layar. --}}
+     jadi tidak terpotong kartu ber-overflow dan otomatis membuka ke atas kalau mentok di bawah layar.
+     @click.stop: daftar ada di luar pop-up yang memuatnya, jadi tanpa itu memilih isi daftar dianggap klik di luar
+     dan pop-up-nya ikut tertutup. --}}
 @php
     $items = collect($options)
         ->map(fn ($label, $value) => is_array($label) ? $label : ['value' => $value, 'label' => (string) $label])
         ->values();
     $searchable ??= $items->count() > 8;
     $model = $attributes->filter(fn ($v, $k) => str_starts_with($k, 'wire:model') || str_starts_with($k, 'x-model'));
+    // Ukuran bawaan dilepas kalau pemakai menentukan sendiri (h-11 kalah dari h-12 di CSS, jadi tidak cukup ditambahkan)
+    $own = ' '.$attributes->get('class');
+    $size = collect(['h-12' => '/\sh-/', 'px-4' => '/\spx-/', 'text-[15px]' => '/\stext-(\[\d|xs|sm|base)/', 'rounded-xl' => '/\srounded-/'])
+        ->reject(fn ($pattern) => preg_match($pattern, $own))->keys()->implode(' ');
     $trigger = $attributes
         ->filter(fn ($v, $k) => ! str_starts_with($k, 'wire:model') && ! str_starts_with($k, 'x-model'))
-        ->merge(['class' => 'w-full h-12 px-4 rounded-xl border border-forest-900/10 bg-white text-left text-[15px] flex items-center justify-between gap-2 transition hover:border-forest-900/25 focus:outline-none focus:border-forest-900 focus:ring-4 focus:ring-zest/50 disabled:opacity-60 disabled:cursor-not-allowed']);
+        ->merge(['class' => $size.' w-full border border-forest-900/10 bg-white text-left flex items-center justify-between gap-2 transition hover:border-forest-900/25 focus:outline-none focus:border-forest-900 focus:ring-4 focus:ring-zest/50 disabled:opacity-60 disabled:cursor-not-allowed']);
 @endphp
 
 <div x-data="{
@@ -63,6 +69,7 @@
         <div x-show="open" x-cloak
              x-anchor.bottom-start.offset.6="$refs.trigger"
              :style="{ width: Math.max($refs.trigger.offsetWidth, 200) + 'px' }"
+             @click.stop
              @click.outside="if (! $refs.trigger.contains($event.target)) close(false)"
              @keydown.escape.prevent.stop="close()"
              @keydown.arrow-down.prevent="move(1)" @keydown.arrow-up.prevent="move(-1)"

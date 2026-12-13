@@ -134,16 +134,22 @@ class extends Component
 
     public function with(): array
     {
+        // Ikut batas paket trial yang berlaku (config / panel admin)
+        $limits = \App\Support\PlanLimits::plan('trial')['limits'];
+        $limit = fn (string $key, string $unit) => ($n = $limits[$key] ?? null) === null
+            ? ucfirst($unit).' tanpa batas'
+            : number_format($n, 0, ',', '.').' '.$unit;
+
         return [
             'plans' => [
                 [
                     'key'      => 'trial',
                     'name'     => 'Coba Gratis',
-                    'desc'     => '14 hari penuh untuk eksplorasi semua fitur.',
+                    'desc'     => \App\Support\PlanLimits::trialDays().' hari penuh untuk eksplorasi semua fitur.',
                     'price'    => 'Rp 0',
-                    'period'   => '14 hari',
+                    'period'   => \App\Support\PlanLimits::trialDays().' hari',
                     'icon'     => '<rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18M12 8S10.5 3 7.5 3a2.5 2.5 0 0 0 0 5M12 8s1.5-5 4.5-5a2.5 2.5 0 0 1 0 5" stroke-linecap="round"/>',
-                    'features' => ['100 barang', '2 kasir', 'Semua fitur terbuka'],
+                    'features' => [$limit('products', 'barang'), $limit('kasir', 'kasir'), 'Semua fitur terbuka'],
                     'badge'    => 'Direkomendasikan',
                 ],
                 (function () {
@@ -204,7 +210,7 @@ class extends Component
                     <x-ui.business-type-card :type="$key" :on="$businessType === $key" wire:click="chooseType('{{ $key }}')"
                                              class="auth-anim auth-anim-{{ $i + 2 }}" />
                 @endforeach
-                @error('businessType') <span class="text-rose-600 text-[13px] block">{{ $message }}</span> @enderror
+                @error('businessType') <span data-error="businessType" class="text-rose-600 text-[13px] block">{{ $message }}</span> @enderror
             </div>
         </div>
     @endif
@@ -235,7 +241,7 @@ class extends Component
                                autofocus
                                class="auth-input pl-12">
                     </div>
-                    @error('name') <span class="text-rose-600 text-[13px] mt-1.5 block">{{ $message }}</span> @enderror
+                    @error('name') <span data-error="name" class="text-rose-600 text-[13px] mt-1.5 block">{{ $message }}</span> @enderror
                 </label>
 
                 <label class="auth-anim auth-anim-3 block">
@@ -273,7 +279,7 @@ class extends Component
                     <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18M12 8S10.5 3 7.5 3a2.5 2.5 0 0 0 0 5M12 8s1.5-5 4.5-5a2.5 2.5 0 0 1 0 5" stroke-linecap="round"/></svg>
                 </span>
                 <h1 class="mt-6 text-[32px] sm:text-[36px] leading-[1.1] font-bold tracking-[-0.025em]">Pilih paket untuk mulai</h1>
-                <p class="mt-2 text-[15px] text-forest-900/55">Pilih paket berbayar untuk langsung lanjut ke pembayaran, atau mulai dari trial gratis 14 hari.</p>
+                <p class="mt-2 text-[15px] text-forest-900/55">Pilih paket berbayar untuk langsung lanjut ke pembayaran, atau mulai dari trial gratis {{ \App\Support\PlanLimits::trialDays() }} hari.</p>
             </div>
 
             <div class="mt-8 space-y-3" role="radiogroup" aria-label="Paket">

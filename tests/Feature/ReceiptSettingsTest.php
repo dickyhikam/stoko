@@ -5,7 +5,10 @@ namespace Tests\Feature;
 use App\Models\Customer;
 use App\Models\Sale;
 use App\Models\SaleItem;
+use App\Support\ReceiptSettings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -101,5 +104,51 @@ class ReceiptSettingsTest extends TestCase
 
         [$kasir] = $this->makeUserWithTenant('kasir');
         $this->actingAs($kasir)->get(route('more.receipt'))->assertForbidden();
+    }
+
+    public function test_logo_dari_profil_toko_dipakai_struk_dan_invoice(): void
+    {
+        Storage::fake('public');
+        [$owner, $tenant] = $this->makeUserWithTenant('owner');
+        $sale = $this->sale($owner->id);
+        $pages = fn () => [$this->actingAs($owner)->get(route('sales.receipt', $sale->id))->assertOk(), $this->get(route('sales.invoice', $sale->id))->assertOk()];
+        foreach ($pages() as $page) {
+            $page->assertDontSee('class="logo"', false);
+        }
+
+        Livewire::actingAs($owner)->test('more.settings')->set('logo', UploadedFile::fake()->image('logo.png', 200, 200))->assertHasNoErrors();
+        $profil = $tenant->fresh()->logo_path;
+        Storage::disk('public')->assertExists($profil);
+        foreach ($pages() as $page) {
+            $page->assertSee('class="logo"', false)->assertSee($tenant->name);   // nama toko tetap tampil di samping logo
+        }
+        Livewire::actingAs($owner)->test('more.receipt')->assertSee('Diambil dari')->assertSee('Pakai logo lain');
+
+        // Logo khusus struk menang atas logo profil, dan bisa dikembalikan
+        Livewire::actingAs($owner)->test('more.receipt')->set('logo', UploadedFile::fake()->image('struk.png', 100, 100))->assertHasNoErrors()->assertSee('Pakai logo profil');
+        $this->assertSame($tenant->fresh()->receipt_logo_path, ReceiptSettings::printedLogoPath($tenant->fresh()));
+        Livewire::actingAs($owner)->test('more.receipt')->call('removeLogo');
+        $this->assertSame($profil, ReceiptSettings::printedLogoPath($tenant->fresh()));
+        Storage::disk('public')->assertExists($profil);
+
+        // Saklar logo mati, atau paket tanpa fitur atur struk: tidak dicetak, filenya tidak hilang
+        $tenant->fresh()->update(['receipt_settings' => ['show_logo' => false]]);
+        $this->assertNull(ReceiptSettings::printedLogoPath($tenant->fresh()));
+        $tenant->fresh()->update(['receipt_settings' => null, 'subscription_plan' => 'gratis', 'subscription_status' => 'active', 'trial_ends_at' => null]);
+        $this->assertNull(ReceiptSettings::printedLogoPath($tenant->fresh()));
+        $this->actingAs($owner)->get('/lainnya/pengaturan')->assertOk()->assertSee('tersedia di Paket Lengkap');
+        Livewire::actingAs($owner)->test('more.settings')->call('removeLogo');
+        $this->assertNull($tenant->fresh()->logo_path);
+        Storage::disk('public')->assertMissing($profil);
+    }
+
+    public function test_logo_profil_harus_gambar_maksimal_1_mb(): void
+    {
+        Storage::fake('public');
+        [$owner, $tenant] = $this->makeUserWithTenant('owner');
+        Livewire::actingAs($owner)->test('more.settings')
+            ->set('logo', UploadedFile::fake()->create('logo.pdf', 10, 'application/pdf'))->assertHasErrors('logo')
+            ->set('logo', UploadedFile::fake()->image('besar.png')->size(1500))->assertHasErrors('logo');
+        $this->assertNull($tenant->fresh()->logo_path);
     }
 }

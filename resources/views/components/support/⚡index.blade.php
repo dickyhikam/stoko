@@ -98,18 +98,18 @@ class extends Component
         <p class="text-[13px] text-forest-900/55">Ceritakan masalahnya di sini. Tim Tosellba yang membalas, bukan sales.</p>
     </div>
 
-    <form wire:submit="send" class="rounded-[22px] bg-white border border-forest-900/5 shadow-[0_1px_2px_rgba(12,38,41,0.04)] p-4 sm:p-5 space-y-3">
+    <form novalidate wire:submit="send" class="rounded-[22px] bg-white border border-forest-900/5 shadow-[0_1px_2px_rgba(12,38,41,0.04)] p-4 sm:p-5 space-y-3">
         <div class="font-semibold">Laporkan masalah</div>
         <label class="block">
             <span class="text-[13px] font-semibold text-forest-900/80">Jenis masalah<x-ui.req /></span>
             <div class="mt-1.5"><x-ui.select wire:model="category" placeholder="Pilih jenis masalah" :options="\App\Models\SupportTicket::CATEGORIES" /></div>
-            @error('category') <span class="text-rose-600 text-[13px] mt-1 block">{{ $message }}</span> @enderror
+            @error('category') <span data-error="category" class="text-rose-600 text-[13px] mt-1 block">{{ $message }}</span> @enderror
         </label>
         <label class="block">
             <span class="text-[13px] font-semibold text-forest-900/80">Apa yang terjadi?<x-ui.req /></span>
             <textarea wire:model="message" rows="4" maxlength="2000" placeholder="Contoh: Struk tidak keluar di printer bluetooth sejak pagi, padahal kemarin lancar."
                       class="mt-1.5 block w-full rounded-xl border-forest-900/10 bg-white text-[15px] focus:border-forest-900 focus:ring-4 focus:ring-zest/50"></textarea>
-            @error('message') <span class="text-rose-600 text-[13px] mt-1 block">{{ $message }}</span> @enderror
+            @error('message') <span data-error="message" class="text-rose-600 text-[13px] mt-1 block">{{ $message }}</span> @enderror
         </label>
         <p class="text-[12px] text-forest-900/45">Halaman, peran, paket, dan jenis HP ikut terkirim otomatis supaya kami tidak perlu bertanya ulang.</p>
         <div class="flex flex-wrap items-center gap-3">
@@ -151,7 +151,7 @@ class extends Component
                                    class="flex-1 min-w-0 h-11 rounded-full border-forest-900/10 px-4 text-[14px] focus:border-forest-900 focus:ring-4 focus:ring-zest/50">
                             <button type="button" wire:click="replyTo({{ $t->id }})" class="tap h-11 px-4 rounded-full border border-forest-900/15 font-semibold text-[14px]">Balas</button>
                         </div>
-                        @error('replies.'.$t->id) <span class="text-rose-600 text-[13px] mt-1 block">{{ $message }}</span> @enderror
+                        @error('replies.'.$t->id) <span data-error="{{ 'replies.'.$t->id }}" class="text-rose-600 text-[13px] mt-1 block">{{ $message }}</span> @enderror
                     @endif
                 </div>
             @empty

@@ -12,7 +12,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         // Request lambat dicatat ke storage/logs/slow-*.log (paling depan supaya semua middleware terhitung)
-        $middleware->web(prepend: [\App\Http\Middleware\LogSlowRequests::class]);
+        $middleware->web(prepend: [\App\Http\Middleware\LogSlowRequests::class, \App\Http\Middleware\KeepStoreOffAdminDomain::class]);
         $middleware->web(append: [
             \App\Http\Middleware\SecurityHeaders::class,
             \App\Http\Middleware\EnsureAccountActive::class,

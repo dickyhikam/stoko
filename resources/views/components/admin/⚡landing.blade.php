@@ -30,14 +30,13 @@ class extends Component
     public function saveHero(): void
     {
         $this->validate([
-            'hero.badge'     => ['required', 'string', 'max:80'],
             'hero.title_1'   => ['required', 'string', 'max:40'],
             'hero.title_2'   => ['required', 'string', 'max:40'],
             'hero.highlight' => ['nullable', 'string', 'max:30'],
             'hero.subtitle'  => ['required', 'string', 'max:300'],
             'rotatorText'    => ['required', 'string', 'max:500'],
         ], [], [
-            'hero.badge' => 'Badge', 'hero.title_1' => 'Judul baris 1', 'hero.title_2' => 'Judul baris 2',
+            'hero.title_1' => 'Judul baris 1', 'hero.title_2' => 'Judul baris 2',
             'hero.subtitle' => 'Sub-judul', 'rotatorText' => 'Daftar "Cocok untuk"',
         ]);
 
@@ -97,7 +96,7 @@ class extends Component
 
 <div class="space-y-4">
     <x-admin.ui.page-header icon="monitor" title="Landing Page" subtitle="Perubahan langsung tampil di halaman depan. Tata letak & desain tetap di kode.">
-        <a href="{{ url('/') }}" target="_blank" class="tap h-10 pl-4 pr-1.5 rounded-full bg-white border border-forest-900/5 text-[13px] font-semibold inline-flex items-center gap-2">
+        <a href="{{ \App\Support\Site::url('welcome') }}" target="_blank" class="tap h-10 pl-4 pr-1.5 rounded-full bg-white border border-forest-900/5 text-[13px] font-semibold inline-flex items-center gap-2">
             Lihat landing <span class="w-7 h-7 rounded-full bg-zest flex items-center justify-center"><x-icon name="arrow-up-right" class="w-3.5 h-3.5" stroke="2.4" /></span>
         </a>
     </x-admin.ui.page-header>
@@ -111,34 +110,31 @@ class extends Component
 
     {{-- Hero --}}
     @if($tab === 'hero')
-        <form wire:submit="saveHero" class="rounded-[24px] bg-white border border-forest-900/5 p-5 space-y-4">
-            <label class="block"><span class="text-sm font-medium">Badge kecil di atas judul<x-ui.req /></span>
-                <input type="text" wire:model="hero.badge" class="{{ $input }}">
-                @if($err('hero.badge'))<span class="text-danger text-xs">{{ $err('hero.badge') }}</span>@endif</label>
+        <form novalidate wire:submit="saveHero" class="rounded-[24px] bg-white border border-forest-900/5 p-5 space-y-4">
             <div class="grid sm:grid-cols-2 gap-3">
                 <label class="block"><span class="text-sm font-medium">Judul baris 1<x-ui.req /></span>
                     <input type="text" wire:model="hero.title_1" class="{{ $input }}">
-                    @if($err('hero.title_1'))<span class="text-danger text-xs">{{ $err('hero.title_1') }}</span>@endif</label>
+                    @if($err('hero.title_1'))<span data-error="hero.title_1" class="text-danger text-xs">{{ $err('hero.title_1') }}</span>@endif</label>
                 <label class="block"><span class="text-sm font-medium">Judul baris 2<x-ui.req /></span>
                     <input type="text" wire:model="hero.title_2" class="{{ $input }}">
-                    @if($err('hero.title_2'))<span class="text-danger text-xs">{{ $err('hero.title_2') }}</span>@endif</label>
+                    @if($err('hero.title_2'))<span data-error="hero.title_2" class="text-danger text-xs">{{ $err('hero.title_2') }}</span>@endif</label>
             </div>
             <label class="block"><span class="text-sm font-medium">Kata yang diberi warna lime</span>
                 <input type="text" wire:model="hero.highlight" class="{{ $input }}" placeholder="mis. Tosellba">
                 <span class="text-[11px] text-forest-900/50">Harus ada di judul baris 2. Kosongkan kalau tidak perlu.</span></label>
             <label class="block"><span class="text-sm font-medium">Sub-judul<x-ui.req /></span>
                 <textarea wire:model="hero.subtitle" rows="3" class="mt-1 block w-full rounded-md border-forest-900/10 bg-surface focus:border-forest-700 focus:ring-zest/50 text-sm"></textarea>
-                @if($err('hero.subtitle'))<span class="text-danger text-xs">{{ $err('hero.subtitle') }}</span>@endif</label>
+                @if($err('hero.subtitle'))<span data-error="hero.subtitle" class="text-danger text-xs">{{ $err('hero.subtitle') }}</span>@endif</label>
             <label class="block"><span class="text-sm font-medium">Daftar "Cocok untuk …"<x-ui.req /> (satu per baris, maks. 10)</span>
                 <textarea wire:model="rotatorText" rows="6" class="mt-1 block w-full rounded-md border-forest-900/10 bg-surface focus:border-forest-700 focus:ring-zest/50 text-sm"></textarea>
-                @if($err('rotatorText'))<span class="text-danger text-xs">{{ $err('rotatorText') }}</span>@endif</label>
+                @if($err('rotatorText'))<span data-error="rotatorText" class="text-danger text-xs">{{ $err('rotatorText') }}</span>@endif</label>
             <button type="submit" class="tap h-11 px-5 rounded-md bg-forest-900 text-white font-semibold text-sm">Simpan Hero</button>
         </form>
     @endif
 
     {{-- Angka --}}
     @if($tab === 'stats')
-        <form wire:submit="saveStats" class="rounded-[24px] bg-white border border-forest-900/5 p-5 space-y-4">
+        <form novalidate wire:submit="saveStats" class="rounded-[24px] bg-white border border-forest-900/5 p-5 space-y-4">
             <p class="text-sm text-forest-900/50">Pastikan angkanya benar — angka yang dilebih-lebihkan bisa dianggap iklan menyesatkan.</p>
             @foreach($stats as $i => $st)
                 <div wire:key="stat-{{ $i }}" class="grid grid-cols-[110px_80px_1fr] gap-2 items-start">
@@ -149,7 +145,9 @@ class extends Component
                     <label class="block"><span class="text-xs text-forest-900/50">Keterangan<x-ui.req /></span>
                         <input type="text" wire:model="stats.{{ $i }}.label" class="{{ $input }}"></label>
                 </div>
-                @if($err("stats.$i.value") || $err("stats.$i.label"))<div class="text-danger text-xs -mt-2">{{ $err("stats.$i.value") ?: $err("stats.$i.label") }}</div>@endif
+                @foreach(["stats.$i.value", "stats.$i.suffix", "stats.$i.label"] as $k)
+                    @error($k)<div data-error="{{ $k }}" class="text-danger text-xs -mt-2">{{ $message }}</div>@enderror
+                @endforeach
             @endforeach
             <button type="submit" class="tap h-11 px-5 rounded-md bg-forest-900 text-white font-semibold text-sm">Simpan Angka</button>
         </form>
@@ -157,17 +155,17 @@ class extends Component
 
     {{-- SEO --}}
     @if($tab === 'seo')
-        <form wire:submit="saveSeo" class="rounded-[24px] bg-white border border-forest-900/5 p-5 space-y-4">
+        <form novalidate wire:submit="saveSeo" class="rounded-[24px] bg-white border border-forest-900/5 p-5 space-y-4">
             <label class="block"><span class="text-sm font-medium flex justify-between"><span>Judul halaman<x-ui.req /></span> <span class="text-xs text-forest-900/50" x-data x-text="($wire.seo.title?.length || 0) + '/70'"></span></span>
                 <input type="text" wire:model="seo.title" maxlength="70" class="{{ $input }}">
-                @if($err('seo.title'))<span class="text-danger text-xs">{{ $err('seo.title') }}</span>@endif</label>
+                @if($err('seo.title'))<span data-error="seo.title" class="text-danger text-xs">{{ $err('seo.title') }}</span>@endif</label>
             <label class="block"><span class="text-sm font-medium flex justify-between"><span>Deskripsi<x-ui.req /> (Google & pratinjau WhatsApp)</span> <span class="text-xs text-forest-900/50" x-data x-text="($wire.seo.description?.length || 0) + '/160'"></span></span>
                 <textarea wire:model="seo.description" maxlength="160" rows="3" class="mt-1 block w-full rounded-md border-forest-900/10 bg-surface focus:border-forest-700 focus:ring-zest/50 text-sm"></textarea>
-                @if($err('seo.description'))<span class="text-danger text-xs">{{ $err('seo.description') }}</span>@endif</label>
+                @if($err('seo.description'))<span data-error="seo.description" class="text-danger text-xs">{{ $err('seo.description') }}</span>@endif</label>
             <div class="rounded-md bg-canvas p-3 text-sm">
                 <div class="text-xs text-forest-900/50 mb-1">Pratinjau hasil pencarian</div>
                 <div class="text-[#1a0dab] text-[16px] truncate">{{ $seo['title'] ?? '' }}</div>
-                <div class="text-[#006621] text-xs">{{ url('/') }}</div>
+                <div class="text-[#006621] text-xs">{{ \App\Support\Site::url('welcome') }}</div>
                 <div class="text-forest-900/50 text-[13px] line-clamp-2">{{ $seo['description'] ?? '' }}</div>
             </div>
             <button type="submit" class="tap h-11 px-5 rounded-md bg-forest-900 text-white font-semibold text-sm">Simpan SEO</button>
@@ -176,7 +174,7 @@ class extends Component
 
     {{-- Testimoni --}}
     @if($tab === 'testimonials')
-        <form wire:submit="saveTestimonials" class="rounded-[24px] bg-white border border-forest-900/5 p-5 space-y-4">
+        <form novalidate wire:submit="saveTestimonials" class="rounded-[24px] bg-white border border-forest-900/5 p-5 space-y-4">
             @if($showingSample)
                 <div class="rounded-md bg-warning/10 border border-warning/30 p-3 text-sm text-warning">
                     Bagian testimoni <b>belum tampil</b> di landing karena belum ada testimoni asli yang disetujui. Minta pelanggan mengisi lewat menu

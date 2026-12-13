@@ -85,17 +85,17 @@ class extends Component
             <p class="mt-2 text-[15px] text-forest-900/55">1 menit saja. Cerita Anda membantu pemilik usaha lain memutuskan.</p>
         </div>
 
-        <form wire:submit="submit" class="mt-7 space-y-4">
+        <form novalidate wire:submit="submit" class="mt-7 space-y-4">
             <div class="auth-anim auth-anim-2 grid grid-cols-2 gap-3">
                 <label class="block"><span class="text-[13px] font-semibold text-forest-900/80">Nama<x-ui.req /></span>
                     <input type="text" wire:model="name" placeholder="Bu Sri" class="auth-input mt-1.5 px-4">
-                    @error('name')<span class="text-rose-600 text-[13px] mt-1 block">{{ $message }}</span>@enderror</label>
+                    @error('name')<span data-error="name" class="text-rose-600 text-[13px] mt-1 block">{{ $message }}</span>@enderror</label>
                 <label class="block"><span class="text-[13px] font-semibold text-forest-900/80">Lama pakai</span>
                     <input type="text" wire:model="using_since" placeholder="3 bulan" class="auth-input mt-1.5 px-4"></label>
             </div>
             <label class="auth-anim auth-anim-2 block"><span class="text-[13px] font-semibold text-forest-900/80">Nama usaha & kota<x-ui.req /></span>
                 <input type="text" wire:model="business" placeholder="Warung Seblak, Bandung" class="auth-input mt-1.5 px-4">
-                @error('business')<span class="text-rose-600 text-[13px] mt-1 block">{{ $message }}</span>@enderror</label>
+                @error('business')<span data-error="business" class="text-rose-600 text-[13px] mt-1 block">{{ $message }}</span>@enderror</label>
             <div class="auth-anim auth-anim-3">
                 <span class="text-[13px] font-semibold text-forest-900/80">Penilaian<x-ui.req /></span>
                 <div class="mt-1.5 flex gap-1" x-data>
@@ -108,12 +108,12 @@ class extends Component
             <label class="auth-anim auth-anim-3 block"><span class="text-[13px] font-semibold text-forest-900/80">Cerita Anda<x-ui.req /></span>
                 <textarea wire:model="quote" rows="5" maxlength="500" placeholder="Apa yang berubah sejak pakai Tosellba?"
                           class="mt-1.5 block w-full rounded-2xl border-forest-900/10 bg-white text-[15px] focus:border-forest-700 focus:ring-4 focus:ring-zest/50"></textarea>
-                @error('quote')<span class="text-rose-600 text-[13px] mt-1 block">{{ $message }}</span>@enderror</label>
+                @error('quote')<span data-error="quote" class="text-rose-600 text-[13px] mt-1 block">{{ $message }}</span>@enderror</label>
             <label class="auth-anim auth-anim-4 flex items-start gap-2.5 text-[13px] text-forest-900/70 cursor-pointer">
                 <input type="checkbox" wire:model="consent" class="mt-0.5 w-5 h-5 rounded-md border-forest-900/20 text-forest-900 focus:ring-zest">
                 <span>Saya setuju nama, usaha, dan cerita ini ditampilkan di website Tosellba.</span>
             </label>
-            @error('consent')<span class="text-rose-600 text-[13px] block">{{ $message }}</span>@enderror
+            @error('consent')<span data-error="consent" class="text-rose-600 text-[13px] block">{{ $message }}</span>@enderror
             <button type="submit" class="auth-anim auth-anim-5 tap w-full h-[52px] rounded-full bg-forest-900 hover:bg-forest-800 text-white font-semibold text-[15px] transition">Kirim testimoni</button>
         </form>
     @endif

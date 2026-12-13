@@ -293,7 +293,7 @@ class SuperAdminTest extends TestCase
             ->assertSee('Coba Gratis')
             ->assertSee('Lengkap')
             ->assertSee('Multi outlet')
-            ->assertSee('Maks. 100')
+            ->assertSee('Maks. 150')
             ->assertSee('Tanpa batas');
     }
 

@@ -48,7 +48,8 @@ class extends Component
             ->whereBetween('sales.created_at', [$start, $end]);
 
         $sums = $itemsQuery()
-            ->selectRaw('SUM((sale_items.selling_price - sale_items.purchase_price) * sale_items.quantity) as profit, SUM(sale_items.quantity) as qty')
+            // Dijumlahkan dulu, baru dikurangi: kolomnya unsigned, jadi (jual - beli) per baris error di MySQL kalau ada yang dijual di bawah modal
+            ->selectRaw('SUM(sale_items.selling_price * sale_items.quantity) - SUM(sale_items.purchase_price * sale_items.quantity) as profit, SUM(sale_items.quantity) as qty')
             ->first();
         $profit = (int) ($sums->profit ?? 0);
         $itemsSold = (int) ($sums->qty ?? 0);
@@ -223,7 +224,7 @@ class extends Component
 
         {{-- Grafik batang satu seri: puncak ditandai zest, sorot untuk angka tiap batang --}}
         <div class="relative mt-6" x-data="{ hv: null }" @mouseleave="hv = null">
-            <div class="flex items-center justify-between text-[11px] font-medium text-white/45 mb-2">
+            <div class="flex items-center justify-between text-[12px] font-medium text-white/70 mb-2">
                 <span>{{ $range === 'today' ? 'Per jam' : 'Per hari' }}</span>
                 @if($peakIdx !== null)
                     <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-sm bg-zest"></span> Tertinggi {{ $chart[$peakIdx]['tip'] }} · {{ $rp($chart[$peakIdx]['value']) }}</span>
@@ -238,7 +239,7 @@ class extends Component
                         @php $h = $b['value'] > 0 ? max(3, (int) round($b['value'] / $chartMax * 100)) : 0; @endphp
                         <div class="relative flex-1 h-full flex items-end cursor-default" @mouseenter="hv = {{ $i }}" @touchstart.passive="hv = {{ $i }}">
                             @if($h > 0)
-                                <div class="w-full rounded-t-[4px] transition-opacity duration-150 {{ $i === $peakIdx ? 'bg-zest' : 'bg-white/30' }}"
+                                <div class="w-full rounded-t-[4px] transition-opacity duration-150 {{ $i === $peakIdx ? 'bg-zest' : 'bg-[#7fa9a4]' }}"
                                      :class="hv !== null && hv !== {{ $i }} && 'opacity-40'" style="height: {{ $h }}%"></div>
                             @else
                                 <div class="w-full h-[2px] rounded-full {{ $b['future'] ? 'bg-white/[.06]' : 'bg-white/15' }}"></div>
@@ -253,7 +254,7 @@ class extends Component
                     @endforeach
                 </div>
             </div>
-            <div class="mt-2 flex gap-[2px] text-[10px] font-medium text-white/40">
+            <div class="mt-2 flex gap-[2px] text-[11px] font-medium text-white/65">
                 @foreach($chart as $i => $b)
                     <span class="flex-1 text-center truncate" :class="hv === {{ $i }} && 'text-white'">{{ $b['tick'] ? $b['label'] : '' }}</span>
                 @endforeach
@@ -285,9 +286,20 @@ class extends Component
         </div>
     </section>
 
+    @if(TenantContext::role() === 'owner')
+        <a href="{{ route('reports.analysis') }}" wire:navigate class="enter-rise [--d:40ms] group flex items-center gap-3.5 rounded-[24px] bg-zest-soft border border-zest/60 hover:border-zest p-4 transition">
+            <span class="w-11 h-11 shrink-0 rounded-2xl bg-forest-900 text-zest flex items-center justify-center"><x-icon name="sparkles" class="w-5 h-5" /></span>
+            <span class="flex-1 min-w-0">
+                <span class="flex items-center gap-1.5 text-[15px] font-bold">Analisa usaha @unless(\App\Support\PlanLimits::can(TenantContext::current(), 'business_analysis'))<x-icon name="lock" class="w-3.5 h-3.5 text-forest-900/50" />@endunless</span>
+                <span class="block text-[13px] text-forest-900/70">Laba bersih setelah biaya, kapan balik modal, dan saran untuk {{ mb_strtolower(\App\Support\BusinessType::term('store')) }} Anda.</span>
+            </span>
+            <x-icon name="chevron-right" class="w-5 h-5 shrink-0 text-forest-900/40 group-hover:translate-x-0.5 transition-transform" />
+        </a>
+    @endif
+
     {{-- ===== Rincian ===== --}}
     @if($count > 0)
-        <div class="grid lg:grid-cols-12 gap-4">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
             <div class="lg:col-span-5 space-y-4">
                 <section class="enter-rise [--d:60ms] rounded-[24px] bg-white border border-forest-900/5 p-5">
                     <div class="flex items-center gap-2.5">

@@ -18,6 +18,20 @@ class ReceiptInvoiceTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_pengaturan_menampilkan_pratinjau_invoice_yang_ikut_berubah(): void
+    {
+        [$owner, $tenant] = $this->makeUserWithTenant('owner');
+        $tenant->update(['address' => 'Jl. Mawar 9']);
+
+        \Livewire\Livewire::actingAs($owner)->test('more.receipt')
+            ->assertSee('Tampilan Struk & Invoice', false)
+            ->assertSee('id="invoice"', false)->assertSee('Ditagihkan kepada')
+            ->set('receipt.header_note', 'Sedia sembako lengkap')
+            ->assertSee('<div class="shop-sub">Sedia sembako lengkap</div>', false)->assertSee('<div class="shop-sub">Jl. Mawar 9</div>', false)
+            ->set('receipt.show_address', false)
+            ->assertDontSee('Jl. Mawar 9');
+    }
+
     private function sale(array $attrs = []): Sale
     {
         $sale = Sale::create($attrs + ['invoice_number' => 'INV-20261208-0001', 'subtotal_amount' => 300000, 'total_amount' => 300000,
@@ -53,6 +67,17 @@ class ReceiptInvoiceTest extends TestCase
             ->assertSee(route('sales.invoice', $sale->id), false);
     }
 
+    public function test_invoice_tunai_tidak_menampilkan_kembalian_di_samping_nilai_bersih(): void
+    {
+        [$owner] = $this->makeUserWithTenant('owner');
+        $sale = $this->sale(['payment_method' => 'tunai', 'paid_amount' => 350000, 'change_amount' => 50000]);
+        TenantContext::clear();
+
+        $this->actingAs($owner)->get(route('sales.invoice', $sale->id))->assertOk()
+            ->assertSeeInOrder(['Sudah dibayar', 'Rp300.000', 'Sisa tagihan', 'Rp0'])
+            ->assertDontSee('Kembalian')->assertDontSee('Rp50.000');
+    }
+
     public function test_status_tagihan_mengikuti_pembayaran(): void
     {
         $this->makeUserWithTenant('owner');
@@ -80,5 +105,23 @@ class ReceiptInvoiceTest extends TestCase
         TenantContext::clear();
 
         $this->actingAs($other)->get(route('sales.invoice', $sale->id))->assertNotFound();
+    }
+
+    public function test_invoice_menampilkan_jadwal_status_kirim_dan_catatan(): void
+    {
+        [$owner] = $this->makeUserWithTenant('owner');
+        $polos = $this->sale();
+        $kirim = $this->sale(['invoice_number' => 'INV-KIRIM', 'order_note' => "Es dipisah\n<b>lobi</b>",
+            'delivery_at' => '2026-12-14 09:00', 'delivery_status' => 'ready', 'delivery_status_at' => '2026-12-12 10:00']);
+        TenantContext::clear();
+
+        $this->actingAs($owner)->get(route('sales.invoice', $kirim->id))->assertOk()
+            ->assertSeeInOrder(['LUNAS · Siap dikirim · 12', 'Sudah dibayar', 'Pengiriman', '14 ', '2026, 09:00', 'Subtotal', 'Total tagihan', 'Sisa tagihan', 'Catatan pesanan', 'Es dipisah'])
+            ->assertDontSee('<b>lobi</b>', false);
+
+        // Tidak diisi: invoice tetap seperti biasa
+        $this->actingAs($owner)->get(route('sales.invoice', $polos->id))->assertOk()
+            ->assertDontSee('Pengiriman')
+            ->assertDontSee('Catatan pesanan');
     }
 }

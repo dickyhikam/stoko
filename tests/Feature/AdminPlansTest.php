@@ -34,7 +34,7 @@ class AdminPlansTest extends TestCase
             ->set('form.plans.trial.limits.products.value', 5)
             ->set('form.plans.trial.limits.kasir.unlimited', true)
             ->set('form.plans.trial.features.discount', false)
-            ->set('form.trial_days', 30)
+            ->set('form.trial_days', 21)
             ->call('save')
             ->assertHasNoErrors()
             ->assertSet('editing', false);
@@ -43,8 +43,44 @@ class AdminPlansTest extends TestCase
         $this->assertSame(5, PlanLimits::limit($tenant, 'products'));
         $this->assertNull(PlanLimits::limit($tenant, 'kasir'));
         $this->assertFalse(PlanLimits::can($tenant, 'discount'));
-        $this->assertSame(30, PlanLimits::trialDays());
+        $this->assertSame(21, PlanLimits::trialDays());
         $this->assertTrue(AdminActivityLog::where('action', 'plans.update')->exists());
+    }
+
+    public function test_lama_trial_bawaan_30_hari_dan_semua_halaman_ikut_pengaturan(): void
+    {
+        $this->assertSame(30, PlanLimits::trialDays());
+        $this->assertTrialTextEverywhere(30);
+
+        \App\Support\Site::put('plans', ['trial_days' => 45, 'plans' => []]);
+        $this->assertTrialTextEverywhere(45);
+
+        // Toko baru benar-benar mendapat lama trial yang dijanjikan
+        $user = \App\Models\User::factory()->create();
+        \Livewire\Livewire::actingAs($user)->test('onboarding.create-store')
+            ->call('chooseType', 'retail')
+            ->set('name', 'Toko Trial')->set('phone', '0812-1')->set('address', 'Jl. Mawar')
+            ->call('next')->assertSet('step', 3)
+            ->assertSee('trial gratis 45 hari')->assertSee('45 hari penuh untuk eksplorasi')->assertDontSee('14 hari')
+            ->set('plan', 'trial')
+            ->call('submit')->assertHasNoErrors();
+        $this->assertSame(
+            now()->addDays(45)->toDateString(),
+            \App\Models\Tenant::where('name', 'Toko Trial')->firstOrFail()->trial_ends_at->toDateString()
+        );
+    }
+
+    private function assertTrialTextEverywhere(int $days): void
+    {
+        auth()->logout();
+        $this->get('/')->assertOk()
+            ->assertSee("Coba gratis {$days} hari.")           // meta description
+            ->assertSee("Trial {$days} hari semua fitur")
+            ->assertSee("{$days} hari gratis penuh")
+            ->assertSee("Coba Gratis {$days} Hari")
+            ->assertDontSee('14 hari')->assertDontSee('14 Hari');
+        $this->get(route('register'))->assertOk()->assertSee("Gratis {$days} hari penuh")->assertDontSee('14 hari');
+        $this->get(route('login'))->assertOk()->assertSee("Daftar gratis {$days} hari")->assertDontSee('14 hari');
     }
 
     public function test_batas_barang_baru_menahan_penambahan_barang(): void

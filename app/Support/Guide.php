@@ -9,6 +9,7 @@ use App\Models\Sale;
 use App\Models\Tenant;
 use App\Models\TenantUser;
 use App\Models\User;
+use Illuminate\Support\Carbon;
 
 /**
  * Panduan pengguna baru:
@@ -29,6 +30,13 @@ class Guide
     public static function hasSeen(?User $user, string $tour): bool
     {
         return ! $user || isset(($user->guide ?? [])['tours'][$tour]);
+    }
+
+    public static function seenAt(User $user, string $tour): ?Carbon
+    {
+        $at = ($user->guide ?? [])['tours'][$tour] ?? null;
+
+        return $at ? Carbon::parse($at) : null;
     }
 
     public static function markSeen(User $user, string $tour): void
@@ -70,11 +78,11 @@ class Guide
         $fnb = BusinessType::of($tenant) === 'fnb';
         $term = mb_strtolower(BusinessType::term('product', $tenant));
         $steps = [
-            ['product', 'Tambah '.$term.' pertama', 'Nama, harga, dan stok. Bisa juga import dari Excel.', 'products.create', $fnb ? 'utensils' : 'package',
+            ['product', 'Tambah '.$term.' pertama', ($fnb ? 'Nama dan harganya.' : 'Nama, harga, dan stok.').' Bisa juga import dari Excel.', 'products.create', $fnb ? 'utensils' : 'package',
                 fn () => Product::exists()],
         ];
         if ($fnb) {
-            $steps[] = ['recipe', 'Isi resep menu', 'Takaran bahan per porsi, HPP & stok bahan terhitung otomatis.', 'fnb.ingredients', 'notebook',
+            $steps[] = ['recipe', 'Isi resep menu', 'Contoh takarannya sudah ada, tinggal disesuaikan. HPP & stok bahan terhitung otomatis.', 'fnb.ingredients', 'notebook',
                 fn () => RecipeItem::whereIn('product_id', Product::select('id'))->exists()];
             $steps[] = ['tables', 'Atur meja & denah', 'Susun meja sesuai warung, lalu cetak QR untuk pesan dari meja.', 'fnb.tables.manage', 'layers',
                 fn () => DiningTable::exists()];
@@ -82,7 +90,7 @@ class Guide
         $steps[] = ['payments', 'Atur metode bayar', 'Pasang QRIS atau rekening transfer supaya kasir bisa menerima non-tunai.', 'more.payments', 'wallet',
             fn () => $tenant->payment_settings !== null || $tenant->qris_image_path];
         $steps[] = ['receipt', 'Rapikan struk', 'Logo, alamat, dan pesan di bawah struk.', 'more.receipt', 'receipt',
-            fn () => $tenant->receipt_settings || $tenant->receipt_logo_path || filled($tenant->receipt_footer)];
+            fn () => $tenant->receipt_settings || $tenant->receipt_logo_path || $tenant->logo_path || filled($tenant->receipt_footer)];
         if (PlanLimits::limit($tenant, 'kasir') !== 0) {
             $steps[] = ['staff', 'Tambah kasir', 'Buat akun untuk karyawan. Kasir hanya melihat layar jualan.', 'more.users', 'user-plus',
                 fn () => TenantUser::where('tenant_id', $tenant->id)->whereIn('role', ['kasir', 'admin'])->exists()];

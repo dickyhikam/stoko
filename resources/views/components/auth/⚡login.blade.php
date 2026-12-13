@@ -100,7 +100,7 @@ class extends Component
         </div>
     @endif
 
-    <form wire:submit="submit" class="mt-8 space-y-5">
+    <form novalidate wire:submit="submit" class="mt-8 space-y-5">
         <label class="auth-anim auth-anim-2 block">
             <span class="text-[13px] font-semibold text-forest-900/80">Email<x-ui.req /></span>
             <div class="relative mt-1.5">
@@ -109,7 +109,7 @@ class extends Component
                        placeholder="nama@email.com"
                        class="auth-input pl-12">
             </div>
-            @error('email') <span class="text-rose-600 text-[13px] mt-1.5 block">{{ $message }}</span> @enderror
+            @error('email') <span data-error="email" class="text-rose-600 text-[13px] mt-1.5 block">{{ $message }}</span> @enderror
         </label>
 
         <label class="auth-anim auth-anim-3 block">
@@ -120,7 +120,7 @@ class extends Component
             <div class="mt-1.5">
                 <x-ui.password-input wireModel="password" autocomplete="current-password" placeholder="••••••••" class="auth-input" />
             </div>
-            @error('password') <span class="text-rose-600 text-[13px] mt-1.5 block">{{ $message }}</span> @enderror
+            @error('password') <span data-error="password" class="text-rose-600 text-[13px] mt-1.5 block">{{ $message }}</span> @enderror
         </label>
 
         <label class="auth-anim auth-anim-4 flex items-start gap-2.5 text-sm text-forest-900/70 cursor-pointer select-none">
@@ -152,7 +152,7 @@ class extends Component
        class="auth-anim auth-anim-5 group mt-8 flex items-center justify-between gap-3 rounded-2xl border border-forest-900/10 bg-white p-4 hover:border-forest-900/25 transition">
         <span>
             <span class="block text-[13px] text-forest-900/55">Belum punya toko?</span>
-            <span class="block text-[15px] font-bold">Daftar gratis 14 hari</span>
+            <span class="block text-[15px] font-bold">Daftar gratis {{ \App\Support\PlanLimits::trialDays() }} hari</span>
         </span>
         <span class="w-10 h-10 rounded-full bg-zest text-forest-900 flex items-center justify-center group-hover:translate-x-0.5 transition-transform">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12h14M13 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/></svg>

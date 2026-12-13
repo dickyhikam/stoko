@@ -178,7 +178,7 @@ class extends Component
     $hasPhoto = $photo || ($image_path && ! $removePhoto);
 @endphp
 
-<form wire:submit="save" class="space-y-4">
+<form novalidate wire:submit="save" class="space-y-4">
     {{-- Header --}}
     <div class="enter-fade flex items-center gap-3">
         <a href="{{ route('products') }}" wire:navigate aria-label="Kembali ke daftar"
@@ -223,7 +223,7 @@ class extends Component
                     @if($hasPhoto)
                         <button type="button" wire:click="$set('removePhoto', true); $set('photo', null)" class="mt-2 text-[12px] font-semibold text-forest-900/50 hover:text-rose-600">Hapus foto</button>
                     @endif
-                    @error('photo') <span class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
+                    @error('photo') <span data-error="photo" class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
                 </section>
 
                 <section class="rounded-[22px] bg-white border border-forest-900/5 p-4 space-y-3.5">
@@ -231,7 +231,7 @@ class extends Component
                     <label class="block">
                         <span class="text-[13px] font-semibold text-forest-900/80">Nama {{ mb_strtolower($term) }}<x-ui.req /></span>
                         <input type="text" wire:model="name" placeholder="Misal: Indomie Goreng" class="{{ $field }}">
-                        @error('name') <span class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
+                        @error('name') <span data-error="name" class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
                     </label>
                     <label class="block">
                         <span class="text-[13px] font-semibold text-forest-900/80 flex items-center justify-between">Barcode <span class="text-[11px] font-normal text-forest-900/40">opsional</span></span>
@@ -239,7 +239,7 @@ class extends Component
                             <svg class="w-5 h-5 text-forest-900/35 absolute left-3.5 top-1/2 -translate-y-1/2 mt-[3px] pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 5v14M7 5v14M11 5v14M14 5v14M18 5v14M22 5v14"/></svg>
                             <input type="text" wire:model="barcode" placeholder="Scan atau ketik" inputmode="numeric" class="{{ $field }} font-mono pl-11">
                         </span>
-                        @error('barcode') <span class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
+                        @error('barcode') <span data-error="barcode" class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
                     </label>
                     <div class="grid grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] gap-2.5">
                         <label class="block">
@@ -263,12 +263,12 @@ class extends Component
                         <label class="block">
                             <span class="text-[13px] font-semibold text-forest-900/80">Harga beli<x-ui.req /></span>
                             <div class="mt-1.5"><x-ui.rupiah-input wireModel="purchase_price" placeholder="0" /></div>
-                            @error('purchase_price') <span class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
+                            @error('purchase_price') <span data-error="purchase_price" class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
                         </label>
                         <label class="block">
                             <span class="text-[13px] font-semibold text-forest-900/80">Harga jual<x-ui.req /></span>
                             <div class="mt-1.5"><x-ui.rupiah-input wireModel="selling_price" placeholder="0" /></div>
-                            @error('selling_price') <span class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
+                            @error('selling_price') <span data-error="selling_price" class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
                         </label>
                     </div>
                     @if($purchase_price > 0 && $selling_price > 0)
@@ -331,13 +331,13 @@ class extends Component
                                 <label class="block">
                                     <span class="text-[12px] font-semibold text-forest-900/70">Stok saat ini<x-ui.req /></span>
                                     <div class="mt-1"><x-ui.number-input wireModel="stock" :suffix="$unit ?: 'pcs'" placeholder="0" /></div>
-                                    @error('stock') <span class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
+                                    @error('stock') <span data-error="stock" class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
                                 </label>
                                 <label class="block">
                                     <span class="text-[12px] font-semibold text-forest-900/70">Min. stok<x-ui.req /></span>
                                     <div class="mt-1"><x-ui.number-input wireModel="min_stock" :suffix="$unit ?: 'pcs'" placeholder="0" /></div>
                                     <span class="text-[11px] text-forest-900/45 mt-1 block">Alarm saat stok ≤ angka ini</span>
-                                    @error('min_stock') <span class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
+                                    @error('min_stock') <span data-error="min_stock" class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
                                 </label>
                             </div>
                         @endif

@@ -20,16 +20,17 @@ new class extends Component
 };
 ?>
 
-<form wire:submit="redeem" class="rounded-[22px] bg-white border border-dashed border-forest-900/20 p-4 sm:p-5">
-    <div class="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
-        <div class="flex items-center gap-3 sm:flex-1 min-w-0">
+<form novalidate wire:submit="redeem" class="rounded-[22px] bg-white border border-dashed border-forest-900/20 p-4 sm:p-5">
+    {{-- Turun baris menurut lebar kartu, bukan layar: di Paket Habis kartu ini sempit walau layarnya lebar --}}
+    <div class="flex flex-wrap items-center gap-3">
+        <div class="flex items-center gap-3 flex-[3_1_240px] min-w-0">
             <span class="w-11 h-11 shrink-0 rounded-2xl bg-zest-soft text-forest-800 flex items-center justify-center"><x-icon name="ticket" class="w-5 h-5" /></span>
             <div class="min-w-0">
                 <div class="font-semibold text-[14px]">Punya kode voucher?</div>
                 <div class="text-[12.5px] text-forest-900/55">Potongan harga atau gratis langganan dari tim Tosellba.</div>
             </div>
         </div>
-        <div class="flex gap-2 sm:w-[300px]">
+        <div class="flex gap-2 flex-[1_1_280px] min-w-0">
             <label for="owner-voucher" class="sr-only">Kode voucher</label>
             <input id="owner-voucher" type="text" wire:model="code" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false"
                    placeholder="Kode voucher"
@@ -42,5 +43,5 @@ new class extends Component
             </button>
         </div>
     </div>
-    @error('code')<p class="mt-2 sm:text-right text-[12px] text-rose-600">{{ $message }}</p>@enderror
+    @error('code')<p data-error="code" class="mt-2 text-[12px] text-rose-600">{{ $message }}</p>@enderror
 </form>

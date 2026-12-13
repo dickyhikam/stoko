@@ -134,14 +134,14 @@ class extends Component
     @endif
 
     <div x-data x-show="$wire.showForm" x-cloak x-transition.opacity class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40">
-        <form wire:submit="save" @click.outside="$wire.showForm = false" class="w-full sm:max-w-lg bg-surface rounded-t-xl sm:rounded-xl shadow-soft p-5 space-y-3">
+        <form novalidate wire:submit="save" @click.outside="$wire.showForm = false" class="w-full sm:max-w-lg bg-surface rounded-t-xl sm:rounded-xl shadow-soft p-5 space-y-3">
             <div class="font-semibold text-lg">{{ $editingId ? 'Ubah FAQ' : 'FAQ baru' }}</div>
             <label class="block"><span class="text-sm font-medium">Pertanyaan<x-ui.req /></span>
                 <input type="text" wire:model="question" class="mt-1 block w-full h-11 rounded-md border-forest-900/10 bg-surface focus:border-forest-700 focus:ring-zest/50 text-sm">
-                @error('question')<span class="text-danger text-xs">{{ $message }}</span>@enderror</label>
+                @error('question')<span data-error="question" class="text-danger text-xs">{{ $message }}</span>@enderror</label>
             <label class="block"><span class="text-sm font-medium">Jawaban<x-ui.req /></span>
                 <textarea wire:model="answer" rows="6" class="mt-1 block w-full rounded-md border-forest-900/10 bg-surface focus:border-forest-700 focus:ring-zest/50 text-sm"></textarea>
-                @error('answer')<span class="text-danger text-xs">{{ $message }}</span>@enderror</label>
+                @error('answer')<span data-error="answer" class="text-danger text-xs">{{ $message }}</span>@enderror</label>
             <label class="flex items-center gap-2 text-sm"><input type="checkbox" wire:model="is_active" class="rounded border-forest-900/10 text-forest-900 focus:ring-zest"> Tampilkan di landing</label>
             <div class="flex gap-2 pt-1">
                 @if($editingId)

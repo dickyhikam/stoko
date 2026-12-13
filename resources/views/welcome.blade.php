@@ -45,6 +45,12 @@
             background-size: 18px 18px;
         }
 
+        /* Sorotan menu header: muncul dengan memudar, pindah menu dengan bergeser */
+        .nav-pill { transition: opacity .3s ease; }
+        .nav-pill.is-on { opacity: 1; }
+        .nav-pill.is-gliding { transition: opacity .3s ease, transform .55s cubic-bezier(.22,1,.36,1), width .55s cubic-bezier(.22,1,.36,1); }
+        @media (prefers-reduced-motion: reduce) { .nav-pill, .nav-pill.is-gliding { transition: none; } }
+
         /* Scroll-reveal: default sembunyi, dibuka via .is-visible (set oleh JS) */
         .reveal {
             opacity: 0;
@@ -370,6 +376,7 @@
     @endphp
     <header x-data="landingHeader(@js(array_keys($navLinks)))"
             @scroll.window.throttle.50ms="onScroll()"
+            @resize.window.debounce.150ms="movePill(false)"
             @keydown.escape.window="open = false"
             class="fixed top-0 inset-x-0 z-40 px-3 sm:px-5 transition-[padding] duration-300"
             :class="scrolled ? 'pt-2' : 'pt-3 sm:pt-5'">
@@ -390,15 +397,18 @@
                 </a>
 
                 {{-- Nav desktop dengan penanda section aktif --}}
-                <nav class="hidden lg:flex items-center gap-0.5 text-[14px] font-medium">
+                <nav x-ref="nav" class="relative hidden lg:flex items-center gap-0.5 text-[14px] font-medium">
+                    {{-- Satu sorotan untuk semua menu: bergeser & melebar ke menu aktif (lihat movePill) --}}
+                    <span aria-hidden="true" class="nav-pill absolute left-0 inset-y-0 rounded-full bg-white/10 pointer-events-none opacity-0"
+                          :class="{ 'is-on': pill.on, 'is-gliding': pill.glide }"
+                          :style="{ width: pill.w + 'px', transform: `translateX(${pill.x}px)` }">
+                        <span class="absolute left-1/2 -translate-x-1/2 bottom-[3px] h-1 w-1 rounded-full bg-zest"></span>
+                    </span>
                     @foreach($navLinks as $id => $label)
                         <a href="#{{ $id }}"
-                           class="relative px-4 py-2 rounded-full transition-colors duration-200"
-                           :class="active === '{{ $id }}' ? 'text-white bg-white/10' : 'text-white/65 hover:text-white'">
-                            {{ $label }}
-                            <span class="absolute left-1/2 -translate-x-1/2 bottom-[3px] h-1 w-1 rounded-full bg-zest opacity-0 transition-opacity duration-200"
-                                  :class="active === '{{ $id }}' && 'opacity-100'"></span>
-                        </a>
+                           class="relative px-4 py-2 rounded-full transition-colors duration-300"
+                           :class="active === '{{ $id }}' ? 'text-white' : 'text-white/65 hover:text-white'"
+                           :aria-current="active === '{{ $id }}' ? 'true' : null">{{ $label }}</a>
                     @endforeach
                 </nav>
 
@@ -474,12 +484,7 @@
 
                     {{-- Kolom kiri --}}
                     <div class="text-white">
-                        <div class="reveal inline-flex items-center gap-2 text-[12px] font-medium text-zest bg-zest/10 border border-zest/20 px-3.5 py-1.5 rounded-full">
-                            <span class="w-2 h-2 rounded-full bg-zest live-dot"></span>
-                            {{ $hero['badge'] }}
-                        </div>
-
-                        <h1 class="mt-6 text-[38px] sm:text-[48px] md:text-[58px] leading-[1.04] font-bold tracking-[-0.025em]">
+                        <h1 class="text-[38px] sm:text-[48px] md:text-[58px] leading-[1.04] font-bold tracking-[-0.025em]">
                             <span class="sr-only">{{ $hero['title_1'] }} {{ $hero['title_2'] }}</span>
                             <span class="words" aria-hidden="true">@foreach($w1 as $i => $w)<span class="w"><span style="--i: {{ $i }}">{{ $w }}</span></span> @endforeach</span><br aria-hidden="true">
                             <span class="words" aria-hidden="true">@foreach($w2 as $i => $w)<span class="w"><span style="--i: {{ $i + count($w1) }}" class="{{ $hero['highlight'] !== '' && str_contains($w, $hero['highlight']) ? 'text-zest' : '' }}">{{ $w }}</span></span> @endforeach</span>
@@ -502,7 +507,7 @@
                             <a href="{{ route('register') }}"
                                data-magnetic
                                class="group tap h-[52px] pl-6 pr-1.5 rounded-full bg-zest hover:bg-zest-hover text-forest-900 font-semibold gap-4 shadow-xl shadow-zest/20 transition">
-                                Coba Gratis 14 Hari
+                                Coba Gratis {{ \App\Support\PlanLimits::trialDays() }} Hari
                                 <span class="w-10 h-10 rounded-full bg-forest-900 text-zest flex items-center justify-center">
                                     <svg class="w-4 h-4 transition-transform group-hover:translate-x-0.5 -rotate-45 group-hover:rotate-0 duration-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">{!! $arrow !!}</svg>
                                 </span>
@@ -670,8 +675,8 @@
 
                         {{-- Kartu lime kanan bawah --}}
                         <div class="floaty-b absolute right-0 sm:right-4 bottom-10 z-20 rounded-3xl bg-zest text-forest-900 px-6 py-5 shadow-2xl shadow-black/25 text-center">
-                            <div class="text-[34px] font-extrabold leading-none">3<span class="text-xl">dtk</span></div>
-                            <div class="mt-1.5 text-[11px] font-medium">Rata-rata<br>per transaksi</div>
+                            <div class="text-[34px] font-extrabold leading-none">{{ \App\Support\PlanLimits::trialDays() }}<span class="text-xl"> hari</span></div>
+                            <div class="mt-1.5 text-[11px] font-medium">Coba gratis<br>semua fitur</div>
                         </div>
                     </div>
                 </div>
@@ -937,7 +942,7 @@
 
         {{-- ===== BEDANYA: hal yang jarang ada di aplikasi kasir lain ===== --}}
         @php $bedaPrice = \App\Support\PlanLimits::pricing('lengkap')['price']; @endphp
-        <section id="beda" class="relative px-5 pb-20 md:pb-24">
+        <section id="beda" class="relative scroll-mt-24 px-5 pb-20 md:pb-24">
             <div class="max-w-6xl mx-auto">
                 <div class="md:flex md:items-end md:justify-between gap-10">
                     <div class="max-w-2xl">
@@ -1316,9 +1321,11 @@
                         <h3 class="mt-4 text-[18px] font-bold">Struk sesuai toko</h3>
                         <p class="mt-1 text-[13px] text-forest-900/60 leading-relaxed">Printer 58/80 mm dengan logo & QR Instagram, atau kirim lewat WhatsApp.</p>
                         <div class="mt-4 mx-auto w-36">
-                            <div class="relative z-10 h-5 rounded-lg bg-gradient-to-b from-slate-100 to-slate-300 shadow-md flex items-center justify-center"><span class="w-[85%] h-1.5 rounded-full bg-forest-950"></span></div>
-                            <div class="relative -mt-2.5 mx-auto w-[78%] h-32 overflow-hidden">
-                                <div class="fx-feed absolute inset-x-0 top-0 bg-white border border-forest-900/10 rounded-b-md px-2 pt-3 pb-2 space-y-1 shadow-sm">
+                            {{-- Kertas di depan badan printer dan terpotong tepat di tengah celah (h-6 / 2 = -mt-3), jadi tampak keluar dari celah --}}
+                            <div class="h-6 rounded-lg bg-gradient-to-b from-slate-100 to-slate-300 shadow-md flex items-center justify-center"><span class="w-[88%] h-2 rounded-full bg-forest-950"></span></div>
+                            <div class="relative z-10 -mt-3 mx-auto w-[78%] h-36 overflow-hidden">
+                                <span class="absolute inset-x-0 top-0 z-10 h-3 bg-gradient-to-b from-forest-950/60 via-forest-950/15 to-transparent pointer-events-none"></span>
+                                <div class="fx-feed absolute inset-x-0 top-0 bg-white border border-t-0 border-forest-900/10 rounded-b-md px-2 pt-5 pb-2 space-y-1 shadow-sm">
                                     <div class="mx-auto w-6 h-6 rounded-full bg-forest-900"></div>
                                     <div class="h-1 w-2/3 mx-auto rounded bg-forest-900/50"></div>
                                     <div class="border-t border-dashed border-forest-900/30"></div>
@@ -1689,7 +1696,7 @@
                         <x-plan-price plan="lengkap" dark animate class="relative mt-6" />
 
                         <ul class="relative mt-6 pt-6 grid sm:grid-cols-2 gap-x-6 gap-y-3 flex-1 border-t border-white/10">
-                            @foreach(['Barang/menu tanpa batas', 'Kasir & admin tanpa batas', 'Topping, prasmanan & QRIS', 'Stok, pembelian & opname', 'Diskon & hutang pelanggan', 'Struk dengan logo & QR', 'Denah meja & reservasi', 'Belanja bahan, gudang & HPP', 'Laporan & menu terlaris', 'Tanpa iklan, bisa tambah outlet'] as $item)
+                            @foreach(['Barang/menu tanpa batas', 'Kasir & admin tanpa batas', 'Topping, prasmanan & QRIS', 'Stok, pembelian & opname', 'Diskon & hutang pelanggan', 'Struk dengan logo & QR', 'Denah meja & reservasi', 'Belanja bahan, gudang & HPP', 'Laporan & analisa usaha', 'Tanpa iklan, bisa tambah outlet'] as $item)
                                 <li class="pl-item flex items-start gap-2.5 text-sm text-white/85" style="--i: {{ $loop->index }}">
                                     <span class="mt-0.5 w-[18px] h-[18px] shrink-0 rounded-full bg-zest text-forest-900 flex items-center justify-center">
                                         <svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5">{!! $check !!}</svg>
@@ -1846,7 +1853,7 @@
                             @foreach(['Mulai', 'gratis', 'sekarang.'] as $w => $word)<span class="w"><span class="text-zest" style="--i: {{ $w + 4 }}">{{ $word }}</span></span> @endforeach
                         </h2>
                         <p class="reveal reveal-1 mt-5 text-white/65 text-lg">
-                            14 hari gratis penuh, tanpa kartu kredit. Setup di bawah satu menit.
+                            {{ \App\Support\PlanLimits::trialDays() }} hari gratis penuh, tanpa kartu kredit. Setup di bawah satu menit.
                         </p>
                         <div class="reveal reveal-2 mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm text-white/75">
                             @foreach(['Tanpa kartu kredit', 'Setup 1 menit', 'Bisa stop kapan saja'] as $b)
@@ -1947,23 +1954,59 @@
 
 {{-- ===== SCRIPTS: reveal on scroll + phone cycle ===== --}}
 <script>
-    // Header: state scroll + section aktif (scrollspy)
+    // Header: state scroll, section aktif (scrollspy), sorotan menu yang bergeser, dan gulir halus ke section
     function landingHeader(ids) {
         return {
             scrolled: false,
             open: false,
             active: '',
+            pill: { x: 0, w: 0, on: false, glide: false },
+            target: null,       // section tujuan selama gulir dari klik menu
+            idle: null,
             init() {
+                this.$watch('active', () => this.movePill());
                 this.onScroll();
-                if (!('IntersectionObserver' in window)) return;
-                const io = new IntersectionObserver((entries) => {
-                    entries.forEach(e => { if (e.isIntersecting) this.active = e.target.id; });
-                }, { rootMargin: '-45% 0px -50% 0px' });
-                ids.forEach(id => { const el = document.getElementById(id); if (el) io.observe(el); });
+                document.fonts?.ready.then(() => this.movePill(false));   // lebar teks berubah setelah font termuat
+
+                // Semua tautan ke section di halaman ini (menu, tombol hero, footer)
+                document.addEventListener('click', (e) => {
+                    const link = e.target.closest?.('a[href^="#"]');
+                    if (!link || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                    const el = document.getElementById(link.getAttribute('href').slice(1));
+                    if (!el) return;
+                    e.preventDefault();
+                    this.goTo(el);
+                });
+            },
+            goTo(el) {
+                // Sorotan langsung menuju menu tujuan, tidak mampir ke menu yang dilewati
+                if (ids.includes(el.id)) this.target = this.active = el.id;
+                if (location.hash !== '#' + el.id) history.pushState(null, '', '#' + el.id);
+                const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+                el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+                this.settle();
             },
             onScroll() {
                 this.scrolled = window.scrollY > 24;
-                if (window.scrollY < 200) this.active = '';
+                if (this.target) return this.settle();
+                this.spy();
+            },
+            // Gulir berhenti (sampai, atau dihentikan pengguna): menu aktif kembali mengikuti posisi halaman
+            settle() {
+                clearTimeout(this.idle);
+                this.idle = setTimeout(() => { this.target = null; this.spy(); }, 180);
+            },
+            // Section aktif = yang terakhir melewati 45% tinggi layar
+            spy() {
+                if (window.scrollY < 200) { this.active = ''; return; }
+                const line = innerHeight * .45;
+                this.active = ids.filter(id => document.getElementById(id)?.getBoundingClientRect().top <= line).pop() ?? '';
+            },
+            movePill(glide = true) {
+                const link = this.active && this.$refs.nav.querySelector(`a[href="#${this.active}"]`);
+                if (!link) { this.pill.on = false; return; }
+                // Baru muncul: langsung di tempatnya. Sudah tampil: bergeser dari menu sebelumnya.
+                this.pill = { x: link.offsetLeft, w: link.offsetWidth, on: true, glide: glide && this.pill.on };
             },
         };
     }

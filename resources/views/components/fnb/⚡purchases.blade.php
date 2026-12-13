@@ -119,10 +119,10 @@ class extends Component
     </div>
 
     {{-- Filter sumber --}}
-    <div class="inline-flex gap-1 p-1 rounded-full bg-white border border-forest-900/5">
+    <div class="inline-flex max-w-full gap-1 p-1 rounded-full bg-white border border-forest-900/5 overflow-x-auto [scrollbar-width:none]">
         @foreach(['' => 'Semua', 'menunggu' => 'Menunggu'] + \App\Models\IngredientPurchase::SOURCES as $key => $label)
             <button type="button" wire:click="$set('source', '{{ $key }}')"
-                    class="tap h-9 px-4 rounded-full text-[13px] font-semibold transition-colors flex items-center gap-1.5 {{ $source === $key ? 'bg-forest-900 text-white shadow-md shadow-forest-900/15' : 'text-forest-900/55 hover:text-forest-900' }}">
+                    class="tap shrink-0 whitespace-nowrap h-9 px-3 xs:px-3.5 rounded-full text-[13px] font-semibold transition-colors flex items-center gap-1.5 {{ $source === $key ? 'bg-forest-900 text-white shadow-md shadow-forest-900/15' : 'text-forest-900/55 hover:text-forest-900' }}">
                 {{ $label }}
                 @if($key === 'menunggu' && $pendingCount)<span class="min-w-5 h-5 px-1 rounded-full bg-amber-400 text-forest-900 text-[10px] font-bold flex items-center justify-center">{{ $pendingCount }}</span>@endif
             </button>
@@ -140,8 +140,9 @@ class extends Component
                         <span class="mt-0.5 text-[10px] font-semibold uppercase text-forest-900/50">{{ $p->purchased_on->translatedFormat('M') }}</span>
                     </span>
                     <span class="min-w-0 flex-1">
-                        <span class="flex items-center gap-1.5 min-w-0">
-                            <span class="font-semibold text-[14px] truncate {{ $p->isVoid() ? 'line-through' : '' }}">{{ $p->place }}</span>
+                        {{-- Label turun ke baris kedua kalau tidak muat, supaya tidak menimpa jumlahnya --}}
+                        <span class="flex flex-wrap items-center gap-x-1.5 gap-y-1 min-w-0">
+                            <span class="max-w-full font-semibold text-[14px] truncate {{ $p->isVoid() ? 'line-through' : '' }}">{{ $p->place }}</span>
                             <span class="shrink-0 h-5 px-1.5 rounded-full text-[10px] font-bold flex items-center {{ $p->source === 'pasar' ? 'bg-zest-soft text-forest-800' : 'bg-sky-100 text-sky-700' }}">{{ $p->source === 'pasar' ? 'Pasar' : 'Supplier' }}</span>
                             @if($p->isVoid())
                                 <span class="shrink-0 h-5 px-1.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-bold flex items-center">Dibatalkan</span>
