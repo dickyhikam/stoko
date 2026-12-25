@@ -75,7 +75,7 @@ class AdminPlansTest extends TestCase
         auth()->logout();
         $this->get('/')->assertOk()
             ->assertSee("Coba gratis {$days} hari.")           // meta description
-            ->assertSee("Trial {$days} hari semua fitur")
+            ->assertSee("Trial {$days} hari fitur berbayar")
             ->assertSee("{$days} hari gratis penuh")
             ->assertSee("Coba Gratis {$days} Hari")
             ->assertDontSee('14 hari')->assertDontSee('14 Hari');

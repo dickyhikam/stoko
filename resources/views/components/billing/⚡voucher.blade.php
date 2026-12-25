@@ -20,7 +20,7 @@ new class extends Component
 };
 ?>
 
-<form novalidate wire:submit="redeem" class="rounded-[22px] bg-white border border-dashed border-forest-900/20 p-4 sm:p-5">
+<form novalidate wire:submit="redeem" class="rounded-2xl bg-white border border-dashed border-forest-900/20 p-4 sm:p-5">
     {{-- Turun baris menurut lebar kartu, bukan layar: di Paket Habis kartu ini sempit walau layarnya lebar --}}
     <div class="flex flex-wrap items-center gap-3">
         <div class="flex items-center gap-3 flex-[3_1_240px] min-w-0">
@@ -34,10 +34,10 @@ new class extends Component
             <label for="owner-voucher" class="sr-only">Kode voucher</label>
             <input id="owner-voucher" type="text" wire:model="code" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false"
                    placeholder="Kode voucher"
-                   class="min-w-0 flex-1 h-11 rounded-full border-forest-900/10 bg-canvas px-4 font-mono uppercase tracking-wide text-[14px] placeholder:normal-case placeholder:tracking-normal placeholder:font-sans focus:border-forest-700 focus:ring-4 focus:ring-zest/40
+                   class="min-w-0 flex-1 h-11 rounded-lg border-forest-900/10 bg-canvas px-4 font-mono uppercase tracking-wide text-[14px] placeholder:normal-case placeholder:tracking-normal placeholder:font-sans focus:border-forest-700 focus:ring-4 focus:ring-zest/40
                           @error('code') border-rose-300 bg-rose-50/50 @enderror">
             <button type="submit" wire:loading.attr="disabled" wire:target="redeem"
-                    class="tap shrink-0 h-11 px-5 rounded-full bg-forest-900 text-white text-[13px] font-semibold disabled:opacity-60">
+                    class="tap shrink-0 h-11 px-5 rounded-lg bg-forest-900 text-white text-[13px] font-semibold disabled:opacity-60">
                 <span wire:loading.remove wire:target="redeem">Pakai</span>
                 <span wire:loading wire:target="redeem">Cek…</span>
             </button>

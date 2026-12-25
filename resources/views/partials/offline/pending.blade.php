@@ -1,9 +1,9 @@
 {{-- Transaksi yang belum terkirim (tersimpan di HP). Dibuka dari partials/offline/status. Berdiri sendiri: tidak butuh data kasir. --}}
-<div x-show="$store.offline.listOpen" x-cloak x-transition.opacity class="fixed inset-0 z-[75] flex items-end sm:items-center justify-center bg-forest-950/50">
-    <div @click.outside="$store.offline.listOpen = false" class="w-full sm:max-w-md max-h-[85vh] flex flex-col bg-white rounded-t-[28px] sm:rounded-[28px] shadow-2xl p-5">
+<div data-offline-list x-show="$store.offline.listOpen" x-cloak x-transition.opacity class="fixed inset-0 z-[75] flex items-end sm:items-center justify-center bg-forest-950/50">
+    <div @click.outside="$store.offline.listOpen = false" class="w-full sm:max-w-md max-h-[85vh] flex flex-col bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl p-5">
         <div class="flex items-center justify-between gap-2">
             <div class="text-[18px] font-bold">Belum terkirim</div>
-            <button type="button" @click="$store.offline.listOpen = false" class="w-9 h-9 rounded-full hover:bg-canvas flex items-center justify-center text-forest-900/50" aria-label="Tutup">
+            <button type="button" @click="$store.offline.listOpen = false" class="w-9 h-9 rounded-lg hover:bg-canvas flex items-center justify-center text-forest-900/50" aria-label="Tutup">
                 <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6 6 18" stroke-linecap="round"/></svg>
             </button>
         </div>
@@ -17,7 +17,7 @@
                     <div class="flex items-baseline justify-between gap-2 text-[14px]">
                         <span class="min-w-0 truncate">
                             <b class="tabular-nums" x-text="new Date(e.occurred_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })"></b>
-                            <span class="text-forest-900/60" x-text="[e.display?.channel, e.display?.label, e.display?.items + ' item', e.later ? 'bayar nanti' : null].filter(Boolean).join(' · ')"></span>
+                            <span class="text-forest-900/60" x-text="[e.display?.channel, e.display?.label, e.display?.items + ' item', e.later ? 'bayar nanti' : null, e.debt ? 'hutang' : null].filter(Boolean).join(' · ')"></span>
                         </span>
                         <b class="shrink-0" x-text="'Rp ' + new Intl.NumberFormat('id-ID').format(e.display?.total ?? 0)"></b>
                     </div>
@@ -31,9 +31,9 @@
                 </li>
             </template>
         </ul>
-        <p x-show="$store.offline.failed.length" class="mt-2 text-[12px] text-forest-900/50">Yang ditolak: perbaiki penyebabnya (mis. aktifkan lagi menunya), lalu kirim lagi.</p>
+        <p x-show="$store.offline.failed.length" class="mt-2 text-[12px] text-forest-900/50">Yang ditolak: perbaiki penyebabnya (mis. aktifkan lagi {{ mb_strtolower(\App\Support\BusinessType::term('product')) }}nya), lalu kirim lagi.</p>
         <button type="button" @click="$store.offline.flush(true)" :disabled="$store.offline.syncing || !$store.offline.online"
-                class="mt-3 w-full h-12 rounded-full bg-forest-900 text-white font-semibold disabled:opacity-40"
+                class="mt-3 w-full h-12 rounded-lg bg-forest-900 text-white font-semibold disabled:opacity-40"
                 x-text="$store.offline.syncing ? 'Mengirim…' : ($store.offline.online ? 'Kirim sekarang' : 'Menunggu internet')"></button>
     </div>
 </div>

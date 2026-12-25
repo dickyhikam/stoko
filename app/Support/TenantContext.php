@@ -13,12 +13,18 @@ class TenantContext
     {
         self::$current = $tenant;
         self::$role = $role;
+        if (TimeZone::apply($tenant->timezone) && $tenant->exists) {
+            // Keduanya dibaca sebelum jamnya berganti
+            $tenant->refresh();
+            auth()->user()?->refresh();
+        }
     }
 
     public static function clear(): void
     {
         self::$current = null;
         self::$role = null;
+        TimeZone::apply(null);
     }
 
     public static function current(): ?Tenant

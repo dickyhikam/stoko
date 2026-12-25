@@ -3,6 +3,7 @@
 use App\Models\AdminActivityLog;
 use App\Models\Payment;
 use App\Models\Voucher;
+use App\Support\Limits;
 use App\Support\PlanLimits;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
@@ -92,18 +93,19 @@ class extends Component
             'form.max_uses'  => ['nullable', 'integer', 'min:'.max(1, $used), 'max:100000'],
             'form.email'     => ['nullable', 'email', 'max:120'],
             'form.new_only'  => ['boolean'],
-            'form.starts_at' => ['nullable', 'date'],
-            'form.ends_at'   => ['nullable', 'date', 'after_or_equal:form.starts_at'],
+            'form.starts_at' => ['nullable', 'date', ...Limits::DATE],
+            'form.ends_at'   => ['nullable', 'date', ...Limits::DATE, 'after_or_equal:form.starts_at'],
             'form.is_active' => ['boolean'],
             'form.note'      => ['nullable', 'string', 'max:160'],
         ], [
             'form.code.regex'      => 'Kode 4–20 karakter: huruf, angka, atau tanda hubung.',
             'form.code.unique'     => 'Kode ini sudah dipakai voucher lain.',
             'form.value.between'   => $rangeMessage,
+            'form.starts_at.after' => Limits::DATE_MESSAGE, 'form.starts_at.before' => Limits::DATE_MESSAGE, 'form.ends_at.after' => Limits::DATE_MESSAGE, 'form.ends_at.before' => Limits::DATE_MESSAGE,
             'form.max_uses.min'    => $used ? "Kuota tidak boleh kurang dari pemakaian ($used)." : 'Kuota minimal 1.',
         ], [
             'form.code' => 'Kode', 'form.value' => 'Nilai', 'form.max_uses' => 'Kuota', 'form.email' => 'Email',
-            'form.ends_at' => 'Tanggal selesai', 'form.note' => 'Catatan',
+            'form.starts_at' => 'Tanggal mulai', 'form.ends_at' => 'Tanggal selesai', 'form.note' => 'Catatan',
         ])['form'];
 
         $data['plan'] = $data['plan'] ?: null;
@@ -228,7 +230,7 @@ class extends Component
         }
      }">
     <x-admin.ui.page-header icon="ticket" title="Voucher" subtitle="Kode potongan harga atau gratis langganan untuk pemilik usaha. Satu kode hanya sekali per akun pemilik.">
-        <button type="button" wire:click="open" class="tap h-10 pl-4 pr-1.5 rounded-full bg-forest-900 text-white text-[13px] font-semibold inline-flex items-center gap-2">
+        <button type="button" wire:click="open" class="tap h-10 pl-4 pr-1.5 rounded-lg bg-forest-900 text-white text-[13px] font-semibold inline-flex items-center gap-2">
             Voucher baru <span class="w-7 h-7 rounded-full bg-zest text-forest-900 flex items-center justify-center"><x-icon name="plus" class="w-3.5 h-3.5" stroke="2.4" /></span>
         </button>
     </x-admin.ui.page-header>
@@ -240,7 +242,7 @@ class extends Component
             ['percent', 'Potongan diberikan', $rp($stats['discount']), 'dari pembayaran lunas'],
             ['gift', 'Hari gratis', $num($stats['days']).' hari', 'dari voucher gratis langganan'],
         ] as [$icon, $label, $value, $hint])
-            <div class="rounded-[24px] bg-white border border-forest-900/5 p-5">
+            <div class="rounded-2xl bg-white border border-forest-900/5 p-5">
                 <span class="w-9 h-9 rounded-xl bg-canvas text-forest-900/70 flex items-center justify-center"><x-icon :name="$icon" class="w-[18px] h-[18px]" /></span>
                 <div class="mt-4 text-[24px] font-extrabold tracking-tight leading-none">{{ $value }}</div>
                 <div class="mt-1 text-[13px] font-semibold">{{ $label }}</div>
@@ -253,14 +255,14 @@ class extends Component
         <div class="flex gap-1.5">
             @foreach(['all' => 'Semua', 'live' => 'Berjalan', 'done' => 'Selesai'] as $key => $label)
                 <button type="button" wire:click="$set('filter', '{{ $key }}')"
-                        class="h-9 px-3.5 rounded-full text-[13px] font-semibold inline-flex items-center gap-1.5 transition {{ $filter === $key ? 'bg-forest-900 text-white' : 'bg-white border border-forest-900/5 text-forest-900/60 hover:text-forest-900' }}">
+                        class="h-9 px-3.5 rounded-lg text-[13px] font-semibold inline-flex items-center gap-1.5 transition {{ $filter === $key ? 'bg-forest-900 text-white' : 'bg-white border border-forest-900/5 text-forest-900/60 hover:text-forest-900' }}">
                     {{ $label }} <span class="text-[11px] {{ $filter === $key ? 'text-zest' : 'text-forest-900/35' }}">{{ $counts[$key] }}</span>
                 </button>
             @endforeach
         </div>
         <div class="relative sm:ml-auto sm:w-72">
             <x-icon name="search" class="w-4 h-4 text-forest-900/35 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input type="search" wire:model.live.debounce.300ms="search" placeholder="Cari kode, catatan, email…"
+            <input aria-label="Cari voucher" type="search" wire:model.live.debounce.300ms="search" placeholder="Cari kode, catatan, email…"
                    class="w-full h-10 pl-10 pr-4 rounded-full border-0 bg-white text-[13px] focus:ring-2 focus:ring-zest">
         </div>
     </div>
@@ -269,7 +271,7 @@ class extends Component
     <div class="grid lg:grid-cols-2 gap-3">
         @forelse($vouchers as $v)
             @php [$big, $small] = $stub($v->type, $v->value); [$stLabel, $stClass] = $states[$v->st]; $dim = in_array($v->st, ['off', 'ended', 'used_up'], true); @endphp
-            <div wire:key="v-{{ $v->id }}" class="group relative flex rounded-[24px] bg-white border border-forest-900/5 overflow-hidden transition hover:border-forest-900/15 hover:shadow-[0_10px_30px_-18px_rgba(12,38,41,.35)]">
+            <div wire:key="v-{{ $v->id }}" class="group relative flex rounded-2xl bg-white border border-forest-900/5 overflow-hidden transition hover:border-forest-900/15">
                 {{-- Sobekan tiket --}}
                 <button type="button" wire:click="open({{ $v->id }})"
                         class="relative w-[92px] shrink-0 flex flex-col items-center justify-center text-center {{ $dim ? 'bg-forest-900/70' : 'bg-forest-900' }} text-white px-2">
@@ -287,14 +289,14 @@ class extends Component
                         <button type="button" @click="copy(@js($v->code), 'Kode')" title="Salin kode" aria-label="Salin kode {{ $v->code }}"
                                 class="w-8 h-8 shrink-0 rounded-full bg-canvas text-forest-900/55 hover:text-forest-900 flex items-center justify-center"><x-icon name="copy" class="w-3.5 h-3.5" /></button>
                         <button type="button" wire:click="toggle({{ $v->id }})" title="{{ $v->is_active ? 'Nonaktifkan' : 'Aktifkan' }}"
-                                class="tap shrink-0 h-8 px-3 rounded-full text-[12px] font-semibold {{ $stClass }}">{{ $stLabel }}</button>
+                                class="tap shrink-0 h-8 px-3 rounded-lg text-[12px] font-semibold {{ $stClass }}">{{ $stLabel }}</button>
                     </div>
 
                     <div class="mt-2.5 flex flex-wrap gap-1">
-                        @if($v->email)<span class="px-2 py-0.5 rounded-full bg-canvas text-[11px] text-forest-900/60 truncate max-w-[200px]">Khusus {{ $v->email }}</span>@endif
-                        @if($v->new_only)<span class="px-2 py-0.5 rounded-full bg-canvas text-[11px] text-forest-900/60">Belum pernah berlangganan</span>@endif
-                        @if($v->starts_at?->isFuture())<span class="px-2 py-0.5 rounded-full bg-sky-50 text-[11px] text-sky-700">Mulai {{ $v->starts_at->translatedFormat('j M') }}</span>@endif
-                        @if($v->ends_at)<span class="px-2 py-0.5 rounded-full text-[11px] {{ $v->ends_at->isPast() ? 'bg-rose-50 text-rose-600' : 'bg-canvas text-forest-900/60' }}">s.d. {{ $v->ends_at->translatedFormat('j M Y') }}</span>@endif
+                        @if($v->email)<span class="px-2 py-0.5 rounded-lg bg-canvas text-[11px] text-forest-900/60 truncate max-w-[200px]">Khusus {{ $v->email }}</span>@endif
+                        @if($v->new_only)<span class="px-2 py-0.5 rounded-lg bg-canvas text-[11px] text-forest-900/60">Belum pernah berlangganan</span>@endif
+                        @if($v->starts_at?->isFuture())<span class="px-2 py-0.5 rounded-lg bg-sky-50 text-[11px] text-sky-700">Mulai {{ $v->starts_at->translatedFormat('j M') }}</span>@endif
+                        @if($v->ends_at)<span class="px-2 py-0.5 rounded-lg text-[11px] {{ $v->ends_at->isPast() ? 'bg-rose-50 text-rose-600' : 'bg-canvas text-forest-900/60' }}">s.d. {{ $v->ends_at->translatedFormat('j M Y') }}</span>@endif
                     </div>
 
                     <div class="mt-3 flex items-center gap-3">
@@ -307,7 +309,7 @@ class extends Component
                 </div>
             </div>
         @empty
-            <div class="lg:col-span-2 rounded-[24px] bg-white border border-forest-900/5 p-10 text-center">
+            <div class="lg:col-span-2 rounded-2xl bg-white border border-forest-900/5 p-10 text-center">
                 <span class="mx-auto w-12 h-12 rounded-2xl bg-zest-soft text-forest-800 flex items-center justify-center"><x-icon name="ticket" class="w-6 h-6" /></span>
                 <div class="mt-3 font-semibold">{{ $counts['all'] ? 'Tidak ada voucher yang cocok' : 'Belum ada voucher' }}</div>
                 <p class="mt-1 text-[13px] text-forest-900/50 max-w-sm mx-auto">
@@ -318,12 +320,12 @@ class extends Component
     </div>
 
     {{-- Form --}}
-    <div x-show="$wire.showForm" x-cloak x-transition.opacity class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-forest-950/50 backdrop-blur-sm p-0 sm:p-4">
+    <div x-show="$wire.showForm" x-cloak x-transition.opacity class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-forest-950/50 p-0 sm:p-4">
         <form novalidate wire:submit="save" @click.outside="$wire.showForm = false"
-              class="w-full sm:max-w-3xl max-h-[92vh] overflow-y-auto bg-canvas rounded-t-[28px] sm:rounded-[28px] shadow-2xl p-5 sm:p-6">
+              class="w-full sm:max-w-3xl max-h-[92vh] overflow-y-auto bg-canvas rounded-t-2xl sm:rounded-2xl shadow-2xl p-5 sm:p-6">
             <div class="flex items-center justify-between">
                 <div class="text-[18px] font-bold">{{ $editingId ? 'Ubah voucher' : 'Voucher baru' }}</div>
-                <button type="button" wire:click="$set('showForm', false)" class="w-9 h-9 rounded-full bg-white flex items-center justify-center" aria-label="Tutup"><x-icon name="x" class="w-4 h-4" /></button>
+                <button type="button" wire:click="$set('showForm', false)" class="w-9 h-9 rounded-lg bg-white flex items-center justify-center" aria-label="Tutup"><x-icon name="x" class="w-4 h-4" /></button>
             </div>
 
             <div class="mt-4 grid md:grid-cols-[minmax(0,1fr)_280px] gap-5">
@@ -378,7 +380,8 @@ class extends Component
 
                     <div class="grid sm:grid-cols-2 gap-3">
                         <label class="block"><span class="text-[13px] font-semibold">Mulai</span>
-                            <x-ui.date wire:model.live="form.starts_at" placeholder="Langsung berlaku" :clearable="true" wrapper="mt-1" /></label>
+                            <x-ui.date wire:model.live="form.starts_at" placeholder="Langsung berlaku" :clearable="true" wrapper="mt-1" />
+                            @error('form.starts_at')<span data-error="form.starts_at" class="text-rose-600 text-xs">{{ $message }}</span>@enderror</label>
                         <label class="block"><span class="text-[13px] font-semibold">Berakhir</span>
                             <x-ui.date wire:model.live="form.ends_at" placeholder="Tanpa batas" :clearable="true" wrapper="mt-1" />
                             @error('form.ends_at')<span data-error="form.ends_at" class="text-rose-600 text-xs">{{ $message }}</span>@enderror</label>
@@ -398,8 +401,7 @@ class extends Component
                 <div class="space-y-3">
                     <span class="text-[13px] font-semibold">Pratinjau</span>
                     @php [$pBig, $pSmall] = $stub($fType, $fValue); @endphp
-                    <div class="relative mt-1.5 rounded-[22px] bg-forest-900 text-white p-4 overflow-hidden">
-                        <div class="pointer-events-none absolute -top-10 -right-8 w-32 h-32 rounded-full bg-zest/20 blur-2xl"></div>
+                    <div class="relative mt-1.5 rounded-2xl bg-forest-900 text-white p-4 overflow-hidden">
                         <div class="relative flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-white/45">
                             <span>Voucher Tosellba</span>
                             <span class="normal-case tracking-normal text-[11px] font-semibold text-white/60">Paket {{ $planName($form['plan'] ?? null) }}</span>
@@ -415,12 +417,12 @@ class extends Component
                         <div class="relative flex items-center justify-between gap-2">
                             <span class="font-mono font-bold tracking-wider text-[15px] truncate">{{ ($form['code'] ?? '') ?: 'KODE' }}</span>
                             @if($editing)
-                                <button type="button" @click="copy(@js($editing->code), 'Kode')" class="shrink-0 h-7 px-2.5 rounded-full bg-white/10 hover:bg-white/15 text-[11px] font-semibold inline-flex items-center gap-1"><x-icon name="copy" class="w-3 h-3" /> Salin</button>
+                                <button type="button" @click="copy(@js($editing->code), 'Kode')" class="shrink-0 h-7 px-2.5 rounded-lg bg-white/10 hover:bg-white/15 text-[11px] font-semibold inline-flex items-center gap-1"><x-icon name="copy" class="w-3 h-3" /> Salin</button>
                             @endif
                         </div>
                     </div>
 
-                    <div class="rounded-[18px] bg-white border border-forest-900/5 p-3.5 text-[12.5px]">
+                    <div class="rounded-2xl bg-white border border-forest-900/5 p-3.5 text-[12.5px]">
                         @if($fType === 'free_days')
                             <div class="font-semibold">Paket {{ $planName($form['plan'] ?? null) }} aktif {{ $fValue }} hari tanpa bayar</div>
                         @else
@@ -447,7 +449,7 @@ class extends Component
                             <button type="button" @click="copy(@js($message($editing)), 'Pesan')" class="tap h-10 rounded-2xl bg-white border border-forest-900/10 text-[12.5px] font-semibold inline-flex items-center justify-center gap-1.5"><x-icon name="message" class="w-4 h-4" /> Salin pesan</button>
                         </div>
 
-                        <div class="rounded-[18px] bg-white border border-forest-900/5 p-3.5">
+                        <div class="rounded-2xl bg-white border border-forest-900/5 p-3.5">
                             <div class="text-[12px] font-semibold text-forest-900/55">Dipakai oleh</div>
                             <ul class="mt-2 space-y-2">
                                 @forelse($history as $p)
@@ -469,10 +471,10 @@ class extends Component
 
             <div class="mt-6 flex gap-2">
                 @if($editingId && ! $usedNow)
-                    <button type="button" wire:click="delete({{ $editingId }})" wire:confirm="Hapus voucher {{ $form['code'] ?? '' }}?" class="tap h-11 px-4 rounded-full border border-rose-200 text-rose-600 text-[13px] font-semibold">Hapus</button>
+                    <button type="button" wire:click="delete({{ $editingId }})" wire:confirm="Hapus voucher {{ $form['code'] ?? '' }}?" class="tap h-11 px-4 rounded-lg border border-rose-200 text-rose-600 text-[13px] font-semibold">Hapus</button>
                 @endif
-                <button type="button" wire:click="$set('showForm', false)" class="tap ml-auto h-11 px-5 rounded-full bg-white text-[13px] font-semibold">{{ $editingId ? 'Tutup' : 'Batal' }}</button>
-                <button type="submit" wire:loading.attr="disabled" wire:target="save" class="tap h-11 px-6 rounded-full bg-forest-900 text-white text-[13px] font-semibold disabled:opacity-60">{{ $editingId ? 'Simpan' : 'Buat voucher' }}</button>
+                <button type="button" wire:click="$set('showForm', false)" class="tap ml-auto h-11 px-5 rounded-lg bg-white text-[13px] font-semibold">{{ $editingId ? 'Tutup' : 'Batal' }}</button>
+                <button type="submit" wire:loading.attr="disabled" wire:target="save" class="tap h-11 px-6 rounded-lg bg-forest-900 text-white text-[13px] font-semibold disabled:opacity-60">{{ $editingId ? 'Simpan' : 'Buat voucher' }}</button>
             </div>
         </form>
     </div>

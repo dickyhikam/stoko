@@ -21,7 +21,7 @@
     </a>
 @elseif(\App\Support\CashierMode::active())
     <a href="{{ route('shifts') }}" wire:navigate data-tour="sell-shift"
-       class="tap inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[12px] font-semibold hover:bg-amber-100 transition-colors">
+       class="tap inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-[12px] font-semibold hover:bg-amber-100 transition-colors">
         <x-icon name="clock" class="w-3.5 h-3.5" stroke="2" /> Shift belum dibuka · Buka
     </a>
 @endif

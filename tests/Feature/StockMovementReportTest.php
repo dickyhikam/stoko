@@ -52,7 +52,7 @@ class StockMovementReportTest extends TestCase
         $c = Livewire::actingAs($user)
             ->test('reports.stock-movements')
             ->set('range', 'all')
-            ->set('productId', $a->id);
+            ->set('search', $a->name);
 
         $this->assertSame(1, $c->viewData('movements')->total());
     }

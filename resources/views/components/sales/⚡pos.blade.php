@@ -9,9 +9,11 @@ use App\Services\SaleService;
 use App\Services\VisualMatcher;
 use App\Support\BusinessType;
 use App\Support\PlanLimits;
+use App\Support\QuickCash;
 use App\Support\TenantContext;
 use Livewire\Component;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Session;
 use Livewire\Attributes\Title;
 
@@ -20,6 +22,9 @@ new
 #[Title('Jual')]
 class extends Component
 {
+    /** Batas jumlah per barang yang diketik (salah ketik "480" jadi "480480" tidak ikut tersimpan). */
+    private const MAX_QTY = 9999;
+
     public string $search = '';
     public ?int $categoryId = null;
     /** Ukuran kartu barang (s | m | l), diingat selama sesi login */
@@ -27,6 +32,9 @@ class extends Component
     public string $cardSize = 'm';
     /** @var array<int, array{product_id:int, name:string, price:int, purchase:int, qty:int, stock:int}> */
     public array $cart = [];
+    /** ID keranjang ini. Jawaban server hilang lalu kasir menekan lagi: transaksinya dikenali, tidak tersimpan dua kali. */
+    #[Locked]
+    public string $cartKey = '';
     public int $paid = 0;
     /** tunai | qris | transfer | kartu — yang aktif diatur di Metode pembayaran */
     public string $method = 'tunai';
@@ -39,7 +47,7 @@ class extends Component
     public string $deliveryTime = '09:00';
     public string $orderNote = '';
 
-    // Pelanggan / hutang
+    // Pelanggan & poin member: semua paket. Hutang: fitur paket (customer_debt)
     public ?int $customerId = null;
     public bool $payAsDebt = false;
     public bool $usePoints = false;
@@ -62,10 +70,25 @@ class extends Component
     public bool $showSuccess = false;
     public ?array $lastSale = null;
 
+    public function mount(): void
+    {
+        $this->renewCartKey();
+    }
+
+    protected function renewCartKey(): void
+    {
+        $this->cartKey = (string) \Illuminate\Support\Str::uuid();
+    }
+
     public function selectCustomer(int $id): void
     {
         $c = Customer::find($id);
         if ($c) {
+            // Poin & hutang milik pelanggan sebelumnya tidak terbawa. payAsDebt tanpa pelanggan = diminta lewat "Catat sisanya sebagai hutang"
+            if ($this->customerId && $this->customerId !== $c->id) {
+                $this->payAsDebt = false;
+            }
+            $this->usePoints = false;
             $this->customerId = $c->id;
             $this->showCustomerPicker = false;
             $this->customerSearch = '';
@@ -76,6 +99,9 @@ class extends Component
     public function updatedShowCustomerPicker(): void
     {
         $this->showNewCustomer = false;
+        if (! $this->customerId) {
+            $this->payAsDebt = false;
+        }
     }
 
     public function startNewCustomer(): void
@@ -91,23 +117,15 @@ class extends Component
 
     public function createCustomer(): void
     {
-        abort_unless($this->canDebt(), 403);
-
         $data = $this->validate([
-            'newCustomerName'  => ['required', 'string', 'min:2', 'max:100'],
-            'newCustomerPhone' => ['nullable', 'string', 'max:20', 'regex:/^[\d\s+\-]+$/'],
-        ], ['newCustomerPhone.regex' => 'Nomor HP hanya boleh angka.'], [
+            'newCustomerName'  => Customer::rules()['name'],
+            'newCustomerPhone' => Customer::rules()['phone'],
+        ], [], [
             'newCustomerName'  => 'Nama pelanggan',
             'newCustomerPhone' => 'Nomor HP',
         ]);
 
-        $phone = trim((string) $data['newCustomerPhone']) ?: null;
-        if ($phone && ($dup = Customer::where('phone', $phone)->first())) {
-            $this->addError('newCustomerPhone', "Nomor ini sudah dipakai {$dup->name}.");
-            return;
-        }
-
-        $c = Customer::create(['name' => trim($data['newCustomerName']), 'phone' => $phone]);
+        $c = Customer::create(['name' => trim($data['newCustomerName']), 'phone' => $data['newCustomerPhone']]);
 
         $this->reset(['showNewCustomer', 'newCustomerName', 'newCustomerPhone']);
         $this->selectCustomer($c->id);
@@ -121,19 +139,37 @@ class extends Component
         $this->usePoints = false;
     }
 
+    /** Hutang hanya dicatat kalau sakelarnya dinyalakan: lupa mengisi uang tidak boleh diam-diam jadi hutang. */
     public function togglePayAsDebt(): void
     {
+        $this->payAsDebt = ! $this->payAsDebt;
+        $this->updatedPayAsDebt();
+    }
+
+    public function updatedPayAsDebt(): void
+    {
+        if (! $this->payAsDebt) {
+            return;
+        }
         if (! $this->canDebt()) {
+            $this->payAsDebt = false;
             $this->dispatch('toast', message: 'Fitur hutang tidak tersedia di paket Anda', type: 'warning');
             return;
         }
+        $this->method = 'tunai';   // uang mukanya tunai; non-tunai selalu dibayar penuh
         if (! $this->customerId) {
-            $this->showCustomerPicker = true;
+            $this->showCustomerPicker = true;   // hutang butuh nama: pilih pelanggannya dulu
             return;
         }
-        $this->payAsDebt = ! $this->payAsDebt;
-        if ($this->payAsDebt) {
-            $this->paid = 0; // hutang penuh secara default
+        if ($this->paid >= $this->total) {
+            $this->paid = 0; // tadinya uang pas: jadi hutang penuh, uang muka tinggal diketik
+        }
+    }
+
+    public function updatedMethod(): void
+    {
+        if ($this->method !== 'tunai') {
+            $this->payAsDebt = false;
         }
     }
 
@@ -284,7 +320,7 @@ class extends Component
         ], [], ['newName' => 'Nama barang', 'newPrice' => 'Harga jual', 'newPurchase' => 'Harga beli', 'newStock' => 'Stok awal']);
 
         $tenant = TenantContext::current();
-        if (PlanLimits::isLimitReached($tenant, 'products', Product::count())) {
+        if (PlanLimits::isLimitReached($tenant, 'products', Product::active()->count())) {
             $this->dispatch('toast', message: PlanLimits::limitMessage($tenant, 'products'), type: 'warning');
             return;
         }
@@ -309,6 +345,26 @@ class extends Component
         $r = $this->pushToCart($p->fresh());
         $this->dispatch('pos-scanned', ...$r);
         $this->dispatch('toast', message: "{$p->name} ditambahkan & masuk keranjang");
+    }
+
+    /** Barang di keranjang yang harganya baru saja diubah orang lain. */
+    protected array $repriced = [];
+
+    /** Samakan harga & stok keranjang dengan data barang, supaya total di layar = total yang disimpan server. */
+    public function hydrate(): void
+    {
+        if (! $this->cart) return;
+        $products = Product::whereKey(array_column($this->cart, 'product_id'))->get(['id', 'name', 'selling_price', 'stock'])->keyBy('id');
+        foreach ($this->cart as $i => $row) {
+            if (! $p = $products->get($row['product_id'])) continue;
+            if ((int) $row['price'] !== (int) $p->selling_price) {
+                $this->repriced[] = $p->name.' jadi Rp '.number_format($p->selling_price, 0, ',', '.');
+            }
+            $this->cart[$i] = ['price' => (int) $p->selling_price, 'stock' => (int) $p->stock] + $row;
+        }
+        if ($this->repriced) {
+            $this->dispatch('toast', message: 'Harga berubah: '.implode(', ', $this->repriced), type: 'warning');
+        }
     }
 
     public function addToCart(int $productId): void
@@ -374,6 +430,30 @@ class extends Component
         $this->cart[$idx]['qty']++;
     }
 
+    /** Jumlah diketik langsung (pembeli grosir). Dibatasi stok; 0 = keluarkan dari keranjang. */
+    public function setQty(int $productId, string $qty): void
+    {
+        $qty = trim($qty);
+        $idx = array_search($productId, array_column($this->cart, 'product_id'), true);
+        if ($idx === false || ! ctype_digit($qty)) return;
+
+        $row = $this->cart[$idx];
+        $tracked = $row['track'] ?? true;
+        $max = min(self::MAX_QTY, $tracked ? max(0, (int) $row['stock']) : self::MAX_QTY);
+        $wanted = strlen($qty) > 9 ? PHP_INT_MAX : (int) $qty;
+        if ($wanted === 0) {
+            $this->remove($idx);
+            return;
+        }
+        if ($wanted > $max) {
+            $this->dispatch('toast', type: 'warning', message: $tracked && $max < self::MAX_QTY
+                ? 'Stok '.$row['name'].' tinggal '.number_format($max, 0, ',', '.')
+                : 'Paling banyak '.number_format($max, 0, ',', '.').' per barang');
+        }
+        // Stoknya sudah habis dibeli orang lain: biarkan 1, supaya kasir melihatnya dan bisa menghapusnya
+        $this->cart[$idx]['qty'] = max(1, min($wanted, $max));
+    }
+
     public function dec(int $idx): void
     {
         if (! isset($this->cart[$idx])) return;
@@ -404,6 +484,7 @@ class extends Component
 
     public function clearCart(): void
     {
+        $this->renewCartKey();
         $this->cart = [];
         $this->paid = 0;
         $this->method = 'tunai';
@@ -411,16 +492,16 @@ class extends Component
         $this->discountNote = '';
         $this->customerId = null;
         $this->payAsDebt = false;
+        $this->usePoints = false;
         $this->reset(['deliver', 'deliveryDate', 'deliveryTime', 'orderNote']);
     }
 
-    /** Sisa hutang bila bayar < total dan ada pelanggan. */
+    /** Sisa yang dihutang: hanya kalau "Bayar nanti (hutang)" menyala dan ada pelanggannya. */
     public function getDebtAmountProperty(): int
     {
         // Non-tunai selalu dibayar penuh sesuai total
         if ($this->method !== 'tunai') return 0;
-        if (! $this->customerId || ! $this->canDebt()) return 0;
-        if (! $this->payAsDebt && $this->paid >= $this->total) return 0;
+        if (! $this->payAsDebt || ! $this->customerId || ! $this->canDebt()) return 0;
         return (int) max(0, $this->total - $this->paid);
     }
 
@@ -455,6 +536,9 @@ class extends Component
             return [0, 0];
         }
         $points = min($c->points, intdiv(max(0, $this->subtotal - $this->effectiveDiscount), max(1, $program->point_value)));
+        if ($points < $program->min_redeem) {
+            return [0, 0];   // belanjanya terlalu kecil untuk minimal tukar
+        }
 
         return [$points, $points * $program->point_value];
     }
@@ -483,12 +567,12 @@ class extends Component
             return;
         }
 
-        // Validasi: kalau bayar < total, harus dengan pelanggan + fitur hutang aktif
-        $hasDebt = $this->debtAmount > 0;
-        if ($hasDebt && (! $this->customerId || ! $this->canDebt())) {
-            $this->dispatch('toast', message: 'Bayar belum cukup. Pilih pelanggan untuk dijadikan hutang.', type: 'warning');
+        // Harga baru saja berubah: tampilkan dulu total barunya, jangan langsung simpan
+        if ($this->repriced) {
             return;
         }
+
+        $hasDebt = $this->debtAmount > 0;
         $cash = $this->method === 'tunai';
         if ($cash && ! $hasDebt && $this->paid < $this->total) {
             $this->dispatch('toast', message: 'Bayar belum cukup', type: 'warning');
@@ -500,15 +584,17 @@ class extends Component
             return;
         }
 
+        $items = array_map(fn ($r) => ['product_id' => $r['product_id'], 'qty' => $r['qty']], $this->cart);
         try {
             $sale = app(SaleService::class)->checkout(
-                items: array_map(fn ($r) => ['product_id' => $r['product_id'], 'qty' => $r['qty']], $this->cart),
+                items: $items,
                 // QRIS/transfer/kartu: dibayar pas sesuai total
                 paidAmount: ! $cash ? $this->total : ($hasDebt ? min($this->paid, $this->total) : $this->paid),
                 meta: [
+                    'client_uuid'    => $this->cartKey ?: null,
                     'payment_method' => $this->method,
                     'customer_id'   => $this->customerId,
-                    'allow_debt'    => $hasDebt && $this->canDebt(),
+                    'allow_debt'    => $hasDebt,
                     'discount'      => $this->effectiveDiscount,
                     'discount_note' => $this->discountNote,
                     'redeem_points' => $this->pointsRedeem[0],
@@ -517,7 +603,15 @@ class extends Component
                 ],
             );
         } catch (\RuntimeException $e) {
-            $this->dispatch('toast', message: $e->getMessage(), type: 'warning');
+            $this->dispatch('toast', message: \App\Support\UserMessage::from($e), type: 'warning');
+            return;
+        }
+        $this->renewCartKey();
+
+        // Keranjang ini sudah pernah tersimpan (jawabannya tidak sampai ke layar), lalu isinya diubah
+        if (! $sale->wasRecentlyCreated && ($sale->isVoid() || ! app(SaleService::class)->sameItems($sale, $items))) {
+            $this->dispatch('toast', message: 'Keranjang sebelumnya sudah tersimpan sebagai '.$sale->invoice_number.' (Rp '.number_format($sale->total_amount, 0, ',', '.')
+                .'). Sisakan barang yang belum tercatat, lalu proses lagi.', type: 'warning');
             return;
         }
 
@@ -576,7 +670,7 @@ class extends Component
         // Pelanggan
         $customer = $this->customerId ? Customer::find($this->customerId) : null;
         $customerResults = collect();
-        if ($this->canDebt() && $this->showCustomerPicker) {
+        if ($this->showCustomerPicker) {
             $cq = Customer::query()->orderBy('name')->limit(8);
             if ($this->customerSearch !== '') {
                 $cq->where(function ($qq) {
@@ -602,12 +696,6 @@ class extends Component
 };
 ?>
 
-@push('head')
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-@endpush
-
 @php
     $rp = fn ($n) => 'Rp '.number_format((int) $n, 0, ',', '.');
     // Monogram barang (belum ada foto produk): inisial + warna stabil per id
@@ -628,8 +716,9 @@ class extends Component
     };
     $itemCount = collect($cart)->sum('qty');
     $isCash = $this->method === 'tunai';
-    $canSave = count($cart) > 0 && (! $isCash || $this->paid >= $this->total || ($this->customerId && $this->canDebt() && $this->debtAmount > 0));
     $isDebtSale = $this->debtAmount > 0;
+    $canSave = count($cart) > 0 && (! $isCash || $this->paid >= $this->total || $isDebtSale);
+    $quickCash = $isDebtSale ? QuickCash::below($this->total) : QuickCash::above($this->total);
     // Uang dibayar belum cukup & tidak dicatat hutang → tandai merah supaya kasir tahu kenapa belum bisa diproses
     $shortBy = $isCash && ! $isDebtSale ? max(0, $this->total - $this->paid) : 0;
     $isShort = count($cart) > 0 && $this->paid > 0 && $shortBy > 0;
@@ -654,13 +743,13 @@ class extends Component
                     <div class="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
                         <p class="text-[13px] text-forest-900/50 whitespace-nowrap">{{ now()->translatedFormat('l, j F Y') }}</p>
                         @include('partials.shift-status')
-                        @include('partials.offline.status')
+                        @include('partials.offline.status', ['emergency' => true])
                     </div>
                 </div>
-                <div class="sell-tools flex items-center gap-2">
+                <div class="sell-tools relative flex items-center gap-2">
                     <div class="relative flex-1 min-w-0" data-tour="sell-search">
                         <svg class="w-5 h-5 text-forest-900/35 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5" stroke-linecap="round"/></svg>
-                        <input type="text"
+                        <input aria-label="Cari atau scan barang" type="text"
                                wire:model.live.debounce.200ms="search"
                                wire:keydown.enter.prevent="addByBarcodeOrSearch"
                                placeholder="Cari atau scan barcode…"
@@ -683,9 +772,10 @@ class extends Component
 
                     {{-- Transaksi terakhir: daftar ringkas di balik tombol, supaya katalog langsung terlihat --}}
                     @if($recentSales->isNotEmpty())
-                        <div x-data="{ open: false }" class="relative shrink-0" @keydown.escape="open = false">
-                            <button type="button" @click="open = ! open" :aria-expanded="open" title="Transaksi terakhir" aria-label="Transaksi terakhir"
-                                    class="sell-btn tap h-12 w-12 xl:w-auto xl:px-4 rounded-full bg-white border border-forest-900/10 hover:border-forest-900/25 text-[13px] font-semibold flex items-center justify-center gap-2 transition">
+                        {{-- HP: daftarnya selebar baris cari, supaya tidak terpotong di layar sempit --}}
+                        <div x-data="{ open: false }" class="shrink-0 sm:relative" @keydown.escape="open = false">
+                            <button type="button" @click="open = ! open" :aria-expanded="open" title="Riwayat transaksi" aria-label="Riwayat transaksi"
+                                    class="sell-btn tap h-12 w-12 xl:w-auto xl:px-4 rounded-lg bg-white border border-forest-900/10 hover:border-forest-900/25 text-[13px] font-semibold flex items-center justify-center gap-2 transition">
                                 <x-icon name="history" class="w-[18px] h-[18px] text-forest-900/70" />
                                 <span class="sell-label hidden xl:inline">Riwayat</span>
                             </button>
@@ -693,24 +783,29 @@ class extends Component
                                  x-transition:enter="transition ease-out-soft duration-200"
                                  x-transition:enter-start="opacity-0 -translate-y-1"
                                  x-transition:enter-end="opacity-100 translate-y-0"
-                                 class="absolute right-0 mt-2 w-[min(20rem,calc(100vw-2rem))] rounded-[22px] bg-white border border-forest-900/5 shadow-2xl shadow-forest-950/15 p-2 z-30">
+                                 class="absolute inset-x-0 top-full sm:left-auto mt-2 sm:w-80 rounded-2xl bg-white border border-forest-900/5 shadow-2xl p-2 z-30">
                                 <div class="px-3 pt-1.5 pb-2 flex items-center justify-between">
                                     <span class="text-[14px] font-bold">Transaksi Terakhir</span>
                                     <span class="text-[11px] text-forest-900/45">{{ $recentSales->count() }} terbaru</span>
                                 </div>
                                 <ul class="max-h-80 overflow-y-auto">
                                     @foreach($recentSales as $s)
-                                        @php $isDebt = $s->debt_amount > 0 && ! $s->is_paid_off; @endphp
+                                        @php [$sLabel, $sTone] = match (true) {
+                                            $s->isVoid() => ['Dibatalkan', 'bg-rose-100 text-rose-700'],
+                                            $s->isOpen() => ['Belum dibayar', 'bg-amber-100 text-amber-700'],
+                                            $s->debt_amount > 0 && ! $s->is_paid_off => ['Hutang', 'bg-amber-100 text-amber-700'],
+                                            default => ['Lunas', 'bg-zest-soft text-forest-800'],
+                                        }; @endphp
                                         <li wire:key="recent-{{ $s->id }}">
                                             <a href="{{ route('sales.detail', $s->id) }}" wire:navigate
                                                class="flex items-center gap-3 px-3 py-2.5 rounded-2xl hover:bg-canvas transition">
                                                 <span class="min-w-0 flex-1">
                                                     <span class="block font-semibold text-[13px] truncate">{{ $s->customer?->name ?? 'Pelanggan umum' }}</span>
-                                                    <span class="block text-[11px] text-forest-900/45">#{{ \Illuminate\Support\Str::afterLast($s->invoice_number, '-') }} · {{ $s->items_count }} barang · {{ $s->created_at->format('H:i') }}</span>
+                                                    <span class="block text-[11px] text-forest-900/45">#{{ \Illuminate\Support\Str::afterLast($s->invoice_number, '-') }} · {{ $s->items_count }} jenis barang · {{ $s->created_at->isToday() ? $s->created_at->format('H:i') : $s->created_at->translatedFormat('j M · H:i') }}</span>
                                                 </span>
                                                 <span class="text-right shrink-0">
-                                                    <span class="block text-[13px] font-bold">{{ $rp($s->total_amount) }}</span>
-                                                    <span class="inline-block mt-0.5 text-[10px] font-semibold px-1.5 py-px rounded-full {{ $isDebt ? 'bg-amber-100 text-amber-700' : 'bg-zest-soft text-forest-800' }}">{{ $isDebt ? 'Hutang' : 'Lunas' }}</span>
+                                                    <span class="block text-[13px] font-bold {{ $s->isVoid() ? 'line-through text-forest-900/45' : '' }}">{{ $rp($s->total_amount) }}</span>
+                                                    <span class="inline-block mt-0.5 text-[10px] font-semibold px-1.5 py-px rounded-lg {{ $sTone }}">{{ $sLabel }}</span>
                                                 </span>
                                             </a>
                                         </li>
@@ -727,12 +822,12 @@ class extends Component
             {{-- Kategori --}}
             @if($categories->isNotEmpty())
                 <div class="mt-5 md:mt-6 -mx-4 px-4 sm:mx-0 sm:px-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                    <div class="inline-flex sm:flex min-w-full gap-1 p-1 rounded-full bg-white border border-forest-900/5">
+                    <div class="inline-flex sm:flex min-w-full gap-1 p-1 rounded-lg bg-white border border-forest-900/5">
                         @foreach(collect([['id' => null, 'name' => 'Semua']])->concat($categories->map(fn ($c) => ['id' => $c->id, 'name' => $c->name])) as $cat)
                             @php $on = $categoryId === $cat['id']; @endphp
                             <button type="button" wire:click="$set('categoryId', {{ $cat['id'] ?? 'null' }})"
-                                    class="sm:flex-1 shrink-0 h-10 px-5 rounded-full text-[13px] font-semibold whitespace-nowrap transition-colors
-                                           {{ $on ? 'bg-forest-900 text-white shadow-md shadow-forest-900/15' : 'text-forest-900/55 hover:text-forest-900 hover:bg-canvas' }}">
+                                    class="sm:flex-1 shrink-0 h-10 px-5 rounded-lg text-[13px] font-semibold whitespace-nowrap transition-colors
+                                           {{ $on ? 'bg-forest-900 text-white' : 'text-forest-900/55 hover:text-forest-900 hover:bg-canvas' }}">
                                 {{ $cat['name'] }}
                             </button>
                         @endforeach
@@ -745,10 +840,10 @@ class extends Component
                 // Kelas ditulis utuh supaya terbaca Tailwind
                 $size = [
                     's' => ['grid' => 'grid-cols-[repeat(auto-fill,minmax(100px,1fr))] gap-2', 'img' => 'aspect-[2/1]', 'mono' => 'text-[15px]', 'btn' => 'w-7 h-7 min-w-7 rounded-lg text-[12px]', 'name' => 'text-[12px]', 'price' => 'text-[13px]'],
-                    'm' => ['grid' => 'grid-cols-[repeat(auto-fill,minmax(124px,1fr))] gap-2.5', 'img' => 'aspect-[16/10]', 'mono' => 'text-[20px]', 'btn' => 'w-8 h-8 min-w-8 rounded-[10px] text-[13px]', 'name' => 'text-[13px]', 'price' => 'text-[15px]'],
+                    'm' => ['grid' => 'grid-cols-[repeat(auto-fill,minmax(124px,1fr))] gap-2.5', 'img' => 'aspect-[16/10]', 'mono' => 'text-[20px]', 'btn' => 'w-8 h-8 min-w-8 rounded-2xl text-[13px]', 'name' => 'text-[13px]', 'price' => 'text-[15px]'],
                     'l' => ['grid' => 'grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-3', 'img' => 'aspect-[4/3]', 'mono' => 'text-[28px]', 'btn' => 'w-9 h-9 min-w-9 rounded-xl text-[14px]', 'name' => 'text-[14px]', 'price' => 'text-[17px]'],
                 ][$cardSize] ?? null;
-                $size ??= ['grid' => 'grid-cols-[repeat(auto-fill,minmax(124px,1fr))] gap-2.5', 'img' => 'aspect-[16/10]', 'mono' => 'text-[20px]', 'btn' => 'w-8 h-8 min-w-8 rounded-[10px] text-[13px]', 'name' => 'text-[13px]', 'price' => 'text-[15px]'];
+                $size ??= ['grid' => 'grid-cols-[repeat(auto-fill,minmax(124px,1fr))] gap-2.5', 'img' => 'aspect-[16/10]', 'mono' => 'text-[20px]', 'btn' => 'w-8 h-8 min-w-8 rounded-2xl text-[13px]', 'name' => 'text-[13px]', 'price' => 'text-[15px]'];
             @endphp
             <div class="mt-5 md:mt-6 flex items-center justify-between gap-3">
                 <div class="min-w-0">
@@ -758,12 +853,12 @@ class extends Component
                     </span>
                 </div>
                 {{-- Ukuran kartu: kecil (lebih banyak terlihat) sampai besar (lebih mudah ditekan) --}}
-                <div class="shrink-0 flex items-center gap-0.5 p-1 rounded-full bg-white border border-forest-900/5" role="radiogroup" aria-label="Ukuran kartu">
+                <div class="shrink-0 flex items-center gap-0.5 p-1 rounded-lg bg-white border border-forest-900/5" role="radiogroup" aria-label="Ukuran kartu">
                     @foreach(['s' => ['Kecil', 'M4 4h4v4H4zM10 4h4v4h-4zM16 4h4v4h-4zM4 10h4v4H4zM10 10h4v4h-4zM16 10h4v4h-4zM4 16h4v4H4zM10 16h4v4h-4zM16 16h4v4h-4z'],
                               'm' => ['Sedang', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'],
                               'l' => ['Besar', 'M4 4h16v16H4z']] as $key => [$label, $path])
                         <button type="button" wire:click="$set('cardSize', '{{ $key }}')" role="radio" aria-checked="{{ $cardSize === $key ? 'true' : 'false' }}" aria-label="Kartu {{ mb_strtolower($label) }}" title="{{ $label }}"
-                                class="tap w-9 h-9 rounded-full flex items-center justify-center transition-colors {{ $cardSize === $key ? 'bg-forest-900 text-zest' : 'text-forest-900/45 hover:text-forest-900 hover:bg-canvas' }}">
+                                class="tap w-9 h-9 rounded-lg flex items-center justify-center transition-colors {{ $cardSize === $key ? 'bg-forest-900 text-zest' : 'text-forest-900/45 hover:text-forest-900 hover:bg-canvas' }}">
                             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="{{ $path }}"/></svg>
                         </button>
                     @endforeach
@@ -779,26 +874,26 @@ class extends Component
                     @endphp
                     {{-- Kartu bergambar: tap kartu = tambah 1, tombol − di bawah untuk mengurangi --}}
                     <div wire:key="prod-{{ $p->id }}"
-                         class="relative flex flex-col rounded-[20px] bg-white p-2 border transition-all duration-200
-                                {{ $qty > 0 ? 'border-forest-900/80 shadow-lg shadow-forest-900/10' : 'border-forest-900/5 hover:border-forest-900/15 hover:shadow-lg hover:shadow-forest-900/5' }}
+                         class="relative flex flex-col rounded-2xl bg-white p-2 border transition-all duration-200
+                                {{ $qty > 0 ? 'border-forest-900/80' : 'border-forest-900/5 hover:border-forest-900/15' }}
                                 {{ $out ? 'opacity-55' : '' }}">
                         <button type="button" wire:click="addToCart({{ $p->id }})" @disabled($out || $atMax) aria-label="Tambah {{ $p->name }}" @if($atMax) title="Sudah sebanyak stok" @endif
                                 class="group block w-full text-left disabled:cursor-not-allowed">
-                            <span class="relative block {{ $size['img'] }} rounded-[14px] overflow-hidden {{ $p->image_path ? 'bg-canvas' : $tone($p->id) }}">
+                            <span class="relative block {{ $size['img'] }} rounded-2xl overflow-hidden {{ $p->image_path ? 'bg-canvas' : $tone($p->id) }}">
                                 @if($p->image_path)
                                     <img src="{{ $p->image_url }}" alt="" loading="lazy" class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]">
                                 @else
                                     <span class="w-full h-full flex items-center justify-center {{ $size['mono'] }} font-extrabold tracking-tight">{{ $initials($p->name) }}</span>
                                 @endif
                                 @if($qty > 0)
-                                    <span class="absolute top-1.5 right-1.5 {{ $size['btn'] }} px-1.5 font-extrabold flex items-center justify-center shadow-md transition-colors {{ $atMax ? 'bg-white text-forest-900/40' : 'bg-zest text-forest-900' }}">{{ $qty }}</span>
+                                    <span class="absolute top-1.5 right-1.5 {{ $size['btn'] }} px-1.5 font-extrabold flex items-center justify-center transition-colors {{ $atMax ? 'bg-white text-forest-900/40' : 'bg-zest text-forest-900' }}">{{ $qty }}</span>
                                 @elseif(! $out)
-                                    <span class="absolute top-1.5 right-1.5 {{ $size['btn'] }} bg-forest-900 text-zest flex items-center justify-center shadow-md transition-transform group-active:scale-90">
+                                    <span class="absolute top-1.5 right-1.5 {{ $size['btn'] }} bg-forest-900 text-zest flex items-center justify-center transition-transform group-active:scale-90">
                                         <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14" stroke-linecap="round"/></svg>
                                     </span>
                                 @endif
                                 @if($out)
-                                    <span class="absolute bottom-1.5 left-1.5 px-2 py-0.5 rounded-full bg-forest-900 text-white text-[10px] font-bold">HABIS</span>
+                                    <span class="absolute bottom-1.5 left-1.5 px-2 py-0.5 rounded-lg bg-forest-900 text-white text-[10px] font-bold">HABIS</span>
                                 @endif
                             </span>
                             <span class="mt-2 px-1 block font-semibold {{ $size['name'] }} leading-snug line-clamp-2">{{ $p->name }}</span>
@@ -820,7 +915,7 @@ class extends Component
                         </div>
                     </div>
                 @empty
-                    <div class="col-span-full rounded-[22px] bg-white border border-dashed border-forest-900/15 px-6 py-12 text-center">
+                    <div class="col-span-full rounded-2xl bg-white border border-dashed border-forest-900/15 px-6 py-12 text-center">
                         <span class="mx-auto w-14 h-14 rounded-2xl bg-zest-soft text-forest-800 flex items-center justify-center">
                             <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z M3 7.5 12 12l9-4.5 M12 12v9" stroke-linejoin="round"/></svg>
                         </span>
@@ -844,12 +939,12 @@ class extends Component
 
         {{-- Backdrop sheet (HP) --}}
         <div x-show="sheet" x-cloak x-transition.opacity @click="sheet = false"
-             class="lg:hidden fixed inset-0 z-[35] bg-forest-950/50 backdrop-blur-[2px]"></div>
+             class="lg:hidden fixed inset-0 z-[35] bg-forest-950/50-[2px]"></div>
 
         {{-- ================= KANAN: panel pesanan (sheet di HP) ================= --}}
-        <aside data-tour="sell-cart" class="fixed inset-x-0 bottom-0 z-40 max-h-[90vh] flex flex-col rounded-t-[28px] bg-white shadow-2xl shadow-black/20
+        <aside data-tour="sell-cart" class="fixed inset-x-0 bottom-0 z-40 max-h-[90vh] flex flex-col rounded-t-2xl bg-white shadow-2xl
                       translate-y-full transition-transform duration-300 ease-out
-                      lg:sticky lg:top-[var(--pos-top,4.5rem)] lg:z-auto lg:max-h-[var(--pos-max,calc(100vh-10rem))] lg:rounded-[28px] lg:border lg:border-forest-900/5 lg:shadow-xl lg:shadow-forest-900/5 lg:!translate-y-0"
+                      lg:sticky lg:top-[var(--pos-top,4.5rem)] lg:z-auto lg:max-h-[var(--pos-max,calc(100vh-10rem))] lg:rounded-2xl lg:border lg:border-forest-900/5 lg:shadow-xl lg:!translate-y-0"
                :class="sheet && '!translate-y-0'">
 
             {{-- Grab handle (HP) --}}
@@ -862,7 +957,7 @@ class extends Component
                 <div class="flex items-center gap-2">
                     <h2 class="text-[17px] font-bold">Pesanan</h2>
                     @if($itemCount > 0)
-                        <span class="min-w-6 h-6 px-2 rounded-full bg-zest text-forest-900 text-[12px] font-bold flex items-center justify-center">{{ $itemCount }}</span>
+                        <span class="min-w-6 h-6 px-2 rounded-lg bg-zest text-forest-900 text-[12px] font-bold flex items-center justify-center">{{ $itemCount }}</span>
                     @endif
                 </div>
                 @if(count($cart) > 0)
@@ -876,42 +971,46 @@ class extends Component
                 {{-- Pelanggan --}}
                 <div>
                     <div class="text-[12px] font-semibold text-forest-900/50 mb-1.5">Pelanggan</div>
-                    @if($this->canDebt())
-                        @if($customer)
-                            <div class="rounded-2xl border border-forest-900/10 p-3">
-                                <div class="flex items-center gap-3">
-                                    <span class="w-10 h-10 rounded-full bg-zest text-forest-900 flex items-center justify-center font-bold">{{ $initials($customer->name) }}</span>
-                                    <div class="min-w-0 flex-1">
-                                        <div class="font-semibold text-[14px] truncate">{{ $customer->name }}</div>
-                                        <div class="text-[12px] text-forest-900/45 truncate">
-                                            {{ $customer->phone ?: 'Tanpa nomor HP' }}
-                                            @if($customer->debt_balance > 0)
-                                                · <span class="text-amber-600 font-medium">hutang {{ $rp($customer->debt_balance) }}</span>
-                                            @endif
-                                        </div>
+                    @if($customer)
+                        <div class="rounded-2xl border border-forest-900/10 p-3">
+                            <div class="flex items-center gap-3">
+                                <span class="w-10 h-10 rounded-full bg-zest text-forest-900 flex items-center justify-center font-bold">{{ $initials($customer->name) }}</span>
+                                <div class="min-w-0 flex-1">
+                                    <div class="font-semibold text-[14px] truncate">{{ $customer->name }}</div>
+                                    <div class="text-[12px] text-forest-900/45 truncate">
+                                        {{ $customer->phone ?: 'Tanpa nomor HP' }}
+                                        @if($customer->debt_balance > 0)
+                                            · <span class="text-amber-600 font-medium">hutang {{ $rp($customer->debt_balance) }}</span>
+                                        @endif
                                     </div>
-                                    <button type="button" wire:click="clearCustomer" class="text-[12px] font-semibold text-forest-900/50 hover:text-rose-600">Lepas</button>
                                 </div>
-                                @php $program = \App\Models\LoyaltyProgram::active(); @endphp
-                                @if($program)
-                                    <label class="mt-3 pt-3 border-t border-forest-900/5 flex items-center justify-between gap-3 {{ $customer->points >= $program->min_redeem ? 'cursor-pointer' : 'opacity-50' }}">
-                                        <span>
-                                            <span class="block text-[13px] font-semibold">Pakai poin <span class="text-forest-900/50 font-medium">· {{ number_format($customer->points, 0, ',', '.') }} poin</span></span>
-                                            <span class="block text-[11px] text-forest-900/45">
-                                                {{ $customer->points >= $program->min_redeem ? '1 poin = '.$rp($program->point_value).($this->pointsRedeem[1] ? ' · potong '.$rp($this->pointsRedeem[1]) : '') : 'Minimal '.$program->min_redeem.' poin untuk ditukar' }}
-                                            </span>
+                                <button type="button" wire:click="clearCustomer" class="text-[12px] font-semibold text-forest-900/50 hover:text-rose-600">Lepas</button>
+                            </div>
+                            @php $program = \App\Models\LoyaltyProgram::active(); @endphp
+                            @if($program)
+                                <label class="mt-3 pt-3 border-t border-forest-900/5 flex items-center justify-between gap-3 {{ $customer->points >= $program->min_redeem ? 'cursor-pointer' : 'opacity-50' }}">
+                                    <span>
+                                        <span class="block text-[13px] font-semibold">Pakai poin <span class="text-forest-900/50 font-medium">· {{ number_format($customer->points, 0, ',', '.') }} poin</span></span>
+                                        <span class="block text-[11px] text-forest-900/45">
+                                            {{ match (true) {
+                                                $customer->points < $program->min_redeem => 'Minimal '.$program->min_redeem.' poin untuk ditukar',
+                                                $usePoints && ! $this->pointsRedeem[1]   => 'Belanja minimal '.$rp($program->min_redeem * $program->point_value).' untuk menukar poin',
+                                                default => '1 poin = '.$rp($program->point_value).($this->pointsRedeem[1] ? ' · potong '.$rp($this->pointsRedeem[1]) : ''),
+                                            } }}
                                         </span>
-                                        <span class="relative shrink-0">
-                                            <input type="checkbox" wire:model.live="usePoints" class="peer sr-only" @disabled($customer->points < $program->min_redeem)>
-                                            <span class="block w-11 h-6 rounded-full bg-forest-900/15 peer-checked:bg-forest-900 transition-colors"></span>
-                                            <span class="absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5 peer-checked:bg-zest"></span>
-                                        </span>
-                                    </label>
-                                @endif
+                                    </span>
+                                    <span class="relative shrink-0">
+                                        <input type="checkbox" wire:model.live="usePoints" class="peer sr-only" @disabled($customer->points < $program->min_redeem)>
+                                        <span class="block w-11 h-6 rounded-full bg-forest-900/15 peer-checked:bg-forest-900 transition-colors"></span>
+                                        <span class="absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5 peer-checked:bg-zest"></span>
+                                    </span>
+                                </label>
+                            @endif
+                            @if($this->canDebt())
                                 <label class="mt-3 pt-3 border-t border-forest-900/5 flex items-center justify-between gap-3 cursor-pointer">
                                     <span>
                                         <span class="block text-[13px] font-semibold">Bayar nanti (hutang)</span>
-                                        <span class="block text-[11px] text-forest-900/45">Sisa pembayaran dicatat sebagai hutang.</span>
+                                        <span class="block text-[11px] text-forest-900/45">{{ $payAsDebt ? 'Isi uang yang dibayar sekarang, atau biarkan kosong.' : 'Sisa pembayaran dicatat sebagai hutang.' }}</span>
                                     </span>
                                     <span class="relative shrink-0">
                                         <input type="checkbox" wire:model.live="payAsDebt" class="peer sr-only">
@@ -919,22 +1018,19 @@ class extends Component
                                         <span class="absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5 peer-checked:bg-zest"></span>
                                     </span>
                                 </label>
-                            </div>
-                        @else
-                            <button type="button" wire:click="$set('showCustomerPicker', true)"
-                                    class="w-full h-11 px-3.5 rounded-2xl border border-forest-900/10 hover:border-forest-900/25 flex items-center justify-between text-[13px] transition">
-                                <span class="flex items-center gap-2.5 text-forest-900/50">
-                                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="3.2"/><path d="M4 21c0-4 3.5-6 8-6s8 2 8 6"/></svg>
-                                    Pilih pelanggan <span class="text-forest-900/35">(opsional)</span>
-                                </span>
-                                <svg class="w-4 h-4 text-forest-900/40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                            </button>
-                        @endif
-                    @else
-                        <div class="h-12 px-4 rounded-2xl bg-canvas flex items-center justify-between text-[13px]">
-                            <span class="text-forest-900/55">Pelanggan umum</span>
-                            <span class="text-[11px] text-forest-900/40">Pilih pelanggan & hutang di Paket Lengkap</span>
+                            @else
+                                <p class="mt-3 pt-3 border-t border-forest-900/5 text-[11px] text-forest-900/50">Mencatat hutang ada di {{ PlanLimits::label() }}.</p>
+                            @endif
                         </div>
+                    @else
+                        <button type="button" wire:click="$set('showCustomerPicker', true)"
+                                class="w-full h-11 px-3.5 rounded-2xl border border-forest-900/10 hover:border-forest-900/25 flex items-center justify-between text-[13px] transition">
+                            <span class="flex items-center gap-2.5 text-forest-900/50">
+                                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="3.2"/><path d="M4 21c0-4 3.5-6 8-6s8 2 8 6"/></svg>
+                                Pilih pelanggan <span class="text-forest-900/35">(opsional)</span>
+                            </span>
+                            <svg class="w-4 h-4 text-forest-900/40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        </button>
                     @endif
                 </div>
 
@@ -973,7 +1069,12 @@ class extends Component
                                                         class="w-7 h-7 rounded-full bg-canvas hover:bg-forest-900/10 flex items-center justify-center transition">
                                                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M5 12h14" stroke-linecap="round"/></svg>
                                                 </button>
-                                                <span class="w-7 text-center text-[13px] font-bold">{{ $row['qty'] }}</span>
+                                                {{-- Dibaca lewat ID barang: nomor urut baris bergeser saat baris lain dihapus --}}
+                                                <input type="text" inputmode="numeric" maxlength="6" value="{{ $row['qty'] }}" aria-label="Jumlah {{ $row['name'] }}" wire:ignore.self
+                                                       x-data="{ get qty() { return $wire.cart.find((r) => r.product_id === {{ (int) $row['product_id'] }})?.qty ?? '' } }"
+                                                       x-effect="$el.value = qty" @focus="$el.select()" @keydown.enter.prevent="$el.blur()"
+                                                       @change="$wire.setQty({{ (int) $row['product_id'] }}, $el.value).then(() => $el.value = qty)"
+                                                       class="w-11 h-7 px-0.5 rounded-lg border-forest-900/10 bg-white text-center text-[13px] font-bold focus:border-forest-700 focus:ring-2 focus:ring-zest/50">
                                                 <button type="button" wire:click="inc({{ $idx }})" aria-label="Tambah" @disabled($atMax) @if($atMax) title="Stok tinggal {{ $row['stock'] }}" @endif
                                                         class="w-7 h-7 rounded-full bg-forest-900 text-zest hover:bg-forest-800 flex items-center justify-center transition disabled:bg-canvas disabled:text-forest-900/25 disabled:cursor-not-allowed">
                                                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M12 5v14M5 12h14" stroke-linecap="round"/></svg>
@@ -1004,18 +1105,18 @@ class extends Component
                                 <div class="flex items-center justify-between gap-3">
                                     <span class="text-forest-900/55 shrink-0">Diskon</span>
                                     <div class="w-36">
-                                        <x-ui.rupiah-input wireModel="discount" :max="$this->subtotal" placeholder="0"
+                                        <x-ui.rupiah-input aria-label="Diskon" wireModel="discount" :max="$this->subtotal" placeholder="0"
                                                            class="!h-9 !rounded-xl !border-forest-900/10 !bg-white !text-[13px] !text-right focus:!border-forest-700 focus:!ring-zest/50" />
                                     </div>
                                 </div>
                                 @if($this->effectiveDiscount > 0)
-                                    <input type="text" wire:model.live="discountNote" placeholder="Catatan diskon (opsional)"
+                                    <input aria-label="Catatan diskon" type="text" wire:model.live="discountNote" placeholder="Catatan diskon (opsional)" maxlength="150"
                                            class="w-full h-9 rounded-xl border-forest-900/10 bg-white text-[12px] focus:border-forest-700 focus:ring-zest/50">
                                 @endif
                             @else
                                 <a href="{{ route('more.plan') }}" class="flex justify-between text-forest-900/45 hover:text-forest-900">
                                     <span>+ Diskon</span>
-                                    <span class="text-[11px]">tersedia di Paket Lengkap</span>
+                                    <span class="text-[11px]">tersedia di {{ PlanLimits::label() }}</span>
                                 </a>
                             @endif
                             @if($this->pointsRedeem[1] > 0)
@@ -1068,19 +1169,18 @@ class extends Component
                         @endif
 
                         @if($isCash)
-                            <div class="grid grid-cols-4 gap-1.5">
+                            <div class="grid grid-flow-col auto-cols-fr gap-1.5">
                                 <button type="button" wire:click="$set('paid', {{ $this->total }})"
                                         class="h-9 rounded-xl text-[12px] font-semibold transition {{ $this->paid === $this->total ? 'bg-forest-900 text-zest' : 'bg-canvas hover:bg-forest-900/10' }}">Uang pas</button>
-                                @foreach([20000, 50000, 100000] as $q)
-                                    @php $val = max($this->total, $q); @endphp
-                                    <button type="button" wire:click="$set('paid', {{ $val }})"
-                                            class="h-9 rounded-xl text-[12px] font-semibold transition {{ $this->paid === $val && $val !== $this->total ? 'bg-forest-900 text-zest' : 'bg-canvas hover:bg-forest-900/10' }}">{{ $q / 1000 }}rb</button>
+                                @foreach($quickCash as $q)
+                                    <button type="button" wire:click="$set('paid', {{ $q }})" wire:key="cash-{{ $q }}"
+                                            class="h-9 rounded-xl text-[12px] font-semibold transition {{ $this->paid === $q ? 'bg-forest-900 text-zest' : 'bg-canvas hover:bg-forest-900/10' }}">{{ QuickCash::label($q) }}</button>
                                 @endforeach
                             </div>
                             <label class="mt-2.5 block">
                                 <span class="text-[12px] text-forest-900/55">Uang dibayar</span>
                                 <div class="mt-1">
-                                    <x-ui.rupiah-input wireModel="paid" placeholder="0" aria-describedby="pos-paid-status" :aria-invalid="$isShort ? 'true' : 'false'"
+                                    <x-ui.rupiah-input wireModel="paid" placeholder="0" :max="\App\Services\SaleService::MAX_AMOUNT" aria-describedby="pos-paid-status" :aria-invalid="$isShort ? 'true' : 'false'"
                                                        class="!h-11 !rounded-xl !text-[16px] !font-semibold {{ $isShort ? '!border-rose-400 !bg-rose-50/40 focus:!border-rose-500 focus:!ring-rose-100' : '!border-forest-900/10 focus:!border-forest-700 focus:!ring-zest/50' }}" />
                                 </div>
                             </label>
@@ -1096,9 +1196,6 @@ class extends Component
                                         <span class="flex items-center gap-1.5 font-semibold text-rose-700"><x-icon name="alert" class="w-4 h-4" stroke="2" /> Uang kurang</span>
                                         <span class="font-bold text-rose-700">{{ $rp($shortBy) }}</span>
                                     </div>
-                                    @if($this->canDebt() && ! $this->customerId)
-                                        <div class="mt-1 text-[11px] text-rose-700/70">Pilih pelanggan kalau sisanya mau dicatat sebagai hutang.</div>
-                                    @endif
                                 </div>
                             @elseif($this->paid <= 0)
                                 <div id="pos-paid-status" class="mt-3 flex items-center justify-between rounded-xl bg-canvas px-3.5 py-2.5 text-[13px]">
@@ -1136,7 +1233,7 @@ class extends Component
                                                     <span class="block text-[15px] font-bold tracking-wide">{{ $acc['number'] }}</span>
                                                 </span>
                                                 <button type="button" @click="navigator.clipboard?.writeText(@js($acc['number'])); copied = true; setTimeout(() => copied = false, 1500)"
-                                                        class="h-8 px-3 rounded-full bg-white border border-forest-900/10 text-[12px] font-semibold transition" x-text="copied ? 'Tersalin' : 'Salin'">Salin</button>
+                                                        class="h-8 px-3 rounded-lg bg-white border border-forest-900/10 text-[12px] font-semibold transition" x-text="copied ? 'Tersalin' : 'Salin'">Salin</button>
                                             </li>
                                         @empty
                                             <li class="rounded-xl bg-canvas px-3 py-2.5 text-[12px] text-forest-900/55">Belum ada rekening. Tambahkan di Metode pembayaran.</li>
@@ -1155,13 +1252,16 @@ class extends Component
             {{-- Tombol proses --}}
             <div class="px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-forest-900/5">
                 @if(count($cart) > 0 && ! $canSave)
-                    <p class="mb-2 text-center text-[12px] font-medium {{ $isShort ? 'text-rose-600' : 'text-forest-900/50' }}">
+                    <div class="mb-2 text-center text-[12px] font-medium {{ $isShort ? 'text-rose-600' : 'text-forest-900/50' }}">
                         {{ $isShort ? 'Uang dibayar kurang '.$rp($shortBy).' dari total' : 'Isi uang dibayar dulu untuk memproses' }}
-                    </p>
+                        @if($isShort && $this->canDebt())
+                            <button type="button" wire:click="togglePayAsDebt" class="mt-1.5 block w-full h-9 rounded-lg border border-forest-900/15 text-[13px] font-semibold text-forest-900 hover:border-forest-900/30 transition">Catat sisanya sebagai hutang</button>
+                        @endif
+                    </div>
                 @endif
                 <button type="button" wire:click="save"
-                        class="group tap relative w-full h-12 rounded-full font-semibold text-[15px] transition disabled:opacity-40 disabled:cursor-not-allowed
-                               {{ $isDebtSale ? 'bg-amber-500 hover:bg-amber-600 text-white' : 'bg-forest-900 hover:bg-forest-800 text-white shadow-xl shadow-forest-900/15' }}"
+                        class="group tap relative w-full h-12 rounded-lg font-semibold text-[15px] transition disabled:opacity-40 disabled:cursor-not-allowed
+                               {{ $isDebtSale ? 'bg-amber-500 hover:bg-amber-600 text-white' : 'bg-forest-900 hover:bg-forest-800 text-white shadow-xl' }}"
                         wire:loading.attr="disabled" wire:target="save"
                         @disabled(! $canSave)>
                     {{-- Satu pembungkus: wire:loading menimpa display elemen yang ditandai --}}
@@ -1184,7 +1284,7 @@ class extends Component
     @if(count($cart) > 0)
         <div class="lg:hidden fixed bottom-[4.75rem] inset-x-0 z-20 px-4 pb-safe">
             <button type="button" @click="sheet = true"
-                    class="max-w-md mx-auto w-full h-14 rounded-full bg-forest-900 text-white pl-2 pr-2 flex items-center justify-between shadow-2xl shadow-forest-900/30">
+                    class="max-w-md mx-auto w-full h-14 rounded-lg bg-forest-900 text-white pl-2 pr-2 flex items-center justify-between shadow-2xl">
                 <span class="flex items-center gap-3">
                     <span class="w-10 h-10 rounded-full bg-zest text-forest-900 flex items-center justify-center text-[14px] font-extrabold">{{ $itemCount }}</span>
                     <span class="text-left leading-tight">
@@ -1192,7 +1292,7 @@ class extends Component
                         <span class="block text-[16px] font-bold">{{ $rp($this->total) }}</span>
                     </span>
                 </span>
-                <span class="h-10 px-5 rounded-full bg-white/10 text-[13px] font-semibold flex items-center gap-1.5">
+                <span class="h-10 px-5 rounded-lg bg-white/10 text-[13px] font-semibold flex items-center gap-1.5">
                     Bayar
                     <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12h14M13 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 </span>
@@ -1203,16 +1303,16 @@ class extends Component
     {{-- Modal pilih pelanggan --}}
     <div x-data x-show="$wire.showCustomerPicker" x-cloak
          x-transition.opacity.duration.200ms
-         class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-forest-950/50 backdrop-blur-[2px]">
+         class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-forest-950/50-[2px]">
         <div x-show="$wire.showCustomerPicker"
              x-transition:enter="transition ease-out duration-[240ms]"
              x-transition:enter-start="translate-y-6 opacity-0"
              x-transition:enter-end="translate-y-0 opacity-100"
              @click.outside="$wire.showCustomerPicker = false"
-             class="w-full sm:max-w-md bg-white rounded-t-[28px] sm:rounded-[28px] shadow-2xl overflow-hidden">
+             class="w-full sm:max-w-md bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden">
             <div class="px-5 pt-5 pb-3 flex items-center justify-between">
                 <div class="text-[18px] font-bold">{{ $showNewCustomer ? 'Pelanggan Baru' : 'Pilih Pelanggan' }}</div>
-                <button wire:click="$set('showCustomerPicker', false)" class="w-9 h-9 rounded-full bg-canvas hover:bg-forest-900/10 flex items-center justify-center transition" aria-label="Tutup">
+                <button wire:click="$set('showCustomerPicker', false)" class="w-9 h-9 rounded-lg bg-canvas hover:bg-forest-900/10 flex items-center justify-center transition" aria-label="Tutup">
                     <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 6l12 12M18 6 6 18" stroke-linecap="round"/></svg>
                 </button>
             </div>
@@ -1232,16 +1332,16 @@ class extends Component
                         @error('newCustomerPhone') <span data-error="newCustomerPhone" class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
                     </label>
                     <div class="pt-1 flex gap-2">
-                        <button type="button" wire:click="$set('showNewCustomer', false)" class="tap flex-1 h-12 rounded-full bg-canvas hover:bg-forest-900/[0.06] font-semibold text-[14px] transition">Kembali</button>
+                        <button type="button" wire:click="$set('showNewCustomer', false)" class="tap flex-1 h-12 rounded-lg bg-canvas hover:bg-forest-900/[0.06] font-semibold text-[14px] transition">Kembali</button>
                         <button type="submit" wire:loading.attr="disabled" wire:target="createCustomer"
-                                class="tap flex-1 h-12 rounded-full bg-forest-900 hover:bg-forest-800 text-white font-semibold text-[14px] transition disabled:opacity-60">Simpan & pilih</button>
+                                class="tap flex-1 h-12 rounded-lg bg-forest-900 hover:bg-forest-800 text-white font-semibold text-[14px] transition disabled:opacity-60">Simpan & pilih</button>
                     </div>
                 </form>
             @else
             <div class="px-5 pb-3 flex items-center gap-2">
                 <div class="relative flex-1 min-w-0">
                     <svg class="w-5 h-5 text-forest-900/35 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5" stroke-linecap="round"/></svg>
-                    <input type="text" wire:model.live.debounce.300ms="customerSearch" placeholder="Cari nama / HP…"
+                    <input aria-label="Cari pelanggan" type="text" wire:model.live.debounce.300ms="customerSearch" placeholder="Cari nama / HP…"
                            class="auth-input !h-12 pl-12 !text-[15px]">
                 </div>
                 <button type="button" wire:click="startNewCustomer" title="Tambah pelanggan baru"
@@ -1282,7 +1382,7 @@ class extends Component
 
     {{-- Modal sukses --}}
     {{-- ===== Scanner: penangkap scanner fisik + layar kamera ===== --}}
-    <div x-data="posScanner()" @pos-camera.window="openCamera()" @keydown.escape.window="cam && closeCamera()">
+    <div x-data="posScanner()" @pos-camera.window="openCamera()" @pos-offline-scanned.window="offlineScanned($event.detail)" @keydown.escape.window="cam && closeCamera()">
         <div x-show="cam" x-cloak x-transition.opacity.duration.200ms class="fixed inset-0 z-[70] bg-black text-white">
             <video x-ref="video" class="absolute inset-0 w-full h-full object-cover" playsinline muted></video>
             <div class="absolute inset-0 bg-gradient-to-b from-black/70 via-transparent to-black/80 pointer-events-none"></div>
@@ -1290,26 +1390,26 @@ class extends Component
             {{-- Bingkai bidik + garis laser --}}
             <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
                 {{-- Mode Barang memakai bingkai persegi: area ini yang dihitung sidik jarinya --}}
-                <div class="relative w-[78vw] max-w-[360px] rounded-[28px] shadow-[0_0_0_9999px_rgba(0,0,0,0.45)] transition-all duration-300"
+                <div class="relative w-[78vw] max-w-[360px] rounded-2xl shadow-[0_0_0_9999px_rgba(0,0,0,0.45)] transition-all duration-300"
                      :class="mode === 'visual' ? 'aspect-square' : 'aspect-[1.6]'">
-                    @foreach(['top-0 left-0 border-t-4 border-l-4 rounded-tl-[28px]', 'top-0 right-0 border-t-4 border-r-4 rounded-tr-[28px]', 'bottom-0 left-0 border-b-4 border-l-4 rounded-bl-[28px]', 'bottom-0 right-0 border-b-4 border-r-4 rounded-br-[28px]'] as $corner)
+                    @foreach(['top-0 left-0 border-t-4 border-l-4 rounded-tl-2xl', 'top-0 right-0 border-t-4 border-r-4 rounded-tr-2xl', 'bottom-0 left-0 border-b-4 border-l-4 rounded-bl-2xl', 'bottom-0 right-0 border-b-4 border-r-4 rounded-br-2xl'] as $corner)
                         <span class="absolute w-10 h-10 border-zest {{ $corner }}"></span>
                     @endforeach
-                    <span x-show="mode === 'barcode'" class="scan-laser absolute left-4 right-4 h-0.5 rounded-full bg-zest shadow-[0_0_18px_4px_rgba(205,240,101,0.6)]"></span>
+                    <span x-show="mode === 'barcode'" class="scan-laser absolute left-4 right-4 h-0.5 rounded-full bg-zest"></span>
                 </div>
             </div>
 
             <div class="absolute top-0 inset-x-0 p-4 flex items-start justify-between gap-3">
                 <div class="min-w-0">
-                    <div class="inline-flex p-1 rounded-full bg-white/15 backdrop-blur" role="tablist">
+                    <div class="inline-flex p-1 rounded-lg bg-white/15" role="tablist" x-show="! $store.offline.sellOpen">
                         <button type="button" @click="setMode('barcode')" role="tab" :aria-selected="mode === 'barcode'"
-                                class="h-9 px-4 rounded-full text-[13px] font-semibold transition" :class="mode === 'barcode' ? 'bg-zest text-forest-900' : 'text-white/80'">Barcode</button>
+                                class="h-9 px-4 rounded-lg text-[13px] font-semibold transition" :class="mode === 'barcode' ? 'bg-zest text-forest-900' : 'text-white/80'">Barcode</button>
                         @if($canVisual)
                             <button type="button" @click="setMode('visual', {{ $hasVisuals ? 'true' : 'false' }}); $dispatch('visual-howto', { auto: true })" role="tab" :aria-selected="mode === 'visual'"
-                                    class="h-9 px-4 rounded-full text-[13px] font-semibold transition" :class="mode === 'visual' ? 'bg-zest text-forest-900' : 'text-white/80'">Barang</button>
+                                    class="h-9 px-4 rounded-lg text-[13px] font-semibold transition" :class="mode === 'visual' ? 'bg-zest text-forest-900' : 'text-white/80'">Barang</button>
                         @else
-                            <button type="button" @click="Alpine.store('toast').push('Kenali barang tanpa barcode ada di Paket Lengkap', 'warning')"
-                                    class="h-9 px-4 rounded-full text-[13px] font-semibold text-white/50 inline-flex items-center gap-1.5">Barang <x-icon name="lock" class="w-3.5 h-3.5" /></button>
+                            <button type="button" @click="Alpine.store('toast').push(@js('Kenali barang tanpa barcode ada di '.PlanLimits::label()), 'warning')"
+                                    class="h-9 px-4 rounded-lg text-[13px] font-semibold text-white/50 inline-flex items-center gap-1.5">Barang <x-icon name="lock" class="w-3.5 h-3.5" /></button>
                         @endif
                     </div>
                     <div class="mt-2 text-[12px] text-white/70" x-text="mode === 'barcode'
@@ -1320,7 +1420,7 @@ class extends Component
                                 class="mt-1.5 text-[12px] font-semibold text-zest underline underline-offset-2">Cara pakai</button>
                     @endif
                 </div>
-                <button type="button" @click="closeCamera()" class="tap w-11 h-11 rounded-full bg-white/15 backdrop-blur flex items-center justify-center" aria-label="Tutup kamera">
+                <button type="button" @click="closeCamera()" class="tap w-11 h-11 rounded-lg bg-white/15 flex items-center justify-center" aria-label="Tutup kamera">
                     <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18M6 6l12 12" stroke-linecap="round"/></svg>
                 </button>
             </div>
@@ -1338,7 +1438,7 @@ class extends Component
                                 <span class="block text-[14px] font-semibold truncate" x-text="g.name"></span>
                                 <span class="block text-[12px] text-forest-900/50" x-text="'Rp ' + g.price.toLocaleString('id-ID')"></span>
                             </span>
-                            <span class="text-[12px] font-bold px-2 py-0.5 rounded-full"
+                            <span class="text-[12px] font-bold px-2 py-0.5 rounded-lg"
                                   :class="g.score >= 0.8 ? 'bg-emerald-100 text-emerald-800' : (g.score >= 0.68 ? 'bg-zest-soft text-forest-800' : 'bg-amber-100 text-amber-800')"
                                   x-text="Math.round(g.score * 100) + '%'"></span>
                         </button>
@@ -1353,13 +1453,13 @@ class extends Component
                             ? 'Ajari dulu di halaman Barang: ketuk ikon kamera di barang yang tidak punya barcode, lalu rekam beberapa detik.'
                             : 'Minta pemilik atau admin mengajari kamera di halaman Barang dulu.' }}</p>
                         @if($canTeach)
-                            <a href="{{ route('products') }}" class="tap mt-3 h-11 px-5 rounded-full bg-forest-900 text-white text-[14px] font-semibold inline-flex items-center">Ajari di halaman Barang</a>
+                            <a href="{{ route('products') }}" class="tap mt-3 h-11 px-5 rounded-lg bg-forest-900 text-white text-[14px] font-semibold inline-flex items-center">Ajari di halaman Barang</a>
                         @endif
                     </div>
                 @else
                     <div x-show="mode === 'visual' && ! guesses.length" class="flex justify-center">
                         <button type="button" @click="recognize()" :disabled="! visualReady || recognizing" aria-label="Kenali barang"
-                                class="tap relative w-[76px] h-[76px] rounded-full bg-white/20 backdrop-blur ring-4 ring-white/70 flex items-center justify-center disabled:opacity-60">
+                                class="tap relative w-[76px] h-[76px] rounded-full bg-white/20 ring-4 ring-white/70 flex items-center justify-center disabled:opacity-60">
                             <span class="w-[58px] h-[58px] rounded-full bg-zest text-forest-900 flex items-center justify-center text-[11px] font-extrabold">
                                 <span x-show="visualReady && ! recognizing">Kenali</span>
                                 <svg x-show="! visualReady || recognizing" class="w-6 h-6 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="9" opacity=".25"/><path d="M21 12a9 9 0 0 0-9-9" stroke-linecap="round"/></svg>
@@ -1368,7 +1468,7 @@ class extends Component
                     </div>
                 @endunless
                 <div x-show="mode === 'visual' && visualLoading" x-cloak class="text-center text-[12px] text-white/70">Memuat pengenal barang… (sekali saja, ±8 MB)</div>
-                <div x-show="camLast" x-cloak class="rounded-2xl px-4 py-3 text-[14px] font-semibold flex items-center gap-2.5 backdrop-blur"
+                <div x-show="camLast" x-cloak class="rounded-2xl px-4 py-3 text-[14px] font-semibold flex items-center gap-2.5"
                      :class="camLast?.ok ? 'bg-zest text-forest-900' : 'bg-amber-400 text-forest-900'">
                     <span class="w-7 h-7 rounded-full bg-forest-900 text-zest flex items-center justify-center shrink-0">
                         <svg x-show="camLast?.ok" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6 9 17l-5-5" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -1393,10 +1493,10 @@ class extends Component
 
     {{-- ===== Barcode belum terdaftar: tambah barang cepat (owner/admin) ===== --}}
     <div x-data x-show="$wire.showQuickAdd" x-cloak x-transition.opacity.duration.200ms
-         class="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-forest-950/50 backdrop-blur-sm sm:px-4"
+         class="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-forest-950/50 sm:px-4"
          @keydown.escape.window="$wire.showQuickAdd = false">
         <form novalidate wire:submit="saveQuickAdd" @click.outside="$wire.showQuickAdd = false"
-              class="w-full sm:max-w-md bg-white rounded-t-[28px] sm:rounded-[28px] shadow-2xl ring-1 ring-forest-900/5 overflow-hidden">
+              class="w-full sm:max-w-md bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl ring-1 ring-forest-900/5 overflow-hidden">
             <div class="px-6 pt-5 pb-4 border-b border-forest-900/5 flex items-start gap-3">
                 <span class="w-10 h-10 rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
                     <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 5h2v14H3zM7 5h1v14H7zM10 5h2v14h-2zM14 5h1v14h-1zM17 5h2v14h-2z"/></svg>
@@ -1421,17 +1521,17 @@ class extends Component
                 <div class="grid grid-cols-2 gap-3">
                     <label class="block">
                         <span class="text-[13px] font-semibold text-forest-900/80">Harga jual<x-ui.req /></span>
-                        <input type="number" min="1" inputmode="numeric" wire:model="newPrice" class="{{ $qf }}">
+                        <div class="mt-1.5"><x-ui.rupiah-input wireModel="newPrice" :max="100000000" /></div>
                         @error('newPrice') <span data-error="newPrice" class="text-rose-600 text-xs font-medium mt-1 inline-block">{{ $message }}</span> @enderror
                     </label>
                     <label class="block">
                         <span class="text-[13px] font-semibold text-forest-900/80">Harga beli <span class="text-forest-900/40 font-normal">(opsional)</span></span>
-                        <input type="number" min="0" inputmode="numeric" wire:model="newPurchase" class="{{ $qf }}">
+                        <div class="mt-1.5"><x-ui.rupiah-input wireModel="newPurchase" :max="100000000" /></div>
                     </label>
                 </div>
                 <label class="block">
                     <span class="text-[13px] font-semibold text-forest-900/80">Stok awal<x-ui.req /></span>
-                    <input type="number" min="1" inputmode="numeric" wire:model="newStock" class="{{ $qf }}">
+                    <div class="mt-1.5"><x-ui.number-input wireModel="newStock" :max="1000000" /></div>
                     @error('newStock') <span data-error="newStock" class="text-rose-600 text-xs font-medium mt-1 inline-block">{{ $message }}</span> @enderror
                 </label>
             </div>
@@ -1447,12 +1547,12 @@ class extends Component
 
     <div x-data x-show="$wire.showSuccess" x-cloak
          x-transition.opacity.duration.200ms
-         class="fixed inset-0 z-50 flex items-center justify-center bg-forest-950/50 backdrop-blur-[2px] px-4">
+         class="fixed inset-0 z-50 flex items-center justify-center bg-forest-950/50-[2px] px-4">
         <div x-show="$wire.showSuccess"
              x-transition:enter="transition ease-out duration-[240ms]"
              x-transition:enter-start="scale-95 opacity-0"
              x-transition:enter-end="scale-100 opacity-100"
-             class="w-full max-w-sm bg-white rounded-[28px] shadow-2xl p-6 text-center">
+             class="w-full max-w-sm bg-white rounded-2xl shadow-2xl p-6 text-center">
             <div class="relative mx-auto w-16 h-16">
                 <span class="absolute inset-0 rounded-full bg-zest/40 animate-ping"></span>
                 <span class="relative w-16 h-16 rounded-full bg-zest text-forest-900 flex items-center justify-center">
@@ -1461,39 +1561,26 @@ class extends Component
             </div>
             <div class="mt-4 text-[20px] font-bold">Transaksi Berhasil</div>
             @if($lastSale)
-                <div class="text-[12px] text-forest-900/45 mt-1">{{ $lastSale['invoice'] }} · {{ $lastSale['items'] }} barang</div>
-                <div class="mt-5 grid grid-cols-3 gap-2 text-left">
-                    <div class="rounded-2xl bg-canvas p-3">
-                        <div class="text-[10px] text-forest-900/45">Total</div>
-                        <div class="text-[13px] font-bold">{{ $rp($lastSale['total']) }}</div>
+                <div class="text-[12px] text-forest-900/45 mt-1">{{ $lastSale['invoice'] }} · {{ $lastSale['items'] }} jenis barang</div>
+                @php $debt = (int) ($lastSale['debt'] ?? 0); @endphp
+                <dl class="mt-5 rounded-xl bg-canvas px-4 py-3 space-y-1.5 text-[13px]">
+                    <div class="flex justify-between"><dt class="text-forest-900/55">Total</dt><dd class="font-semibold tabular-nums">{{ $rp($lastSale['total']) }}</dd></div>
+                    <div class="flex justify-between"><dt class="text-forest-900/55">Bayar</dt><dd class="font-semibold tabular-nums">{{ $rp($lastSale['paid']) }}</dd></div>
+                    <div class="pt-2 border-t border-dashed border-forest-900/15 flex items-baseline justify-between font-bold {{ $debt > 0 ? 'text-amber-700' : '' }}">
+                        <dt>{{ $debt > 0 ? 'Hutang' : 'Kembali' }}</dt><dd class="text-[20px] tabular-nums">{{ $rp($debt > 0 ? $debt : $lastSale['change']) }}</dd>
                     </div>
-                    <div class="rounded-2xl bg-canvas p-3">
-                        <div class="text-[10px] text-forest-900/45">Bayar</div>
-                        <div class="text-[13px] font-bold">{{ $rp($lastSale['paid']) }}</div>
-                    </div>
-                    @if(($lastSale['debt'] ?? 0) > 0)
-                        <div class="rounded-2xl bg-amber-50 p-3">
-                            <div class="text-[10px] text-amber-700">Hutang</div>
-                            <div class="text-[13px] font-bold text-amber-700">{{ $rp($lastSale['debt']) }}</div>
-                        </div>
-                    @else
-                        <div class="rounded-2xl bg-zest-soft p-3">
-                            <div class="text-[10px] text-forest-800">Kembali</div>
-                            <div class="text-[13px] font-bold">{{ $rp($lastSale['change']) }}</div>
-                        </div>
-                    @endif
-                </div>
+                </dl>
             @endif
             <div class="mt-6 flex gap-2">
                 @if($lastSale && PlanLimits::can(TenantContext::current(), 'print_receipt'))
                     <a href="{{ route('sales.receipt', $lastSale['id']) }}" data-escpos="{{ $lastSale['escpos'] ?? '' }}" target="_blank"
-                       class="tap flex-1 h-12 rounded-full border border-forest-900/15 hover:border-forest-900/30 font-semibold text-[14px] gap-1.5 transition">
+                       class="tap flex-1 h-12 rounded-lg border border-forest-900/15 hover:border-forest-900/30 font-semibold text-[14px] gap-1.5 transition">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="w-4 h-4"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v7H6z" stroke-linecap="round" stroke-linejoin="round"/></svg>
                         Cetak
                     </a>
                 @endif
                 <button wire:click="$set('showSuccess', false)"
-                        class="tap flex-1 h-12 rounded-full bg-forest-900 hover:bg-forest-800 text-white font-semibold text-[14px] transition">
+                        class="tap flex-1 h-12 rounded-lg bg-forest-900 hover:bg-forest-800 text-white font-semibold text-[14px] transition">
                     Transaksi Baru
                 </button>
             </div>

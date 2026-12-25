@@ -33,6 +33,9 @@ class ReceiptText
         if ($sale->order_type || $sale->customer_label) {
             $lines[] = trim(($sale->orderLabel() ?? '').($sale->customer_label ? ' · '.$sale->customer_label : ''), ' ·');
         }
+        if ($sale->isVoid()) {
+            $lines[] = '*TRANSAKSI DIBATALKAN*'.($sale->void_reason ? ' ('.$sale->void_reason.')' : '');
+        }
         $lines[] = '';
 
         foreach (self::groups($sale) as $groupNo => $items) {
@@ -60,7 +63,7 @@ class ReceiptText
         if ($sale->change_amount > 0) {
             $lines[] = 'Kembali: '.$rp($sale->change_amount);
         }
-        if ($sale->debt_amount > 0) {
+        if ($sale->debt_amount > 0 && ! $sale->isVoid()) {
             $lines[] = 'Sisa hutang: '.$rp($sale->debt_amount);
         }
 

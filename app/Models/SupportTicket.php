@@ -66,10 +66,10 @@ class SupportTicket extends Model
         return in_array($user->roleIn($tenant), ['owner', 'admin'], true) ? $q : $q->where('user_id', $user->id);
     }
 
-    /** Jumlah laporan dengan balasan tim yang belum dibuka (penanda di menu). */
+    /** Jumlah laporan sendiri dengan balasan tim yang belum dibuka (penanda di menu). */
     public static function unseenFor(User $user, Tenant $tenant): int
     {
-        return self::visibleTo($user, $tenant)->whereNotNull('last_admin_reply_at')
+        return self::visibleTo($user, $tenant)->where('user_id', $user->id)->whereNotNull('last_admin_reply_at')
             ->where(fn ($q) => $q->whereNull('seen_at')->orWhereColumn('seen_at', '<', 'last_admin_reply_at'))
             ->count();
     }

@@ -1,7 +1,7 @@
 @props([
     'wireModel' => null,
     'placeholder' => '0',
-    'max'       => null,
+    'max'       => \App\Support\Limits::PRICE,   // angka yang lebih besar berhenti di sini
     'autofocus' => false,
 ])
 

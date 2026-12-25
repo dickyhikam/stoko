@@ -59,7 +59,7 @@ class extends Component
                 ->orderBy('tenant_id')->orderByRaw("CASE role WHEN 'admin' THEN 1 ELSE 2 END")->get(),
             'products'    => $count(Product::class),
             'salesTotal'  => (int) Sale::withoutGlobalScopes()->whereIn('tenant_id', $tenantIds)->completed()->sum('total_amount'),
-            'paidTotal'   => (int) Payment::withoutGlobalScopes()->whereIn('tenant_id', $tenantIds)->where('status', 'paid')->sum('amount'),
+            'paidTotal'   => (int) Payment::withoutGlobalScopes()->whereIn('tenant_id', $tenantIds)->received()->sum('amount'),
             'payments'    => Payment::withoutGlobalScopes()->with(['tenant:id,name', 'voucher:id,code'])->whereIn('tenant_id', $tenantIds)->latest()->limit(10)->get(),
             // Akun ini juga bisa jadi karyawan di toko orang lain
             'memberships' => TenantUser::with('tenant:id,name')->where('user_id', $this->user->id)->whereNotIn('tenant_id', $tenantIds)->get(),
@@ -89,9 +89,9 @@ class extends Component
     <x-admin.ui.page-header :back="route('admin.owners')" :title="$user->name">
         <x-slot:meta>
             @if($user->isSuspended())
-                <span class="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-rose-50 text-rose-600"><span class="w-1.5 h-1.5 rounded-full bg-current"></span>Ditangguhkan</span>
+                <span class="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-lg bg-rose-50 text-rose-600"><span class="w-1.5 h-1.5 rounded-full bg-current"></span>Ditangguhkan</span>
             @else
-                <span class="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700"><span class="w-1.5 h-1.5 rounded-full bg-current"></span>Akun aktif</span>
+                <span class="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700"><span class="w-1.5 h-1.5 rounded-full bg-current"></span>Akun aktif</span>
             @endif
             <span>{{ $user->email }}</span>
             <span>·</span>
@@ -101,19 +101,19 @@ class extends Component
 
     <div class="grid grid-cols-2 xl:grid-cols-4 gap-3">
         @foreach($kpis as [$icon, $label, $value])
-            <div class="rounded-[24px] bg-white border border-forest-900/5 p-5">
+            <div class="rounded-2xl bg-white border border-forest-900/5 p-5">
                 <div class="flex items-center gap-2.5">
                     <span class="w-9 h-9 shrink-0 rounded-xl bg-canvas flex items-center justify-center text-forest-900/70"><x-icon :name="$icon" class="w-[18px] h-[18px]" /></span>
                     <span class="text-[13px] font-semibold text-forest-900/70">{{ $label }}</span>
                 </div>
-                <div class="mt-4 text-[22px] sm:text-[26px] font-extrabold tracking-tight leading-none truncate">{{ $value }}</div>
+                <div class="mt-4 text-[20px] sm:text-[26px] font-extrabold tracking-tight leading-tight">{{ $value }}</div>
             </div>
         @endforeach
     </div>
 
     <div class="grid xl:grid-cols-[320px_minmax(0,1fr)] gap-3">
         {{-- Profil --}}
-        <div class="rounded-[24px] bg-white border border-forest-900/5 p-5 h-fit">
+        <div class="rounded-2xl bg-white border border-forest-900/5 p-5 h-fit">
             <x-admin.ui.card-title icon="users" title="Profil akun" />
             <dl class="mt-4 space-y-3 text-[13px]">
                 @foreach([
@@ -139,7 +139,7 @@ class extends Component
                         <div class="mt-1">Alasan: {{ $user->suspended_reason }}</div>
                     </div>
                     <button type="button" wire:click="unsuspend" wire:confirm="Aktifkan kembali akun ini? Pemiliknya bisa masuk lagi."
-                            class="tap mt-3 w-full h-10 rounded-full bg-forest-900 text-white text-[13px] font-semibold">Aktifkan kembali</button>
+                            class="tap mt-3 w-full h-10 rounded-lg bg-forest-900 text-white text-[13px] font-semibold">Aktifkan kembali</button>
                 @elseif($showSuspend)
                     <label class="block">
                         <span class="text-[12px] font-semibold text-forest-900/70">Alasan penangguhan<x-ui.req /></span>
@@ -149,12 +149,12 @@ class extends Component
                     </label>
                     <p class="mt-1 text-[11px] text-forest-900/45">Akun langsung keluar dan tidak bisa masuk. Karyawan tetap bisa memakai toko — untuk menghentikan toko, suspend tokonya.</p>
                     <div class="mt-3 grid grid-cols-2 gap-2">
-                        <button type="button" wire:click="$set('showSuspend', false)" class="tap h-10 rounded-full bg-canvas text-[13px] font-semibold">Batal</button>
-                        <button type="button" wire:click="suspend" class="tap h-10 rounded-full bg-rose-600 text-white text-[13px] font-semibold">Tangguhkan</button>
+                        <button type="button" wire:click="$set('showSuspend', false)" class="tap h-10 rounded-lg bg-canvas text-[13px] font-semibold">Batal</button>
+                        <button type="button" wire:click="suspend" class="tap h-10 rounded-lg bg-rose-600 text-white text-[13px] font-semibold">Tangguhkan</button>
                     </div>
                 @else
                     <button type="button" wire:click="$set('showSuspend', true)"
-                            class="tap w-full h-10 rounded-full border border-rose-200 text-rose-600 hover:bg-rose-50 text-[13px] font-semibold">Tangguhkan akun</button>
+                            class="tap w-full h-10 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 text-[13px] font-semibold">Tangguhkan akun</button>
                 @endif
             </div>
 
@@ -170,14 +170,14 @@ class extends Component
         </div>
 
         {{-- Toko --}}
-        <div class="rounded-[24px] bg-white border border-forest-900/5 p-5 min-w-0">
+        <div class="rounded-2xl bg-white border border-forest-900/5 p-5 min-w-0">
             <x-admin.ui.card-title icon="store" title="Toko yang didaftarkan" />
             @if($tenants->isEmpty())
                 <div class="mt-4 rounded-2xl border border-dashed border-forest-900/15 p-6 text-center text-[13px] text-forest-900/50">
                     Akun ini sudah daftar tapi belum menyelesaikan pembuatan toko.
                 </div>
             @else
-                <div class="mt-4 grid md:grid-cols-2 gap-3">
+                <div class="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3">
                     @foreach($tenants as $t)
                         @php $end = $t->isOnTrial() ? $t->trial_ends_at : $t->subscription_ends_at; @endphp
                         <a href="{{ route('admin.tenant.detail', $t->id) }}" wire:navigate
@@ -191,8 +191,8 @@ class extends Component
                             </div>
                             <div class="mt-3 flex flex-wrap items-center gap-1.5">
                                 <x-admin.ui.type-badge :tenant="$t" />
-                                <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white">{{ PlanLimits::plan($t->subscription_plan)['name'] ?? $t->subscription_plan }}</span>
-                                @if($loop->first && $tenants->count() > 1)<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white text-forest-900/50">Outlet utama</span>@endif
+                                <span class="text-[11px] font-semibold px-2 py-0.5 rounded-lg bg-white">{{ PlanLimits::plan($t->subscription_plan)['name'] ?? $t->subscription_plan }}</span>
+                                @if($loop->first && $tenants->count() > 1)<span class="text-[11px] font-semibold px-2 py-0.5 rounded-lg bg-white text-forest-900/50">Outlet utama</span>@endif
                             </div>
                             <div class="mt-3 grid grid-cols-3 gap-2 text-[12px]">
                                 <div><div class="text-forest-900/45">Karyawan</div><div class="font-semibold">{{ $staffPer[$t->id] ?? 0 }}</div></div>
@@ -208,7 +208,7 @@ class extends Component
 
     <div class="grid xl:grid-cols-2 gap-3">
         {{-- Karyawan --}}
-        <div class="rounded-[24px] bg-white border border-forest-900/5 p-5 min-w-0">
+        <div class="rounded-2xl bg-white border border-forest-900/5 p-5 min-w-0">
             <x-admin.ui.card-title icon="users" title="Karyawan">
                 <span class="text-[12px] text-forest-900/45">Dibuat oleh owner</span>
             </x-admin.ui.card-title>
@@ -240,13 +240,13 @@ class extends Component
         </div>
 
         {{-- Pembayaran --}}
-        <div class="rounded-[24px] bg-white border border-forest-900/5 p-5 min-w-0">
+        <div class="rounded-2xl bg-white border border-forest-900/5 p-5 min-w-0">
             <x-admin.ui.card-title icon="wallet" title="Pembayaran langganan" />
             <x-admin.ui.payment-list :payments="$payments" show-tenant class="mt-4" />
         </div>
     </div>
 
-    <div class="rounded-[24px] bg-white border border-forest-900/5 p-5">
+    <div class="rounded-2xl bg-white border border-forest-900/5 p-5">
         <x-admin.ui.card-title icon="history" title="Riwayat tindakan admin">
             <span class="text-[12px] text-forest-900/45">Akun & tokonya</span>
         </x-admin.ui.card-title>

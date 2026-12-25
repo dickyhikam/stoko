@@ -229,6 +229,7 @@ class DemoAccountSeeder extends DatabaseSeeder
         ], 0);
         $this->loyalty($warung, 10000, 100, 10, $this->ago($days + 1, 9));
         $sim->run($this->ago($days, 0), ['per_day' => [28, 44], 'hours' => 'fnb']);
+        $sim->fnbDebt($this->ago(1, 12), 'Pak Harjo', 5);
         $this->warungRestockHistory($owner, $days);
         $this->shiftHistory($warung, [[$siang, 7, 15, 150000], [$malam, 15, 22, 150000]], min(21, $days));
         $this->warungTables($warung, $siang);

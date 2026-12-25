@@ -19,7 +19,8 @@ class extends Component
     // #[Url]: pencarian dari top bar admin (?q=...) langsung terisi
     #[Url(as: 'q')]
     public string $search = '';
-    public string $filter = 'all'; // all | active | expired | trial
+    #[Url(as: 'saring', except: 'all')]
+    public string $filter = 'all'; // all | active | trial | free | expired, dari Dashboard: ending | awaiting | refunded
 
     public function updating($name)
     {
@@ -39,16 +40,18 @@ class extends Component
             });
         }
 
-        $locked = ['expired', Tenant::SUSPENDED];
-        if ($this->filter === 'active') {
-            $q->whereNotIn('subscription_status', $locked);
-        } elseif ($this->filter === 'expired') {
-            $q->whereIn('subscription_status', $locked);
-        } elseif ($this->filter === 'trial') {
-            $q->where('subscription_plan', 'trial');
-        } elseif ($this->filter === 'free') {
-            $q->where('subscription_plan', PlanLimits::FREE)->whereNotIn('subscription_status', $locked);
-        }
+        // Kelompok yang sama dengan Dashboard: setiap toko masuk Aktif atau Terkunci, tidak keduanya
+        $group = fn ($q, string $key) => match ($key) {
+            'active'   => $q->whereActive(),
+            'trial'    => $q->whereActive()->where('subscription_plan', 'trial'),
+            'free'     => $q->whereActive()->where('subscription_plan', PlanLimits::FREE),
+            'expired'  => $q->whereNot(fn ($w) => $w->whereActive()),
+            'ending'   => $q->whereTrialEnding(),
+            'refunded' => $q->whereRefunded(),
+            'awaiting' => $q->whereHas('payments', fn ($p) => $p->withoutGlobalScope('tenant')->where('status', 'pending')),
+            default    => $q,
+        };
+        $group($q, $this->filter);
 
         $tenants = $q->paginate(20);
 
@@ -56,13 +59,8 @@ class extends Component
             'tenants' => $tenants,
             'staff'   => TenantUser::whereIn('tenant_id', $tenants->pluck('id'))->where('role', '!=', 'owner')
                 ->selectRaw('tenant_id, count(*) as total')->groupBy('tenant_id')->pluck('total', 'tenant_id'),
-            'counts'  => [
-                'all'     => Tenant::count(),
-                'active'  => Tenant::whereNotIn('subscription_status', $locked)->count(),
-                'trial'   => Tenant::where('subscription_plan', 'trial')->count(),
-                'free'    => Tenant::where('subscription_plan', PlanLimits::FREE)->whereNotIn('subscription_status', $locked)->count(),
-                'expired' => Tenant::whereIn('subscription_status', $locked)->count(),
-            ],
+            'counts'  => collect(['all', 'active', 'trial', 'free', 'expired'])
+                ->mapWithKeys(fn ($k) => [$k => $group(Tenant::query(), $k)->count()]),
         ];
     }
 };
@@ -72,7 +70,7 @@ class extends Component
     <x-admin.ui.page-header icon="store" title="Daftar Toko" subtitle="Semua toko & warung yang terdaftar di Tosellba.">
         <div class="relative w-full sm:w-72">
             <x-icon name="search" class="w-4 h-4 text-forest-900/35 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input type="search" wire:model.live.debounce.300ms="search" placeholder="Nama toko, owner, atau email…"
+            <input aria-label="Cari usaha" type="search" wire:model.live.debounce.300ms="search" placeholder="Nama toko, owner, atau email…"
                    class="w-full h-10 pl-10 pr-4 rounded-full border border-forest-900/5 bg-white text-[13px] focus:border-forest-700 focus:ring-zest/50">
         </div>
     </x-admin.ui.page-header>
@@ -83,12 +81,12 @@ class extends Component
             ['all', 'Semua toko', 'store', 'bg-canvas text-forest-900/70'],
             ['active', 'Aktif', 'check', 'bg-emerald-50 text-emerald-700'],
             ['trial', 'Sedang trial', 'hourglass', 'bg-zest-soft text-forest-800'],
-            ['free', 'Paket Gratis', 'sparkles', 'bg-sky-50 text-sky-700'],
+            ['free', 'Paket Gratis', 'gift', 'bg-sky-50 text-sky-700'],
             ['expired', 'Expired & suspend', 'ban', 'bg-rose-50 text-rose-600'],
         ] as [$k, $label, $icon, $tone])
             <button type="button" wire:click="$set('filter', '{{ $k }}')"
-                    class="tap text-left rounded-[24px] p-5 border transition
-                           {{ $filter === $k ? 'bg-forest-900 border-forest-900 text-white shadow-lg shadow-forest-900/15' : 'bg-white border-forest-900/5 hover:border-forest-900/15' }}">
+                    class="tap text-left rounded-2xl p-5 border transition
+                           {{ $filter === $k ? 'bg-forest-900 border-forest-900 text-white' : 'bg-white border-forest-900/5 hover:border-forest-900/15' }}">
                 <div class="flex items-center justify-between">
                     <span class="w-9 h-9 rounded-xl flex items-center justify-center {{ $filter === $k ? 'bg-white/10 text-zest' : $tone }}"><x-icon :name="$icon" class="w-[18px] h-[18px]" /></span>
                     @if($filter === $k)<span class="text-[11px] font-semibold text-zest">Ditampilkan</span>@endif
@@ -99,7 +97,14 @@ class extends Component
         @endforeach
     </div>
 
-    <div class="rounded-[24px] bg-white border border-forest-900/5 overflow-hidden">
+    @if($extra = ['ending' => 'Trial habis dalam 3 hari', 'awaiting' => 'Punya tagihan yang belum dibayar', 'refunded' => 'Uang paketnya sudah dikembalikan, tetapi masih aktif'][$filter] ?? null)
+        <div class="flex items-center justify-between gap-3 rounded-2xl bg-zest-soft px-4 py-3 text-[13px]">
+            <span><span class="font-semibold">{{ $extra }}</span> · {{ $tenants->total() }} toko</span>
+            <button type="button" wire:click="$set('filter', 'all')" class="tap shrink-0 font-semibold underline">Tampilkan semua</button>
+        </div>
+    @endif
+
+    <div class="rounded-2xl bg-white border border-forest-900/5 overflow-hidden">
         <div class="overflow-x-auto">
             <table class="w-full text-[13px] min-w-[860px]">
                 <thead>

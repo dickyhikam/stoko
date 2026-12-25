@@ -18,6 +18,7 @@ class Purchase extends Model
 
     protected $casts = [
         'posted_at' => 'datetime',
+        'canceled_at' => 'datetime',
     ];
 
     public function items(): HasMany
@@ -25,9 +26,10 @@ class Purchase extends Model
         return $this->hasMany(PurchaseItem::class);
     }
 
+    /** Yang sudah dihapus dari daftar tetap terbaca di sini. */
     public function supplier(): BelongsTo
     {
-        return $this->belongsTo(Supplier::class);
+        return $this->belongsTo(Supplier::class)->withTrashed();
     }
 
     public function user(): BelongsTo

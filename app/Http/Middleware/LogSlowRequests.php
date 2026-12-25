@@ -38,7 +38,8 @@ class LogSlowRequests
             'ms'        => $ms,
             'method'    => $request->method(),
             'route'     => $request->route()?->getName(),
-            'path'      => '/'.ltrim($request->path(), '/'),
+            // Pola alamatnya, bukan alamat aslinya: /reset-password/… dan /testimoni/… memuat token rahasia
+            'path'      => $request->route() ? '/'.ltrim($request->route()->uri(), '/') : null,
             'status'    => $response->getStatusCode(),
             'tenant_id' => TenantContext::id(),
             'role'      => TenantContext::role(),

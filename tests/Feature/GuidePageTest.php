@@ -92,7 +92,7 @@ class GuidePageTest extends TestCase
         $this->assertContains('import', $owner);
         $this->assertContains('staff', $owner);
         $this->assertNotContains('recipes', $owner);
-        $this->assertNotContains('offline', $owner);
+        $this->assertContains('offline', $owner);   // kasir darurat toko
 
         $admin = $this->topicKeys($toko, 'admin');
         $this->assertContains('reports', $admin);
@@ -100,7 +100,7 @@ class GuidePageTest extends TestCase
         $this->assertNotContains('staff', $admin);
 
         $kasir = $this->topicKeys($toko, 'kasir');
-        $this->assertSame(['nav', 'sell', 'receipt', 'debt', 'shift'], $kasir);
+        $this->assertSame(['nav', 'sell', 'receipt', 'debt', 'shift', 'offline'], $kasir);
 
         [, $warung] = $this->makeUserWithTenant('owner');
         $warung->update(['business_type' => 'fnb']);
@@ -118,7 +118,7 @@ class GuidePageTest extends TestCase
     public function test_kasir_warung_hanya_melihat_panduan_yang_bisa_ia_lakukan(): void
     {
         [$kasir, $warung] = $this->userOf('fnb', 'kasir');
-        $this->assertSame(['nav', 'sell', 'bill', 'receipt', 'shift', 'offline', 'orders'], $this->topicKeys($warung, 'kasir'));
+        $this->assertSame(['nav', 'sell', 'bill', 'receipt', 'debt', 'shift', 'offline', 'orders'], $this->topicKeys($warung, 'kasir'));
 
         // Kasir warung tidak punya daftar transaksi: jangan diarahkan ke tombol yang tidak ia punya
         $this->actingAs($kasir)->get(route('guide.topic', 'receipt'))->assertOk()
@@ -183,7 +183,7 @@ class GuidePageTest extends TestCase
         $this->get('/lainnya/panduan/Sell-1')->assertNotFound();
 
         [$owner] = $this->userOf('fnb', 'owner');
-        $this->actingAs($owner)->get(route('guide.topic', 'debt'))->assertRedirect(route('guide'));
+        $this->actingAs($owner)->get(route('guide.topic', 'visual'))->assertRedirect(route('guide'));
     }
 
     public function test_topik_fitur_berbayar_diberi_tanda_tanpa_tautan_ke_halaman_terkunci(): void

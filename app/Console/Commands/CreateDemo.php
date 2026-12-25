@@ -20,7 +20,7 @@ class CreateDemo extends Command
 
     public function handle(DemoAccountSeeder $demo): int
     {
-        $password = (string) $this->option('password') ?: (app()->isProduction() ? Str::password(14, symbols: false) : 'password');
+        $password = (string) $this->option('password') ?: (app()->isLocal() ? 'password' : Str::password(14, symbols: false));
         if (strlen($password) < 8) {
             $this->error('Kata sandi minimal 8 karakter.');
             return self::FAILURE;

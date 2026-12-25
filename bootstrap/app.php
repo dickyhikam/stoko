@@ -20,11 +20,7 @@ return Application::configure(basePath: dirname(__DIR__))
             \App\Http\Middleware\AuthenticateSingleSession::class,
         ]);
 
-        // Di belakang Cloudflare/load balancer: percayai proxy supaya IP asli pengunjung terbaca
-        // (throttle login, IP allowlist admin, log aktivitas). Kosong = tidak ada proxy.
-        if ($proxies = env('TRUSTED_PROXIES')) {
-            $middleware->trustProxies(at: $proxies === '*' ? '*' : array_map('trim', explode(',', $proxies)));
-        }
+        // TRUSTED_PROXIES dipasang di AppServiceProvider: di sini file .env belum dimuat, jadi env() selalu kosong
 
         // Sudah login buka halaman tamu (/masuk, dst): admin ke panel, user ke toko
         $middleware->redirectUsersTo(fn ($request) => $request->routeIs('admin.*')

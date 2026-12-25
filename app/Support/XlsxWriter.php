@@ -19,19 +19,21 @@ class XlsxWriter
     private const NUMBER = 2;
     private const DATE = 3;
     private const NUMBER_BOLD = 4;
+    private const TEXT = 5;
 
-    /** @var list<array{name:string, rows:array, widths:array, freeze:bool}> */
+    /** @var list<array{name:string, rows:iterable, widths:array, freeze:bool}> */
     private array $sheets = [];
 
     /**
-     * @param  list<list<mixed>>  $rows
+     * @param  iterable<list<mixed>>  $rows  boleh generator: dibaca sekali saat save(), baris demi baris
      * @param  list<int>  $widths  lebar kolom (jumlah karakter), urut dari kolom A
      * @param  bool  $freeze  bekukan baris pertama (judul tabel)
+     * @param  list<int>  $text  kolom berformat Teks (0 = A), termasuk sel yang masih kosong: angka panjang & nol di depan tidak diubah Excel
      */
-    public function sheet(string $name, array $rows, array $widths = [], bool $freeze = false): self
+    public function sheet(string $name, iterable $rows, array $widths = [], bool $freeze = false, array $text = []): self
     {
         $name = mb_substr(str_replace(['[', ']', ':', '*', '?', '/', '\\'], '', $name), 0, 31);
-        $this->sheets[] = compact('name', 'rows', 'widths', 'freeze');
+        $this->sheets[] = compact('name', 'rows', 'widths', 'freeze', 'text');
 
         return $this;
     }
@@ -72,44 +74,60 @@ class XlsxWriter
             .'<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>'
             .'<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
             .'<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-            .'<cellXfs count="5">'
+            .'<cellXfs count="6">'
             .'<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
             .'<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
             .'<xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
             .'<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
             .'<xf numFmtId="3" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/>'
+            .'<xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
             .'</cellXfs>'
             .'<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
             .'</styleSheet>'));
-        foreach ($this->sheets as $i => $sheet) {
-            $zip->addFromString('xl/worksheets/sheet'.($i + 1).'.xml', $this->worksheet($sheet));
-        }
 
-        $zip->close();
+        // Tiap lembar ditulis ke file sementara dulu: satu lembar setahun bisa ratusan MB kalau disusun di memori
+        $parts = [];
+        try {
+            foreach ($this->sheets as $i => $sheet) {
+                $parts[] = $part = tempnam(sys_get_temp_dir(), 'lbr');
+                $this->worksheet($sheet, $part);
+                $zip->addFile($part, 'xl/worksheets/sheet'.($i + 1).'.xml');
+            }
+            if (! $zip->close()) {
+                throw new RuntimeException('File Excel tidak bisa dibuat');
+            }
+        } finally {
+            array_map('unlink', $parts);   // baru boleh dihapus setelah close(): isinya dibaca saat itu
+        }
     }
 
-    private function worksheet(array $sheet): string
+    private function worksheet(array $sheet, string $path): void
     {
+        $file = fopen($path, 'wb');
         $xml = '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">';
         if ($sheet['freeze']) {
             $xml .= '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>';
         }
         if ($sheet['widths']) {
-            $xml .= '<cols>'.implode('', array_map(fn ($w, $i) => '<col min="'.($i + 1).'" max="'.($i + 1).'" width="'.$w.'" customWidth="1"/>', $sheet['widths'], array_keys($sheet['widths']))).'</cols>';
+            $xml .= '<cols>'.implode('', array_map(fn ($w, $i) => '<col min="'.($i + 1).'" max="'.($i + 1).'" width="'.$w.'" customWidth="1"'.(in_array($i, $sheet['text'], true) ? ' style="'.self::TEXT.'"' : '').'/>', $sheet['widths'], array_keys($sheet['widths']))).'</cols>';
         }
-        $xml .= '<sheetData>';
-        foreach (array_values($sheet['rows']) as $r => $row) {
-            $xml .= '<row r="'.($r + 1).'">';
+        fwrite($file, $this->xml($xml.'<sheetData>'));
+
+        $r = 0;
+        foreach ($sheet['rows'] as $row) {
+            $r++;
+            $xml = '<row r="'.$r.'">';
             foreach (array_values($row) as $c => $cell) {
-                $xml .= $this->cell(self::column($c).($r + 1), $cell);
+                $xml .= $this->cell(self::column($c).$r, $cell, in_array($c, $sheet['text'], true));
             }
-            $xml .= '</row>';
+            fwrite($file, $xml.'</row>');
         }
 
-        return $this->xml($xml.'</sheetData></worksheet>');
+        fwrite($file, '</sheetData></worksheet>');
+        fclose($file);
     }
 
-    private function cell(string $ref, mixed $cell): string
+    private function cell(string $ref, mixed $cell, bool $text = false): string
     {
         $bold = is_array($cell) && ($cell['bold'] ?? false);
         $value = is_array($cell) ? ($cell['v'] ?? null) : $cell;
@@ -127,7 +145,7 @@ class XlsxWriter
             return '<c r="'.$ref.'" s="'.self::DATE.'"><v>'.round($serial, 8).'</v></c>';
         }
 
-        return '<c r="'.$ref.'" t="inlineStr" s="'.($bold ? self::BOLD : self::PLAIN).'"><is><t xml:space="preserve">'.$this->esc((string) $value).'</t></is></c>';
+        return '<c r="'.$ref.'" t="inlineStr" s="'.match (true) { $bold => self::BOLD, $text => self::TEXT, default => self::PLAIN }.'"><is><t xml:space="preserve">'.$this->esc((string) $value).'</t></is></c>';
     }
 
     /** 0 → A, 25 → Z, 26 → AA. */

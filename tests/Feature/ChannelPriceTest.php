@@ -141,8 +141,8 @@ class ChannelPriceTest extends TestCase
 
         // Warung lain tidak bisa mengubah harga menu milik warung A
         [$other] = $this->warung();
-        $this->expectException(\Illuminate\Database\Eloquent\ModelNotFoundException::class);
-        Livewire::actingAs($other)->test('fnb.channel-prices')->call('setPrice', $mie->id, 'gofood', '1');
+        Livewire::actingAs($other)->test('fnb.channel-prices')->call('setPrice', $mie->id, 'gofood', '1')->assertNotFound();
+        $this->assertSame(0, \App\Models\ProductChannelPrice::where('product_id', $mie->id)->count());
     }
 
     public function test_menu_kasir_mengirim_kanal_aktif_dan_harga_pas(): void

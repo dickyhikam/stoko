@@ -92,11 +92,11 @@ class VisualRecognitionTest extends TestCase
         $this->assertSame([], $r['matches']);
 
         // Tidak bisa mengajari barang toko lain (findOrFail terbatas ke toko aktif)
-        $this->assertThrows(
-            fn () => Livewire::actingAs($owner)->test('products.index')->call('saveVisuals', $punyaLain->id, [$this->vec(5)]),
-            \Illuminate\Database\Eloquent\ModelNotFoundException::class,
-        );
-        $this->assertSame(0, ProductVisual::withoutGlobalScopes()->where('product_id', $punyaLain->id)->where('dim', 256)->where('id', '>', 1)->count());
+        $milikLain = fn () => ProductVisual::withoutGlobalScopes()->where('product_id', $punyaLain->id)->pluck('id')->all();
+        $before = $milikLain();
+        $this->assertCount(1, $before);
+        Livewire::actingAs($owner)->test('products.index')->call('saveVisuals', $punyaLain->id, [$this->vec(5)])->assertNotFound();
+        $this->assertSame($before, $milikLain());
     }
 
     public function test_barang_nonaktif_tidak_ditebak_dan_tidak_bisa_dipilih(): void

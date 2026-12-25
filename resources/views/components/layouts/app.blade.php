@@ -10,7 +10,7 @@
     $user = auth()->user();
     $isOwner = $role === 'owner';
     $isFnb = \App\Support\BusinessType::isFnb($tenant);
-    $roleLabel = ['owner' => 'Owner', 'admin' => 'Admin Toko', 'kasir' => 'Kasir'][$role] ?? '';
+    $roleLabel = \App\Models\TenantUser::ROLE_LABELS[$role] ?? '';
 
     $trialDays = $tenant?->isOnTrial() ? $tenant->trialDaysLeft() : null;
     $trialPct = $trialDays !== null ? max(4, min(100, (int) round($trialDays / max(1, \App\Support\PlanLimits::trialDays()) * 100))) : 0;
@@ -30,16 +30,16 @@
 
     // Pemakaian kuota barang/menu (seperti indikator penyimpanan)
     $productLimit = $tenant ? \App\Support\PlanLimits::limit($tenant, 'products') : null;
-    $productCount = $tenant && in_array($role, ['owner', 'admin'], true) ? \App\Models\Product::count() : null;
+    $productCount = $tenant && in_array($role, ['owner', 'admin'], true) ? \App\Models\Product::active()->count() : null;
     $productPct = $productLimit ? min(100, (int) round(($productCount ?? 0) / max(1, $productLimit) * 100)) : null;
+
+    // Warung: pesanan dari meja & tagihan yang belum dibayar; angkanya ikut berubah tanpa pindah halaman (partials/fnb/order-alert)
+    $pulse = $isFnb ? \App\Support\SelfOrder::pulse() : null;
+    $live = $pulse ? ['fnb.orders' => 'waiting', 'fnb.tables' => 'bills'] : [];
 
     $badges = array_filter([
         'products' => $productCount,
-        'reports'  => $productCount !== null ? \App\Models\Sale::completed()->whereDate('created_at', today())->count() : null,
-        // Warung: pesanan dari meja yang belum mulai dimasak & tagihan yang belum dibayar.
-        // Pesanan dari kasir tidak dihitung: warung yang tidak memakai papan tidak perlu angka yang terus naik.
-        'fnb.orders' => $isFnb ? (\App\Models\Sale::where('source', 'self_order')->where('fulfillment_status', 'waiting')->where('status', '!=', 'void')->whereDate('created_at', today())->count() ?: null) : null,
-        'fnb.tables' => $isFnb ? (\App\Models\Sale::open()->count() ?: null) : null,
+        'reports'  => $productCount !== null ? \App\Models\Sale::completed()->where('paid_at', '>=', today())->count() : null,
     ], fn ($v) => $v !== null);
     $groups = \App\Support\AppNav::groups($role, $groupSize, $badges);
     $activeGroup = \App\Support\AppNav::activeGroup($groups);
@@ -49,12 +49,11 @@
 @endphp
 
 @push('head')
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    @include('partials.font')
 @endpush
 
 <x-layouts.base :title="$title">
+    @includeWhen($pulse, 'partials.fnb.order-alert')
     <div x-data="{
             drawer: false,
             collapsed: (() => { try { return localStorage.getItem('tosellba.sidebar') === 'closed' } catch (e) { return false } })(),
@@ -66,17 +65,15 @@
         @include('partials.app.rail')
 
         {{-- Desktop: bidang gelap selebar sisa layar; sidebar di kiri, kartu putih menumpang di atasnya --}}
-        <div class="lg:relative lg:flex-1 lg:min-w-0 lg:flex lg:rounded-[26px] lg:bg-forest-950 lg:p-2 lg:min-h-[calc(100vh-1.5rem)]">
-            <div class="hidden lg:block pointer-events-none absolute inset-0 rounded-[26px] overflow-hidden">
-                <div class="absolute -top-32 left-24 w-80 h-80 rounded-full bg-zest/10 blur-3xl"></div>
-                <div class="absolute bottom-10 -left-24 w-72 h-72 rounded-full bg-forest-600/30 blur-3xl"></div>
+        <div class="lg:relative lg:flex-1 lg:min-w-0 lg:flex lg:rounded-2xl lg:bg-forest-950 lg:p-2 lg:min-h-[calc(100vh-1.5rem)]">
+            <div class="hidden lg:block pointer-events-none absolute inset-0 rounded-2xl overflow-hidden">
             </div>
 
         @include('partials.app.sidebar')
 
         <div class="relative flex-1 min-w-0 flex flex-col">
             {{-- Header HP --}}
-            <header class="lg:hidden sticky top-0 z-30 bg-canvas/90 backdrop-blur border-b border-forest-900/5">
+            <header class="lg:hidden sticky top-0 z-30 bg-canvas border-b border-forest-900/5">
                 <div class="{{ $wide ? 'max-w-md sm:max-w-none sm:px-6' : 'max-w-md' }} mx-auto px-4 h-16 flex items-center gap-3">
                     <button type="button" @click="drawer = true" class="tap w-10 h-10 shrink-0 rounded-2xl bg-forest-900 text-zest flex items-center justify-center" aria-label="Buka menu">
                         <x-icon name="menu" class="w-5 h-5" stroke="2" />
@@ -87,28 +84,26 @@
                     </div>
                     @if($trialDays !== null)
                         <a href="{{ $isOwner ? route('more.plan') : '#' }}" @if($isOwner) wire:navigate @endif
-                           class="tap h-8 px-2.5 rounded-full text-[11px] font-bold {{ $trialDays <= 3 ? 'bg-amber-100 text-amber-800' : 'bg-zest-soft text-forest-800' }}">
+                           class="tap h-8 px-2.5 rounded-lg text-[11px] font-bold {{ $trialDays <= 3 ? 'bg-amber-100 text-amber-800' : 'bg-zest-soft text-forest-800' }}">
                             Trial {{ $trialDays }}h
                         </a>
                     @elseif($tenant?->isFree() && $isOwner)
-                        <a href="{{ route('more.plan') }}" wire:navigate class="tap h-8 px-2.5 rounded-full text-[11px] font-bold bg-forest-900 text-zest flex items-center">Upgrade</a>
+                        <a href="{{ route('more.plan') }}" wire:navigate class="tap h-8 px-2.5 rounded-lg text-[11px] font-bold bg-forest-900 text-zest flex items-center">Upgrade</a>
                     @endif
                 </div>
             </header>
 
             {{-- Panel utama (desktop: kartu putih besar seperti dashboard modern) --}}
-            <div class="flex-1 flex flex-col lg:relative lg:z-10 lg:rounded-[22px] lg:bg-white lg:shadow-[0_10px_40px_-12px_rgba(0,0,0,0.45)]">
+            <div class="flex-1 flex flex-col lg:relative lg:z-10 lg:rounded-2xl lg:bg-white">
             {{-- Top bar desktop --}}
-            <header class="hidden lg:flex sticky top-0 z-30 items-center gap-4 rounded-t-[22px] bg-white/95 backdrop-blur border-b border-forest-900/5 px-5 h-16">
-                <button type="button" x-show="collapsed" x-cloak @click="toggle()" class="w-10 h-10 rounded-full bg-canvas flex items-center justify-center text-forest-900/70 hover:text-forest-900" aria-label="Buka sidebar">
+            <header class="hidden lg:flex sticky top-0 z-30 items-center gap-4 rounded-t-2xl bg-white border-b border-forest-900/5 px-5 h-16">
+                <button type="button" x-show="collapsed" x-cloak @click="toggle()" class="w-10 h-10 rounded-lg bg-canvas flex items-center justify-center text-forest-900/70 hover:text-forest-900" aria-label="Buka sidebar">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="m13 17 5-5-5-5M6 17l5-5-5-5" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 </button>
 
                 {{-- Indikator paket (seperti indikator penyimpanan) --}}
                 <div class="flex items-center gap-3.5 min-w-0">
-                    <span class="relative w-10 h-10 shrink-0 rounded-full bg-gradient-to-b from-zest-soft to-white flex items-center justify-center shadow-[0_6px_20px_-6px_rgba(205,240,101,0.9)] ring-1 ring-forest-900/5">
-                        <span class="w-7 h-7 rounded-full bg-forest-900 text-zest flex items-center justify-center"><x-icon name="layers" class="w-3.5 h-3.5" stroke="2" /></span>
-                    </span>
+                    <span class="w-9 h-9 shrink-0 rounded-lg bg-canvas text-forest-900 flex items-center justify-center"><x-icon name="layers" class="w-4 h-4" stroke="2" /></span>
                     <div class="min-w-0 w-[220px]">
                         <div class="flex items-baseline gap-3">
                             <span class="text-[14px] font-semibold truncate">Paket {{ $plan['name'] ?? '' }}</span>
@@ -119,7 +114,7 @@
                             @endif
                         </div>
                         <div class="mt-1 h-1.5 rounded-full bg-forest-900/[0.07] overflow-hidden">
-                            <div class="h-full rounded-full bg-gradient-to-r {{ ($productPct ?? 0) >= 90 ? 'from-amber-400 to-amber-500' : 'from-forest-700 to-forest-900' }}" style="width: {{ $productPct ?? 100 }}%; {{ $productPct === null ? 'opacity:.35' : '' }}"></div>
+                            <div class="h-full rounded-full {{ ($productPct ?? 0) >= 90 ? 'bg-amber-500' : 'bg-forest-900' }}" style="width: {{ $productPct ?? 100 }}%; {{ $productPct === null ? 'opacity:.35' : '' }}"></div>
                         </div>
                     </div>
                 </div>
@@ -127,16 +122,21 @@
                 <div class="ml-auto flex items-center gap-2">
                     @if($trialDays !== null)
                         <a href="{{ $isOwner ? route('more.plan') : '#' }}" @if($isOwner) wire:navigate @endif
-                           class="h-9 px-3 rounded-full text-[12px] font-semibold flex items-center gap-1.5 {{ $trialDays <= 3 ? 'bg-amber-100 text-amber-800' : 'bg-zest-soft text-forest-800' }}">
+                           class="h-9 px-3 rounded-lg text-[12px] font-semibold flex items-center gap-1.5 {{ $trialDays <= 3 ? 'bg-amber-100 text-amber-800' : 'bg-zest-soft text-forest-800' }}">
                             <x-icon name="hourglass" class="w-4 h-4" /> Trial {{ $trialDays }} hari
                         </a>
                     @elseif($tenant?->isFree() && $isOwner)
                         <a href="{{ route('more.plan') }}" wire:navigate
-                           class="h-9 pl-3 pr-1 rounded-full text-[12px] font-semibold flex items-center gap-2 bg-forest-900 text-white hover:bg-forest-800 transition">
-                            Hapus iklan & batas <span class="w-7 h-7 rounded-full bg-zest text-forest-900 flex items-center justify-center"><x-icon name="sparkles" class="w-3.5 h-3.5" /></span>
+                           class="h-9 pl-3 pr-1 rounded-lg text-[12px] font-semibold flex items-center gap-2 bg-forest-900 text-white hover:bg-forest-800 transition">
+                            Hapus iklan & batas <span class="w-7 h-7 rounded-full bg-zest text-forest-900 flex items-center justify-center"><x-icon name="arrow-up-right" class="w-3.5 h-3.5" /></span>
                         </a>
                     @endif
+                    @php
+                        $unseenSupport = $user && $tenant ? \App\Models\SupportTicket::unseenFor($user, $tenant) : 0;
+                        $hasNews = $user && \App\Support\WhatsNew::hasUnseen($user);
+                    @endphp
                     <div x-data="{ open: false }" class="relative">
+                        @if($unseenSupport || $hasNews)<span class="pointer-events-none absolute -top-0.5 -right-0.5 z-10 w-3 h-3 rounded-full border-2 border-white {{ $unseenSupport ? 'bg-rose-500' : 'bg-zest-hover' }}"></span>@endif
                         <button type="button" @click="open = ! open" class="h-9 pl-1 pr-2.5 rounded-full bg-canvas hover:bg-zest-soft flex items-center gap-2 transition" aria-label="Akun">
                             <span class="w-7 h-7 rounded-full bg-zest text-forest-900 font-bold text-sm flex items-center justify-center">{{ mb_strtoupper(mb_substr($user?->name ?? 'A', 0, 1)) }}</span>
                             <span class="text-[13px] font-semibold max-w-[120px] truncate">{{ $user?->name }}</span>
@@ -153,10 +153,18 @@
                                 <div class="text-[11px] text-forest-900/45">Sedang membuka</div>
                                 <div class="mt-0.5 flex items-center justify-between gap-2">
                                     <span class="text-[13px] font-semibold truncate">{{ $tenant?->name }}</span>
-                                    <span class="shrink-0 inline-flex text-[11px] font-semibold px-2 py-0.5 rounded-full bg-forest-900 text-zest">{{ $roleLabel }}</span>
+                                    <span class="shrink-0 inline-flex text-[11px] font-semibold px-2 py-0.5 rounded-lg bg-forest-900 text-zest">{{ $roleLabel }}</span>
                                 </div>
                                 @if($tenantCount > 1)<div class="mt-1 text-[11px] text-forest-900/45">Terdaftar di {{ $tenantCount }} toko — pindah lewat rail kiri</div>@endif
                             </div>
+                            <a href="{{ route('account') }}" wire:navigate class="block px-3 py-2 rounded-xl text-sm hover:bg-canvas">Akun saya</a>
+                            <a href="{{ route('support') }}" wire:navigate class="flex items-center justify-between px-3 py-2 rounded-xl text-sm hover:bg-canvas">Bantuan
+                                @if($unseenSupport)<span class="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-zest text-forest-900">{{ $unseenSupport }} balasan baru</span>@endif</a>
+                            <a href="{{ route('whats-new') }}" wire:navigate class="flex items-center justify-between px-3 py-2 rounded-xl text-sm hover:bg-canvas">Yang baru
+                                @if($hasNews)<span class="w-2.5 h-2.5 rounded-full bg-zest-hover"></span>@endif</a>
+                            <form method="post" action="{{ route('guide.reset') }}">@csrf
+                                <button type="submit" class="w-full text-left px-3 py-2 rounded-xl text-sm hover:bg-canvas">Ulangi panduan</button>
+                            </form>
                             <form method="post" action="{{ route('logout') }}">@csrf
                                 <button type="submit" class="w-full text-left px-3 py-2 rounded-xl text-sm text-rose-600 hover:bg-rose-50">Keluar</button>
                             </form>
@@ -184,7 +192,9 @@
                             @foreach($activeGroup['items'] as $it)
                                 <a href="{{ route($it['route']) }}" wire:navigate
                                    class="flex items-center justify-between px-3 py-2 rounded-xl text-[13px] {{ \App\Support\AppNav::isActive($it) ? 'bg-zest-soft font-semibold' : 'hover:bg-canvas' }}">
-                                    {{ $it['label'] }} @if($it['badge'] !== null)<span class="text-[11px] text-forest-900/50">{{ $it['badge'] }}</span>@endif
+                                    {{ $it['label'] }}
+                                    @if($key = $live[$it['route']] ?? null)<span data-live="{{ $key }}" class="text-[11px] text-forest-900/50">{{ $pulse[$key] ?: '' }}</span>
+                                    @elseif($it['badge'] !== null)<span class="text-[11px] text-forest-900/50">{{ $it['badge'] }}</span>@endif
                                 </a>
                             @endforeach
                         </div>
@@ -194,7 +204,9 @@
                     <span class="text-forest-900/25">/</span>
                     <span class="font-semibold text-forest-900 truncate">{{ $title }}</span>
                     @php $activeItem = $activeGroup ? collect($activeGroup['items'])->first(fn ($i) => \App\Support\AppNav::isActive($i)) : null; @endphp
-                    @if($activeItem && $activeItem['badge'] !== null)
+                    @if($key = $live[$activeItem['route'] ?? ''] ?? null)
+                        <span data-live="{{ $key }}" class="empty:hidden h-6 px-2 rounded-lg bg-canvas text-[12px] font-semibold text-forest-900/60 flex items-center">{{ $pulse[$key] ?: '' }}</span>
+                    @elseif($activeItem && $activeItem['badge'] !== null)
                         <span class="h-6 px-2 rounded-lg bg-canvas text-[12px] font-semibold text-forest-900/60 flex items-center">{{ $activeItem['badge'] }}</span>
                     @endif
                 @endif
@@ -222,10 +234,13 @@
                 <div class="lg:mt-4 px-4 lg:px-6">
                     <div class="{{ $content }} mx-auto mt-3 lg:mt-0 rounded-2xl bg-zest-soft border border-zest text-forest-800 text-[13px] px-4 py-2.5 flex items-center justify-between gap-3">
                         <span>Konfirmasi email <b class="break-all">{{ $user->email }}</b> lewat tautan yang kami kirim, supaya lupa kata sandi bisa dipulihkan.</span>
-                        <form method="POST" action="{{ route('verification.send') }}" class="shrink-0">
-                            @csrf
-                            <button type="submit" class="font-semibold underline">Kirim ulang</button>
-                        </form>
+                        <div class="shrink-0 flex flex-wrap justify-end gap-x-3 gap-y-1">
+                            <a href="{{ route('account') }}" wire:navigate class="font-semibold underline">Ganti email</a>
+                            <form method="POST" action="{{ route('verification.send') }}">
+                                @csrf
+                                <button type="submit" class="font-semibold underline">Kirim ulang</button>
+                            </form>
+                        </div>
                     </div>
                 </div>
             @endif

@@ -23,7 +23,8 @@ return [
     ],
 
     'payments' => [
-        'demo_enabled' => env('PAYMENT_DEMO_ENABLED', env('APP_ENV') !== 'production'),
+        // Tombol "Tandai Sudah Bayar" (paket aktif tanpa uang masuk). Di produksi selalu mati, apa pun isi .env
+        'demo_enabled' => env('APP_ENV', 'production') !== 'production' && env('PAYMENT_DEMO_ENABLED', true),
     ],
 
     // Nomor WhatsApp bantuan Tosellba (mis. 0812xxxx). Kosong = tombol bantuan WA tidak tampil.

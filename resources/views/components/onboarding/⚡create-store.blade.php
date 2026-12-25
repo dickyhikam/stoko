@@ -4,6 +4,7 @@ use App\Models\Tenant;
 use App\Models\TenantUser;
 use App\Support\PlanLimits;
 use App\Support\BusinessType;
+use App\Support\TimeZone;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
@@ -12,7 +13,7 @@ use Livewire\Component;
 
 new
 #[Layout('components.layouts.guest')]
-#[Title('Buat Toko')]
+#[Title('Buat Usaha')]
 class extends Component
 {
     // 1 = jenis usaha, 2 = data usaha, 3 = paket
@@ -24,6 +25,8 @@ class extends Component
     public ?float $latitude = null;
     public ?float $longitude = null;
     public string $plan = 'trial';
+    /** Zona waktu HP saat mendaftar (Intl). Bisa diganti di Pengaturan. */
+    public string $browserZone = '';
 
     public function mount(): void
     {
@@ -62,13 +65,20 @@ class extends Component
             return;
         }
 
-        $this->validate([
-            'name' => ['required', 'string', 'min:2'],
-        ], [], ['name' => 'Nama '.mb_strtolower($this->storeTerm())]);
+        $this->validate($this->storeRules(), [], ['name' => 'Nama '.mb_strtolower($this->storeTerm())]);
         $this->step = 3;
     }
 
     public function back() { $this->step = max(1, $this->step - 1); }
+
+    protected function storeRules(): array
+    {
+        return [
+            'name'    => ['required', 'string', 'min:2', 'max:80'],
+            'phone'   => ['nullable', 'string', 'max:30'],
+            'address' => ['nullable', 'string', 'max:200'],
+        ];
+    }
 
     protected function typeRules(): array
     {
@@ -84,9 +94,8 @@ class extends Component
     public function submit()
     {
         $this->validate([
-            'name' => ['required', 'string', 'min:2'],
+            ...$this->storeRules(),
             'plan' => ['required', Rule::in(['trial', ...array_keys(\App\Support\PlanLimits::paidPlans())])],
-            'address'   => ['nullable', 'string', 'max:200'],
             'latitude'  => ['nullable', 'numeric', 'between:-90,90'],
             'longitude' => ['nullable', 'numeric', 'between:-180,180'],
             ...$this->typeRules(),
@@ -110,6 +119,7 @@ class extends Component
             'address' => $this->address ?: null,
             'latitude' => $this->latitude,
             'longitude' => $this->longitude,
+            'timezone' => TimeZone::fromBrowser($this->browserZone),
             // Toko selalu mulai dari trial. Paket berbayar baru aktif setelah
             // pembayaran terkonfirmasi di checkout (PaymentService::markPaid).
             'subscription_plan' => 'trial',
@@ -149,7 +159,7 @@ class extends Component
                     'price'    => 'Rp 0',
                     'period'   => \App\Support\PlanLimits::trialDays().' hari',
                     'icon'     => '<rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18M12 8S10.5 3 7.5 3a2.5 2.5 0 0 0 0 5M12 8s1.5-5 4.5-5a2.5 2.5 0 0 1 0 5" stroke-linecap="round"/>',
-                    'features' => [$limit('products', 'barang'), $limit('kasir', 'kasir'), 'Semua fitur terbuka'],
+                    'features' => [$limit('products', $this->businessType === \App\Support\BusinessType::FNB ? 'menu' : 'barang'), $limit('kasir', 'kasir'), 'Semua fitur terbuka'],
                     'badge'    => 'Direkomendasikan',
                 ],
                 (function () {
@@ -157,8 +167,8 @@ class extends Component
                     $rp = fn ($n) => 'Rp '.number_format($n, 0, ',', '.');
                     return [
                         'key'      => 'lengkap',
-                        'name'     => 'Paket Lengkap',
-                        'desc'     => 'Semua fitur, tanpa batas. Bayar setelah toko dibuat.',
+                        'name'     => \App\Support\PlanLimits::label('lengkap'),
+                        'desc'     => 'Semua fitur, tanpa batas. Bayar setelah '.mb_strtolower($this->storeTerm()).' dibuat.',
                         'price'    => $rp($pr['price']),
                         'normal'   => $pr['discounted'] ? $rp($pr['normal']) : null,
                         'period'   => 'per bulan',
@@ -184,18 +194,19 @@ class extends Component
 
 <x-layouts.auth>
     <x-slot:topAction>
-        <div class="flex items-center gap-1.5 rounded-full border border-forest-900/10 bg-white/70 p-1 pr-1">
+        <div class="flex items-center gap-1.5 rounded-lg border border-forest-900/10 bg-white/70 p-1 pr-1">
             <span class="w-8 h-8 rounded-full bg-zest text-forest-900 flex items-center justify-center text-[13px] font-bold">{{ mb_strtoupper(mb_substr($firstName, 0, 1)) }}</span>
             <span class="hidden xs:block text-[13px] font-medium pr-1">Halo, {{ $firstName }}</span>
             <form method="POST" action="{{ route('logout') }}">
                 @csrf
-                <button type="submit" class="h-8 px-3 rounded-full text-[12px] font-medium text-forest-900/55 hover:text-forest-900 hover:bg-forest-900/5 transition">Keluar</button>
+                <button type="submit" class="h-8 px-3 rounded-lg text-[12px] font-medium text-forest-900/55 hover:text-forest-900 hover:bg-forest-900/5 transition">Keluar</button>
             </form>
         </div>
     </x-slot:topAction>
 
     {{-- Progres: akun (selesai) -> jenis usaha -> data usaha -> paket --}}
     <x-ui.step-progress :current="$step + 1" class="auth-anim" />
+    <span hidden x-data x-init="$wire.browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone || ''"></span>
 
     {{-- ===== STEP 1: JENIS USAHA ===== --}}
     @if($step === 1)
@@ -236,7 +247,7 @@ class extends Component
                     <span class="text-[13px] font-semibold text-forest-900/80">Nama {{ mb_strtolower($storeTerm) }}<x-ui.req /></span>
                     <div class="relative mt-1.5">
                         <svg class="w-5 h-5 text-forest-900/35 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 9h18l-1.5-5h-15zM5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                        <input type="text" wire:model.live="name"
+                        <input type="text" wire:model.live="name" maxlength="80"
                                placeholder="{{ $isFnb ? 'Warung Bu Sri' : 'Toko Berkah' }}"
                                autofocus
                                class="auth-input pl-12">
@@ -251,7 +262,7 @@ class extends Component
                     </span>
                     <div class="relative mt-1.5">
                         <svg class="w-5 h-5 text-forest-900/35 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>
-                        <input type="tel" wire:model.live="phone" inputmode="tel"
+                        <input type="tel" wire:model.live="phone" maxlength="30" inputmode="tel"
                                placeholder="0812-xxxx-xxxx"
                                class="auth-input pl-12">
                     </div>
@@ -261,7 +272,7 @@ class extends Component
                 <x-ui.address-map class="auth-anim auth-anim-4" :label="'Alamat '.mb_strtolower($storeTerm)" placeholder="Jl. Mawar No. 12" />
 
                 <button wire:click="next" type="button"
-                        class="auth-anim auth-anim-5 group tap relative w-full h-[52px] mt-2 rounded-full bg-forest-900 hover:bg-forest-800 text-white font-semibold text-[15px] shadow-xl shadow-forest-900/15 transition">
+                        class="auth-anim auth-anim-5 group tap relative w-full h-[52px] mt-2 rounded-lg bg-forest-900 hover:bg-forest-800 text-white font-semibold text-[15px] shadow-xl transition">
                     Lanjut Pilih Paket
                     <span class="absolute right-1.5 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-zest text-forest-900 flex items-center justify-center">
                         <svg class="w-4 h-4 -rotate-45 group-hover:rotate-0 transition-transform duration-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">{!! $arrowPath !!}</svg>
@@ -287,11 +298,11 @@ class extends Component
                     @php $active = $plan === $p['key']; @endphp
                     <button type="button" wire:click="$set('plan', '{{ $p['key'] }}')"
                             role="radio" aria-checked="{{ $active ? 'true' : 'false' }}"
-                            class="auth-anim auth-anim-{{ min($i + 2, 5) }} relative w-full text-left rounded-[22px] border p-4 pr-5 transition-all duration-300
-                                   {{ $active ? 'bg-forest-900 border-forest-900 text-white shadow-xl shadow-forest-900/20' : 'bg-white border-forest-900/10 hover:border-forest-900/30' }}">
+                            class="auth-anim auth-anim-{{ min($i + 2, 5) }} relative w-full text-left rounded-2xl border p-4 pr-5 transition-all duration-300
+                                   {{ $active ? 'bg-forest-900 border-forest-900 text-white shadow-xl' : 'bg-white border-forest-900/10 hover:border-forest-900/30' }}">
 
                         @if($p['badge'])
-                            <span class="absolute -top-2.5 left-[4.25rem] px-2.5 py-0.5 rounded-full bg-zest text-forest-900 text-[10px] font-bold tracking-wide">
+                            <span class="absolute -top-2.5 left-[4.25rem] px-2.5 py-0.5 rounded-lg bg-zest text-forest-900 text-[10px] font-bold tracking-wide">
                                 {{ strtoupper($p['badge']) }}
                             </span>
                         @endif
@@ -319,7 +330,7 @@ class extends Component
 
                                 <span class="mt-3 flex flex-wrap gap-1.5">
                                     @foreach($p['features'] as $feat)
-                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px]
+                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px]
                                                      {{ $active ? 'bg-white/10 text-white/80' : 'bg-canvas text-forest-900/60' }}">
                                             <svg class="w-3 h-3 shrink-0 {{ $active ? 'text-zest' : 'text-forest-700' }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l4 4L19 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
                                             {{ $feat }}
@@ -346,11 +357,11 @@ class extends Component
                     <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M19 12H5M11 6l-6 6 6 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 </button>
                 <button wire:click="submit" type="button"
-                        class="group tap relative flex-1 h-[52px] rounded-full bg-forest-900 hover:bg-forest-800 text-white font-semibold text-[15px] shadow-xl shadow-forest-900/15 transition disabled:opacity-70"
+                        class="group tap relative flex-1 h-[52px] rounded-lg bg-forest-900 hover:bg-forest-800 text-white font-semibold text-[15px] shadow-xl transition disabled:opacity-70"
                         wire:loading.attr="disabled" wire:target="submit">
                     {{-- Satu pembungkus: wire:loading menimpa display elemen yang ditandai, jadi jangan taruh di elemen flex --}}
                     <span wire:loading.remove wire:target="submit">
-                        {{ $plan === 'trial' ? 'Buat Toko Saya' : 'Buat Toko & Bayar' }}
+                        {{ $plan === 'trial' ? 'Buat '.$storeTerm.' Saya' : 'Buat '.$storeTerm.' & Bayar' }}
                         <span class="absolute right-1.5 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-zest text-forest-900 flex items-center justify-center">
                             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M5 12l4 4L19 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
                         </span>
@@ -364,9 +375,9 @@ class extends Component
 
             <p class="auth-anim auth-anim-6 mt-5 text-center text-[12px] text-forest-900/45">
                 @if($plan === 'trial')
-                    Setelah trial, {{ mb_strtolower($storeTerm) }} tetap bisa dipakai di Paket Gratis (1 pengguna, ada iklan). Tidak ada tagihan otomatis.
+                    Setelah trial, {{ mb_strtolower($storeTerm) }} tetap bisa dipakai di {{ \App\Support\PlanLimits::label('gratis') }} (1 pengguna, ada iklan). Tidak ada tagihan otomatis.
                 @else
-                    Toko dibuat dengan trial dulu. Paket {{ $selected['name'] }} aktif setelah pembayaran terkonfirmasi.
+                    {{ $storeTerm }} dibuat dengan trial dulu. Paket {{ $selected['name'] }} aktif setelah pembayaran terkonfirmasi.
                 @endif
             </p>
         </div>
@@ -375,7 +386,7 @@ class extends Component
     {{-- ===== PANEL KANAN: pratinjau struk live ===== --}}
     <x-slot:aside>
         <div class="auth-anim auth-anim-2">
-            <span class="inline-flex items-center gap-2 text-[12px] font-medium text-zest bg-zest/10 border border-zest/25 px-3.5 py-1.5 rounded-full">
+            <span class="inline-flex items-center gap-2 text-[12px] font-medium text-zest bg-zest/10 border border-zest/25 px-3.5 py-1.5 rounded-lg">
                 <span class="relative flex h-2 w-2">
                     <span class="absolute inline-flex h-full w-full rounded-full bg-zest opacity-70 animate-ping"></span>
                     <span class="relative inline-flex rounded-full h-2 w-2 bg-zest"></span>
@@ -385,13 +396,13 @@ class extends Component
         </div>
 
         <h2 class="auth-anim auth-anim-3 mt-6 text-[40px] xl:text-[48px] font-bold leading-[1.05] tracking-[-0.025em]">
-            Toko Anda,<br><span class="text-zest">siap dalam 1 menit.</span>
+            {{ $storeTerm }} Anda,<br><span class="text-zest">siap dipakai jualan.</span>
         </h2>
 
         <div class="auth-anim auth-anim-4 mt-10 flex items-start gap-6">
             {{-- Struk --}}
             <div class="relative w-[270px] shrink-0 rotate-[-3deg]">
-                <div class="rounded-t-2xl bg-white text-forest-900 px-6 pt-6 pb-5 shadow-2xl shadow-black/30 font-mono text-[11px]">
+                <div class="rounded-t-2xl bg-white text-forest-900 px-6 pt-6 pb-5 shadow-2xl font-mono text-[11px]">
                     <div class="text-center">
                         <div class="font-display font-extrabold text-[17px] tracking-tight break-words {{ trim($name) === '' ? 'text-forest-900/30' : '' }}">{{ $storeName }}</div>
                         @if(trim($address) !== '')
@@ -407,7 +418,7 @@ class extends Component
                     </div>
                     <div class="my-3 border-t border-dashed border-forest-900/25"></div>
                     <div class="space-y-1.5">
-                        @foreach([['Indomie Goreng', '2 x 3.500', '7.000'], ['Aqua 600ml', '1 x 4.000', '4.000'], ['Teh Pucuk', '1 x 5.000', '5.000']] as $it)
+                        @foreach($isFnb ? [['Mie Ayam', '2 x 3.500', '7.000'], ['Kerupuk', '1 x 4.000', '4.000'], ['Es Teh Manis', '1 x 5.000', '5.000']] : [['Indomie Goreng', '2 x 3.500', '7.000'], ['Aqua 600ml', '1 x 4.000', '4.000'], ['Teh Pucuk', '1 x 5.000', '5.000']] as $it)
                             <div>
                                 <div>{{ $it[0] }}</div>
                                 <div class="flex justify-between text-forest-900/55"><span>{{ $it[1] }}</span><span class="text-forest-900">{{ $it[2] }}</span></div>
@@ -418,7 +429,7 @@ class extends Component
                     <div class="flex justify-between font-bold text-[13px]"><span>TOTAL</span><span>Rp 16.000</span></div>
                     <div class="flex justify-between text-forest-900/55 mt-1"><span>Tunai</span><span>20.000</span></div>
                     <div class="flex justify-between text-forest-900/55"><span>Kembali</span><span>4.000</span></div>
-                    <div class="mt-4 text-center text-forest-900/50">Terima kasih sudah belanja!</div>
+                    <div class="mt-4 text-center text-forest-900/50">{{ $isFnb ? 'Terima kasih, selamat menikmati!' : 'Terima kasih sudah belanja!' }}</div>
                 </div>
                 {{-- Sobekan bawah struk --}}
                 <div class="h-3 bg-white [mask-image:linear-gradient(135deg,#000_50%,transparent_50%),linear-gradient(-135deg,#000_50%,transparent_50%)] [mask-size:12px_12px] [mask-repeat:repeat-x] [-webkit-mask-image:linear-gradient(135deg,#000_50%,transparent_50%),linear-gradient(-135deg,#000_50%,transparent_50%)] [-webkit-mask-size:12px_12px] [-webkit-mask-repeat:repeat-x]"></div>
@@ -428,9 +439,9 @@ class extends Component
             <div class="hidden xl:block flex-1 min-w-0 pt-6 space-y-3">
                 @if($step !== 3)
                     @foreach([
-                        ['Nama toko', 'Tampil di struk & aplikasi.', trim($name) !== ''],
+                        ['Nama '.mb_strtolower($storeTerm), 'Tampil di struk & aplikasi.', trim($name) !== ''],
                         ['Nomor HP', 'Untuk dihubungi pelanggan.', trim($phone) !== ''],
-                        ['Alamat', 'Muncul di bawah nama toko.', trim($address) !== ''],
+                        ['Alamat', 'Muncul di bawah nama '.mb_strtolower($storeTerm).'.', trim($address) !== ''],
                     ] as $c)
                         <div class="flex items-start gap-3 rounded-2xl p-3.5 border transition-colors {{ $c[2] ? 'bg-white/10 border-white/15' : 'border-white/10' }}">
                             <span class="mt-0.5 w-5 h-5 shrink-0 rounded-full flex items-center justify-center transition-colors {{ $c[2] ? 'bg-zest text-forest-900' : 'border border-white/25' }}">
@@ -445,16 +456,16 @@ class extends Component
                         </div>
                     @endforeach
                 @else
-                    <div class="rounded-[22px] bg-zest text-forest-900 p-5">
+                    <div class="rounded-2xl bg-zest text-forest-900 p-5">
                         <div class="text-[12px] font-semibold text-forest-900/60">Paket dipilih</div>
                         <div class="mt-1 text-[22px] font-extrabold leading-tight">{{ $selected['name'] }}</div>
                         <div class="text-[14px] font-semibold">{{ $selected['price'] }} <span class="font-normal text-forest-900/60">/ {{ $selected['period'] }}</span></div>
                     </div>
-                    <div class="rounded-[22px] bg-white/5 border border-white/10 p-5 text-[13px] text-white/70 leading-relaxed">
+                    <div class="rounded-2xl bg-white/5 border border-white/10 p-5 text-[13px] text-white/70 leading-relaxed">
                         @if($plan === 'trial')
                             Trial berakhir <span class="font-semibold text-white">{{ now()->addDays(\App\Support\PlanLimits::trialDays())->translatedFormat('j F Y') }}</span>. Setelah itu, pilih paket berbayar kapan saja.
                         @else
-                            Setelah toko dibuat, Anda lanjut ke pembayaran. Paket aktif 30 hari sejak pembayaran terkonfirmasi — sampai saat itu toko tetap bisa dipakai dengan trial.
+                            Setelah {{ mb_strtolower($storeTerm) }} dibuat, Anda lanjut ke pembayaran. Paket aktif 30 hari sejak pembayaran terkonfirmasi. Sampai saat itu {{ mb_strtolower($storeTerm) }} tetap bisa dipakai dengan trial.
                         @endif
                     </div>
                 @endif

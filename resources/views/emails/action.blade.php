@@ -45,9 +45,9 @@
                             {{-- Tombol --}}
                             <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:24px 0;">
                                 <tr>
-                                    <td align="center" bgcolor="#0c2629" style="border-radius:999px;">
+                                    <td align="center" bgcolor="#0c2629" style="border-radius:10px;">
                                         <a href="{{ $actionUrl }}" target="_blank"
-                                           style="display:inline-block;padding:15px 30px;font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:999px;">
+                                           style="display:inline-block;padding:15px 30px;font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:10px;">
                                             {{ $actionText }} &nbsp;<span style="color:#cdf065;">&rarr;</span>
                                         </a>
                                     </td>

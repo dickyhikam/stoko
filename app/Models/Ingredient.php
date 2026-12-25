@@ -6,22 +6,25 @@ use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 /** Bahan baku warung (tepung, ayam, minyak, ...). Stok & harga dalam satuan `unit`. */
 class Ingredient extends Model
 {
     use BelongsToTenant;
+    use SoftDeletes;   // riwayat belanja & hitung sisa tetap ada; hapus lewat RecipeService::deleteIngredient
 
     protected $table = 'fnb_ingredients';
 
     protected $fillable = ['tenant_id', 'name', 'kind', 'unit', 'measures', 'pack_size', 'pack_price', 'stock', 'storeroom_stock', 'min_stock'];
 
     protected $attributes = [
-        'kind' => 'bahan', 'unit' => 'gram', 'pack_size' => 1, 'pack_price' => 0, 'stock' => 0, 'storeroom_stock' => 0, 'min_stock' => 0,
+        'kind' => 'bahan', 'unit' => 'gram', 'pack_size' => 1, 'pack_price' => 0, 'stock' => 0, 'storeroom_stock' => 0, 'used_fraction' => 0, 'min_stock' => 0,
     ];
 
     protected $casts = [
         'measures' => 'array', 'pack_size' => 'integer', 'pack_price' => 'integer', 'stock' => 'integer', 'storeroom_stock' => 'integer', 'min_stock' => 'integer',
+        'used_fraction' => 'float',   // bagian satuan yang sudah terpakai tapi belum genap untuk memotong stok (0 s/d 0,99)
     ];
 
     /** Kemasan (cup, box, kertas nasi) selalu dihitung per pcs. */

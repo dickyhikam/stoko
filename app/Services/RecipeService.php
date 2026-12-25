@@ -8,6 +8,7 @@ use App\Models\Product;
 use App\Models\Sale;
 use App\Models\Tenant;
 use App\Support\BusinessType;
+use App\Support\Limits;
 use App\Support\TenantContext;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -47,12 +48,12 @@ class RecipeService
      * Simpan resep (ganti semua baris) lalu salin HPP ke harga modal menu,
      * supaya laporan untung memakai biaya bahan.
      *
-     * @param  array<int, int|array{quantity:int|float, measure?:?string, takeaway?:bool}>  $rows  [ingredient_id => jumlah dalam satuan bahan,
+     * @param  array<int, int|float|array{quantity:int|float, measure?:?string, takeaway?:bool}>  $rows  [ingredient_id => jumlah dalam satuan bahan,
      *                                                                         atau jumlah + takaran ("2 sdm"); takeaway = hanya saat dibungkus]
      */
     public function saveRecipe(Product $product, array $rows): int
     {
-        $rows = array_filter(array_map(fn ($r) => is_array($r) ? $r : ['quantity' => (int) $r], $rows), fn ($r) => (float) $r['quantity'] > 0);
+        $rows = array_filter(array_map(fn ($r) => is_array($r) ? $r : ['quantity' => (float) $r], $rows), fn ($r) => (float) $r['quantity'] > 0);
         $ingredients = Ingredient::whereIn('id', array_keys($rows))->get()->keyBy('id');
         if ($ingredients->count() !== count($rows)) {
             throw new RuntimeException('Bahan tidak ditemukan');
@@ -62,7 +63,7 @@ class RecipeService
             $product->recipeItems()->delete();
             foreach ($rows as $ingredientId => $r) {
                 $size = $ingredients[$ingredientId]->measureSize($r['measure'] ?? null);
-                $qty = min((float) $r['quantity'], $size ? 99_999 : 1_000_000);
+                $qty = min((float) $r['quantity'], $size ? 99_999 : Limits::PER_PORTION);
                 $product->recipeItems()->create([
                     'ingredient_id' => $ingredientId,
                     'quantity'      => self::toUnit($qty, $size),
@@ -77,35 +78,41 @@ class RecipeService
         });
     }
 
-    /** Takaran → satuan bahan (bulat, minimal 1 supaya bahan sedikit seperti sejumput garam tetap tercatat). */
-    public static function toUnit(float $qty, ?float $size): int
+    /** Takaran → satuan bahan, boleh pecahan (2 iris lemon = 0,34 buah). Minimal 0,01 supaya sejumput garam tetap tercatat. */
+    public static function toUnit(float $qty, ?float $size): float
     {
-        return max(1, min(1_000_000, (int) round($qty * ($size ?? 1))));
+        return max(0.01, min(Limits::PER_PORTION, round($qty * ($size ?? 1), 2)));
     }
 
     /**
      * Isi takaran bahan diubah (mis. 1 gelas es jadi 180 gram): jumlah di semua resep yang memakainya ikut berubah.
      *
-     * @param  array<string, string>  $renamed  [nama lama => nama baru]
+     * @param  array<string, ?string>  $renamed  [nama lama => nama baru; null = takarannya dihapus]
+     * @return int  berapa resep yang jumlah bahannya berubah
      */
-    public function syncMeasures(Ingredient $ingredient, array $renamed = []): void
+    public function syncMeasures(Ingredient $ingredient, array $renamed = []): int
     {
+        $changed = 0;
         foreach ($ingredient->recipeItems()->whereNotNull('measure')->get() as $item) {
-            $name = $renamed[$item->measure] ?? $item->measure;
+            $name = array_key_exists($item->measure, $renamed) ? $renamed[$item->measure] : $item->measure;
             $size = $ingredient->measureSize($name);
+            $before = (float) $item->quantity;
             $item->update($size
                 ? ['measure' => $name, 'quantity' => self::toUnit($item->measure_qty, $size)]
                 : ['measure' => null, 'measure_qty' => null]);   // takaran dihapus: jumlah terakhir tetap, ditulis dalam satuan bahan
+            $changed += (float) $item->quantity !== $before ? 1 : 0;
         }
+
+        return $changed;
     }
 
     public function syncCost(Product $product): int
     {
         $product->unsetRelation('recipeItems');
         $cost = $this->costOf($product);
-        // Resep yang isinya cuma kemasan bungkus tidak menghapus harga modal yang diisi sendiri
-        if ($product->recipeItems->where('takeaway_only', false)->isNotEmpty()) {
-            $product->forceFill(['purchase_price' => $cost])->save();
+        // Resep yang isinya cuma kemasan tidak menghapus harga modal yang diisi sendiri
+        if ($product->costFromRecipe()) {
+            $product->forceFill(['purchase_price' => min($cost, Limits::PRICE)])->saveQuietly();   // hitungan otomatis, bukan perubahan oleh orang: tidak masuk Catatan perubahan
         }
 
         return $cost;
@@ -118,20 +125,50 @@ class RecipeService
             ->get()->each(fn ($p) => $this->syncCost($p));
     }
 
+    /**
+     * Hapus bahan: keluar dari semua resep (HPP menunya dihitung ulang) dan dari daftar, tapi riwayat belanja,
+     * hitung sisa, dan keluar-masuknya tetap ada. Namanya diberi tanda supaya nama aslinya bisa dipakai lagi.
+     */
+    public function deleteIngredient(Ingredient $ingredient): void
+    {
+        DB::transaction(function () use ($ingredient) {
+            $products = Product::whereHas('recipeItems', fn ($q) => $q->where('ingredient_id', $ingredient->id))->get();
+            $ingredient->recipeItems()->delete();
+            $packs = self::orderPackaging();
+            if (isset($packs[$ingredient->id])) {
+                unset($packs[$ingredient->id]);
+                $this->saveOrderPackaging($packs);
+            }
+            $products->each(fn ($p) => $this->syncCost($p));
+
+            $name = mb_substr($ingredient->name, 0, 55).' (dihapus)';
+            if (Ingredient::withTrashed()->where('name', $name)->exists()) {
+                $name = mb_substr($ingredient->name, 0, 55).' (dihapus #'.$ingredient->id.')';
+            }
+            $ingredient->forceFill(['name' => $name])->save();
+            $ingredient->delete();
+        });
+    }
+
     /** Tambah stok dari belanja bahan; harga kemasan terakhir jadi dasar HPP. */
     public function restock(Ingredient $ingredient, int $qty, int $totalPrice, ?string $note = null): void
     {
         if ($qty <= 0) {
             throw new RuntimeException('Jumlah harus lebih dari 0');
         }
-        DB::transaction(function () use ($ingredient, $qty, $totalPrice, $note) {
+        // Isi kemasan tetap (mis. 1 kantong 10 kg) walau belinya 3 kantong; yang berubah harganya
+        $pack = $ingredient->pack_size > 1 ? $ingredient->pack_size : $qty;
+        $packPrice = (int) round(min(Limits::PACK_PRICE + 1, $totalPrice / $qty * $pack));
+        if ($packPrice > Limits::PACK_PRICE) {
+            throw new RuntimeException('Harganya jadi lebih dari Rp '.Limits::show(Limits::PACK_PRICE).' per kemasan. Cek lagi jumlah dan harganya.');
+        }
+        DB::transaction(function () use ($ingredient, $qty, $totalPrice, $note, $pack, $packPrice) {
             // Mode gudang & dapur: belanja masuk gudang dulu
             $storeroom = \App\Support\Storeroom::enabled();
+            self::ensureFits($ingredient, $qty, $storeroom);
             $ingredient->increment($storeroom ? 'storeroom_stock' : 'stock', $qty);
             if ($totalPrice > 0) {
-                // Isi kemasan tetap (mis. 1 kantong 10 kg) walau belinya 3 kantong; yang berubah harganya
-                $pack = $ingredient->pack_size > 1 ? $ingredient->pack_size : $qty;
-                $ingredient->forceFill(['pack_size' => $pack, 'pack_price' => (int) round($totalPrice / $qty * $pack)])->save();
+                $ingredient->forceFill(['pack_size' => $pack, 'pack_price' => $packPrice])->save();
             }
             $this->move($ingredient, 'in', $qty, $note ?: self::BOUGHT, null, $storeroom ? 'storeroom' : 'kitchen');
         });
@@ -140,16 +177,25 @@ class RecipeService
         }
     }
 
+    /** Tolak penambahan yang membuat stok bahan melewati batas, dengan pesan yang menyebut bahannya. */
+    public static function ensureFits(Ingredient $ingredient, int $qty, bool $storeroom): void
+    {
+        if ($qty > Limits::STOCK || ($storeroom ? $ingredient->storeroom_stock : $ingredient->stock) + $qty > Limits::STOCK) {
+            throw new RuntimeException('Stok '.$ingredient->name.' jadi terlalu besar. Cek lagi jumlah dan isi per kemasannya.');
+        }
+    }
+
     /** Hitung ulang stok fisik (opname bahan). */
     public function adjust(Ingredient $ingredient, int $counted, ?string $note = null): void
     {
         DB::transaction(function () use ($ingredient, $counted, $note) {
-            $diff = $counted - $ingredient->stock;
+            $ing = Ingredient::lockForUpdate()->findOrFail($ingredient->id);   // stok terbaru: bisa saja baru terjual
+            $diff = $counted - $ing->stock;
             if ($diff === 0) {
                 return;
             }
-            $ingredient->forceFill(['stock' => $counted])->save();
-            $this->move($ingredient, 'adjust', $diff, $note ?: self::RECOUNT);
+            $ing->forceFill(['stock' => $counted, 'used_fraction' => 0])->save();
+            $this->move($ing, 'adjust', $diff, $note ?: self::RECOUNT);
         });
     }
 
@@ -171,15 +217,15 @@ class RecipeService
                 }
             }
         }
-        $this->apply($sale, array_map(fn ($q) => -$q, $usage), 'out', 'Terjual '.$sale->invoice_number);
+        $this->apply($sale, $usage, 'out', 'Terjual '.$sale->invoice_number);
     }
 
     /** Transaksi dibatalkan: yang dikembalikan persis yang dulu terpakai, walau resepnya sudah diubah. */
     public function restore(Sale $sale): void
     {
         $used = IngredientMovement::where('sale_id', $sale->id)->where('type', 'out')
-            ->selectRaw('ingredient_id, SUM(quantity) as qty')->groupBy('ingredient_id')->pluck('qty', 'ingredient_id');
-        $this->apply($sale, $used->map(fn ($q) => -(int) $q)->all(), 'in', 'Batal '.$sale->invoice_number);
+            ->selectRaw('ingredient_id, SUM('.IngredientMovement::EXACT.') as qty')->groupBy('ingredient_id')->pluck('qty', 'ingredient_id');
+        $this->apply($sale, $used->map(fn ($q) => (float) $q)->all(), 'in', 'Batal '.$sale->invoice_number);
     }
 
     /**
@@ -203,20 +249,30 @@ class RecipeService
         $tenant->forceFill(['fnb_settings' => array_merge((array) $tenant->fnb_settings, ['order_packaging' => $rows])])->save();
     }
 
-    /** @param array<int, int> $changes [ingredient_id => jumlah bertanda] */
-    private function apply(Sale $sale, array $changes, string $type, string $note): void
+    /**
+     * Potong (atau kembalikan) stok karena pesanan. Stok selalu bulat: pecahan dikumpulkan di `used_fraction`
+     * dan baru memotong stok setelah genap. 0,34 lemon per gelas = 1 lemon tiap 3 gelas, bukan 1 lemon tiap gelas.
+     *
+     * @param  array<int, int|float>  $usage  [ingredient_id => pemakaian; minus = dikembalikan]
+     */
+    private function apply(Sale $sale, array $usage, string $type, string $note): void
     {
-        foreach (Ingredient::whereIn('id', array_keys($changes))->lockForUpdate()->get() as $ing) {
-            $ing->increment('stock', $changes[$ing->id]);
-            $this->move($ing, $type, $changes[$ing->id], $note, $sale->id);
+        foreach (Ingredient::whereIn('id', array_keys($usage))->lockForUpdate()->get() as $ing) {
+            $exact = round((float) $usage[$ing->id], 2);
+            $open = round($ing->used_fraction + $exact, 2);
+            $whole = (int) floor($open);
+            $ing->increment('stock', -$whole, ['used_fraction' => round($open - $whole, 2)]);
+            $this->move($ing, $type, -$whole, $note, $sale, exact: $exact === (float) $whole ? null : -$exact);
         }
     }
 
-    private function move(Ingredient $ingredient, string $type, int $qty, string $note, ?int $saleId = null, string $location = 'kitchen'): void
+    private function move(Ingredient $ingredient, string $type, int $qty, string $note, ?Sale $sale = null, string $location = 'kitchen', ?float $exact = null): void
     {
         IngredientMovement::create([
-            'ingredient_id' => $ingredient->id, 'type' => $type, 'location' => $location, 'quantity' => $qty,
-            'note' => mb_substr($note, 0, 150), 'sale_id' => $saleId, 'user_id' => Auth::id(),
+            'ingredient_id' => $ingredient->id, 'type' => $type, 'location' => $location, 'quantity' => $qty, 'exact_quantity' => $exact,
+            'note' => mb_substr($note, 0, 150), 'sale_id' => $sale?->id,
+            // Terjual: kasir transaksinya (pesanan dari meja: kosong). Selain itu, termasuk pembatalan: yang sedang masuk
+            'user_id' => $sale && $type === 'out' ? $sale->user_id : Auth::id(),
         ]);
     }
 }

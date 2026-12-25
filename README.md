@@ -1,58 +1,97 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Tosellba
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Aplikasi kasir untuk toko kelontong dan warung makan, dipakai dari browser HP. Satu aplikasi melayani banyak usaha: tiap usaha (dan tiap outletnya) punya data sendiri yang terpisah.
 
-## About Laravel
+- **Toko**: kasir dengan scan barcode, stok, pembelian ke supplier, stok opname, hutang pelanggan.
+- **Warung**: kasir dengan topping dan prasmanan, meja dan reservasi, pesan dari meja lewat QR, papan dapur, bahan, resep, dan HPP.
+- **Keduanya**: laporan, struk (cetak, WhatsApp, gambar), shift kasir, beberapa pengguna dengan peran Pemilik, Admin Toko, dan Kasir.
+- **Panel admin** untuk tim Tosellba: daftar usaha, paket dan harga, isi halaman depan, laporan Bantuan.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+Dibangun dengan Laravel 13, Livewire 4, Alpine, dan Tailwind 3.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Kebutuhan
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+- PHP 8.3 atau lebih baru, dengan Composer
+- MySQL 5.7 atau lebih baru
+- Node.js 20.19 atau lebih baru (hanya untuk membangun CSS dan JavaScript)
 
-## Learning Laravel
+## Memasang di komputer sendiri
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
-
-```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+```
+composer install
+npm install
+cp .env.example .env
+php artisan key:generate
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+Buat database kosong, lalu isi `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`, dan `APP_URL` di `.env`. Setelah itu:
 
-## Contributing
+```
+php artisan migrate
+php artisan storage:link
+npm run build
+php artisan demo:create
+```
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+`demo:create` membuat akun contoh lengkap (toko, cabang, warung, semua peran) dan menampilkan email serta kata sandinya. Selama `APP_DEBUG=true`, daftar akun demo juga tampil di bawah form halaman masuk.
 
-## Code of Conduct
+Selama mengubah tampilan, jalankan `npm run dev` supaya perubahan CSS dan JavaScript langsung terlihat. Hasil `npm run build` (folder `public/build`) ikut disimpan di git, jadi bangun ulang setiap kali mengubah file di `resources/css` atau `resources/js`, atau menambah kelas Tailwind baru.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+## Akun tim (panel admin)
 
-## Security Vulnerabilities
+```
+php artisan admin:create nama@contoh.com --name="Nama"
+php artisan admin:remove nama@contoh.com
+```
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+Panel dibuka di `/admin`. Di server, isi `ADMIN_DOMAIN` supaya panel hanya ada di subdomainnya sendiri, dan `ADMIN_ALLOWED_IPS` kalau ingin dibatasi per alamat IP. `SESSION_DOMAIN` dibiarkan `null`.
 
-## License
+## Di server
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+- Jalankan `php artisan migrate --force` setiap kali memasang versi baru.
+- Pasang satu cron supaya jadwal berjalan: `* * * * * php /path/ke/aplikasi/artisan schedule:run`. Jadwalnya: `subscriptions:process` setiap pukul 06.00 (masa coba dan paket yang habis, email pengingat) dan `payments:sync` setiap 10 menit (pembayaran yang belum terkonfirmasi).
+- Email (verifikasi, lupa kata sandi, pengingat paket) memakai pengaturan `MAIL_*`.
+- Pembayaran langganan memakai salah satu dari Duitku, Midtrans, atau Qiospay. Kuncinya ada di `.env.example` beserta keterangannya.
+- Di belakang proxy atau load balancer, isi `TRUSTED_PROXIES`.
+
+## Tes
+
+```
+php artisan test
+```
+
+Tes memakai SQLite di memori, jadi tidak menyentuh database kerja. **Jangan** menambahkan `--env` pada perintah itu: tes akan membaca pengaturan database dari file `.env` yang ditunjuk dan mengosongkan isinya.
+
+Sebelum rilis, jalankan juga di MySQL dengan database kosong yang namanya berakhiran `_test`:
+
+```
+DB_CONNECTION=mysql DB_DATABASE=stoko_test vendor/bin/phpunit
+```
+
+Isi database itu dihapus setiap kali tes berjalan.
+
+## Gambar panduan
+
+Gambar di menu Lainnya › Panduan dipotret dari layar asli akun demo. Buat ulang setiap kali tampilan berubah:
+
+```
+php artisan demo:create --fresh
+npm run guide:shots
+```
+
+Untuk sebagian saja: `npm run guide:shots -- toko/jual warung/meja`.
+
+## Berkas pihak ketiga di `public/`
+
+Supaya aplikasi tidak bergantung pada server luar, tiga hal ini disimpan di dalam proyek:
+
+- `public/fonts`: huruf Plus Jakarta Sans (lisensi OFL, berkasnya ikut disertakan). Dipasang lewat `resources/views/partials/font.blade.php`.
+- `public/vendor/leaflet`: Leaflet 1.9.4 untuk peta alamat. Gambar petanya tetap diambil dari OpenStreetMap.
+- `public/vendor/mediapipe`: dipakai fitur kenali barang dari kamera. Salin ulang dengan `npm run vendor:mediapipe` setelah memperbarui paketnya.
+
+## Dokumen
+
+- [docs/SPEC.md](docs/SPEC.md): rancangan, aturan bisnis, dan catatan perubahan.
+- [docs/qc/README.md](docs/qc/README.md): hasil pemeriksaan tiap fitur, cara memakainya, dan temuan yang sudah serta belum diperbaiki.
+- `config/plans.php`: isi dan batas tiap paket. Fitur khusus paket berbayar diatur di sini.
+- `config/changelog.php`: isi halaman "Yang Baru" di aplikasi.

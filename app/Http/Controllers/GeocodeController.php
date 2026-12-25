@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -22,11 +24,11 @@ class GeocodeController extends Controller
         $q = trim((string) $request->validate(['q' => ['required', 'string', 'min:3', 'max:150']])['q']);
 
         $results = Cache::remember('geo:s:'.md5(mb_strtolower($q)), now()->addDay(), function () use ($q) {
-            $res = $this->client()->get(self::BASE.'/search', [
+            $res = $this->ask('/search', [
                 'q' => $q, 'format' => 'jsonv2', 'countrycodes' => 'id', 'limit' => 6, 'accept-language' => 'id',
             ]);
 
-            return $res->successful() ? collect($res->json())->map(fn ($r) => [
+            return $res?->successful() ? collect($res->json())->map(fn ($r) => [
                 'label' => (string) ($r['display_name'] ?? ''),
                 'lat'   => (float) $r['lat'],
                 'lng'   => (float) $r['lon'],
@@ -52,11 +54,11 @@ class GeocodeController extends Controller
         $lng = round((float) $data['lng'], 4);
 
         $label = Cache::remember("geo:r:$lat,$lng", now()->addWeek(), function () use ($lat, $lng) {
-            $res = $this->client()->get(self::BASE.'/reverse', [
+            $res = $this->ask('/reverse', [
                 'lat' => $lat, 'lon' => $lng, 'format' => 'jsonv2', 'zoom' => 18, 'accept-language' => 'id',
             ]);
 
-            return $res->successful() ? (string) ($res->json('display_name') ?? '') : null;
+            return $res?->successful() ? (string) ($res->json('display_name') ?? '') : null;
         });
 
         if ($label === null) {
@@ -67,10 +69,15 @@ class GeocodeController extends Controller
         return response()->json(['label' => $label]);
     }
 
-    private function client()
+    /** Null kalau layanan peta tidak menjawab (lambat atau tidak terjangkau): pemanggil membalas pesan yang sama dengan saat ia menjawab galat. */
+    private function ask(string $path, array $query): ?Response
     {
-        return Http::timeout(8)->withHeaders([
-            'User-Agent' => config('app.name', 'Tosellba').'/1.0 (+'.config('app.url').')',
-        ]);
+        try {
+            return Http::timeout(8)->withHeaders([
+                'User-Agent' => config('app.name', 'Tosellba').'/1.0 (+'.config('app.url').')',
+            ])->get(self::BASE.$path, $query);
+        } catch (ConnectionException $e) {
+            return null;
+        }
     }
 }

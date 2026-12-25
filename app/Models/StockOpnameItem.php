@@ -9,8 +9,12 @@ class StockOpnameItem extends Model
 {
     protected $fillable = [
         'stock_opname_id', 'product_id', 'product_name',
-        'expected_stock', 'actual_stock', 'difference',
+        'expected_stock', 'actual_stock', 'difference', 'counted',
     ];
+
+    protected $attributes = ['counted' => true];
+
+    protected $casts = ['counted' => 'boolean'];
 
     public function opname(): BelongsTo
     {

@@ -39,7 +39,7 @@ class CreateAdmin extends Command
         }
 
         Admin::updateOrCreate(['email' => $email], ['name' => $name, 'password' => $password]);
-        $this->info($admin ? "Kata sandi {$email} diganti." : "Admin {$email} dibuat.");
+        $this->info($admin ? "Kata sandi {$email} diganti. Perangkat yang masih masuk dengan sandi lama otomatis keluar." : "Admin {$email} dibuat.");
 
         return self::SUCCESS;
     }

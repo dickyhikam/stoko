@@ -231,9 +231,11 @@ toko('jual-tambah', async (n) => { await go('/jual', 2600); await click('Tambah 
 toko('jual-bayar', async (n) => { await cart(); await shoot(n, 'Total belanja', { at: 0.7, nav: true }) })
 toko('jual-uang', async (n) => { await cart(); await click('Total belanja'); await click('50rb'); await shoot(n, 'css:aside input[aria-describedby="pos-paid-status"]', { at: 0.55 }) })
 toko('jual-proses', async (n) => { await cart(); await click('Total belanja'); await click('50rb'); await shoot(n, 'Proses Transaksi', { at: 0.85 }) })
-toko('jual-riwayat', async (n) => { await go('/jual', 2600); await click('Transaksi terakhir', 600); await shoot(n, 'Transaksi terakhir', { at: 0.12 }) })
+toko('jual-riwayat', async (n) => { await go('/jual', 2600); await click('Riwayat transaksi', 600); await shoot(n, 'Riwayat transaksi', { at: 0.12 }) })
 toko('hutang-pelanggan', async (n) => { await cart(); await click('Total belanja'); await shoot(n, 'Pilih pelanggan', { at: 0.4 }) })
-toko('hutang-uang', async (n) => { await cart(); await click('Total belanja'); await click('Pilih pelanggan', 1300); await click('Ibu Sumi', 1500); await type('css:aside input[aria-describedby="pos-paid-status"]', '5000', 1500); await shoot(n, 'css:aside input[aria-describedby="pos-paid-status"]', { at: 0.45 }) })
+const debt = async () => { await cart(); await click('Total belanja'); await click('Pilih pelanggan', 1300); await click('Ibu Sumi', 1500); await click('css:aside label:has(input[wire\\:model\\.live=payAsDebt])', 1400) }
+toko('hutang-uang', async (n) => { await debt(); await shoot(n, 'css:aside label:has(input[wire\\:model\\.live=payAsDebt])', { at: 0.5 }) })
+toko('hutang-simpan', async (n) => { await debt(); await type('css:aside input[aria-describedby="pos-paid-status"]', '5000', 1500); await shoot(n, 'Simpan sebagai Hutang', { at: 0.85 }) })
 toko('hutang-lunas', async (n) => { await go('/pelanggan'); await go(await js(`[...document.querySelectorAll('a[href*="/pelanggan/"]')].find((e) => /Rp [1-9]/.test(e.textContent)).getAttribute('href').replace(location.origin, '')`)); await shoot(n, 'Catat Pembayaran', { at: 0.6 }) })
 toko('barang-stok', async (n) => { await go('/barang'); await shoot(n, 'css:[aria-label^="Atur stok"]') })
 toko('stok-pembelian', async (n) => { await go('/pembelian'); await shoot(n, 'css:a[href$="/pembelian/baru"]', { at: 0.4 }) })
@@ -266,6 +268,9 @@ warung('nanti-meja', async (n) => { await cartOpen(); await click('css:aside [ar
 warung('nanti-simpan', async (n) => { await cartOpen(); await shoot(n, 'Simpan, bayar nanti', { at: 0.82 }) })
 warung('nanti-tagihan', async (n) => { await go('/meja', 2500); await shoot(n, 'Belum bayar', { at: 0.6 }) })
 warung('nanti-bayar', async (n) => { await go('/meja', 2500); await click('Belum bayar', 1500); await shoot(n, 'css:.grid:has(> button[wire\\:click^=pay])', { at: 0.75 }) })
+warung('hutang-tombol', async (n) => { await cartOpen(); await shoot(n, 'css:aside button[\\@click^="debtOpen"]', { at: 0.6 }) })
+warung('hutang-simpan', async (n) => { await cartOpen(); await click('css:aside button[\\@click^="debtOpen"]'); await type('css:[role=dialog] input[type=search]', 'Harjo', 1500); await click('Pak Harjo', 400); await shoot(n, 'Simpan hutang', { at: 0.85 }) })
+warung('hutang-lunas', async (n) => { await go('/pelanggan'); await go(await js(`[...document.querySelectorAll('a[href*="/pelanggan/"]')].find((e) => /Rp [1-9]/.test(e.textContent)).getAttribute('href').replace(location.origin, '')`)); await shoot(n, 'Catat Pembayaran', { at: 0.6 }) })
 shot(KASIR.warung, 'warung/kasir-selesai', async (n) => {
     await order()
     // Jendela "berhasil" ditampilkan tanpa benar-benar menyimpan transaksi
@@ -274,6 +279,14 @@ shot(KASIR.warung, 'warung/kasir-selesai', async (n) => {
 })
 const offline = (on) => cdp('Network.emulateNetworkConditions', { offline: on, latency: 0, downloadThroughput: -1, uploadThroughput: -1 })
 const queue = `Alpine.store('offline').pending = [['12:04', 24000, 'Meja 5', 3], ['12:09', 15000, null, 1]].map(([t, total, label, items], i) => ({ uuid: 'contoh-' + i, occurred_at: new Date().toISOString().slice(0, 11) + t + ':00', display: { total, label, items } }))`
+// Kasir darurat toko: terbuka sendiri saat internet putus (keranjangnya hanya ada di HP, tidak ada yang tersimpan)
+const emergency = (n, run) => async () => { await go('/jual', 2600); try { await offline(true); await sleep(900); await run(n) } finally { await offline(false) } }
+const pick = async () => { for (const p of ['ABC Kopi Susu', 'Air Galon Isi Ulang']) await click(p, 300) }
+for (const [name, run] of [
+    ['offline-darurat', async (n) => { await pick(); await shoot(n, 'text:Kasir darurat^1', { at: 0.12 }) }],
+    ['offline-bayar', async (n) => { await pick(); await shoot(n, 'Uang pas', { at: 0.85 }) }],
+    ['offline-antrean', async (n) => { await js(queue.replaceAll("'Meja 5'", 'null')); await sleep(500); await shoot(n, 'belum terkirim', { at: 0.2 }) }],
+]) toko(name, (n) => emergency(n, run)())
 warung('offline-tanda', async (n) => { await kasir(); try { await offline(true); await sleep(700); await shoot(n, 'text:Offline', { at: 0.4 }) } finally { await offline(false) } })
 warung('offline-antrean', async (n) => { await kasir(); try { await offline(true); await js(queue); await sleep(700); await shoot(n, 'belum terkirim', { at: 0.4 }) } finally { await offline(false) } })
 

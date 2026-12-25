@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\CashierShift;
 use App\Models\Customer;
 use App\Models\DiningTable;
 use App\Models\Product;
@@ -13,6 +14,7 @@ use App\Models\StockMovement;
 use App\Models\User;
 use App\Support\BusinessType;
 use App\Support\PaymentMethods;
+use App\Support\PlanLimits;
 use App\Support\TenantContext;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
@@ -27,6 +29,12 @@ use RuntimeException;
 class SaleService
 {
     public const PAYMENT_METHODS = ['tunai', 'qris', 'transfer', 'kartu'];
+
+    /** Batas total & uang dibayar satu transaksi (kolomnya menampung sampai ±4,29 miliar). */
+    public const MAX_AMOUNT = 4_000_000_000;
+
+    /** Nomor invoice bentrok dengan transaksi yang masuk bersamaan: diulang sebanyak ini sebelum menyerah. */
+    private const INVOICE_TRIES = 10;
 
     /**
      * Simpan transaksi dari cart. Harga dan subtotal SELALU dihitung ulang
@@ -64,6 +72,9 @@ class SaleService
         if ($paidAmount < 0) {
             throw new RuntimeException('Nominal bayar tidak valid');
         }
+        if ($paidAmount > self::MAX_AMOUNT) {
+            throw new RuntimeException('Uang dibayar terlalu besar. Periksa lagi angkanya.');
+        }
 
         // Pesanan ojol: harga mengikuti pengaturan kanal, uangnya masuk lewat aplikasi ojol
         $channel = null;
@@ -99,7 +110,11 @@ class SaleService
         }
 
         // customer_id datang dari state client (properti Livewire) — pastikan milik toko ini
-        if ($customerId && ! Customer::whereKey($customerId)->exists()) {
+        $unknownCustomer = $customerId && ! Customer::whereKey($customerId)->exists();
+        if ($unknownCustomer && ($meta['offline'] ?? false) && ! ($meta['allow_debt'] ?? false)) {
+            // Pelanggan dihapus selagi HP offline: penjualannya tetap dicatat, tanpa nama pelanggan
+            $customerId = $meta['customer_id'] = null;
+        } elseif ($unknownCustomer) {
             throw new RuntimeException('Pelanggan tidak ditemukan');
         }
         if ($tableId && ! DiningTable::active()->whereKey($tableId)->exists()) {
@@ -113,7 +128,7 @@ class SaleService
         $meta['order_note'] = $this->cleanNote($meta['order_note'] ?? null);
         $meta['delivery_at'] = $channel ? null : $this->parseDelivery($meta['delivery_at'] ?? null, (bool) ($meta['offline'] ?? false));
 
-        // Nomor invoice dihitung dari jumlah transaksi hari ini; kalau dua pesanan masuk
+        // Nomor invoice melanjutkan nomor terakhir hari itu; kalau dua pesanan masuk
         // bersamaan (kasir + pembeli dari meja), yang kalah bentrok cukup diulang.
         for ($attempt = 1; ; $attempt++) {
             try {
@@ -128,9 +143,10 @@ class SaleService
                 if ($uuid && ($existing = Sale::where('client_uuid', $uuid)->first())) {
                     return $existing;
                 }
-                if ($attempt >= 3) {
+                if ($attempt >= self::INVOICE_TRIES) {
                     throw $e;
                 }
+                usleep(random_int(2, 10) * 1000 * $attempt);   // beri jeda acak supaya tidak bentrok lagi dengan lawan yang sama
             }
         }
 
@@ -139,6 +155,51 @@ class SaleService
         }
 
         return $sale;
+    }
+
+    /**
+     * Isi keranjang ini sama dengan transaksi yang sudah tersimpan? Dipakai saat ID kiriman sudah pernah tersimpan:
+     * sama = kiriman ulang; beda = keranjangnya diubah setelah tersimpan, jadi pengguna harus diberi tahu.
+     */
+    public function sameItems(Sale $sale, array $items): bool
+    {
+        $line = function (int $product, int $qty, ?string $note, ?int $group, array $modifiers): string {
+            ksort($modifiers);
+
+            return json_encode([$product, $qty, $note, $group, $modifiers]);
+        };
+        $sent = collect($items)->filter(fn ($i) => (int) ($i['qty'] ?? 0) > 0)->map(fn ($i) => $line(
+            (int) $i['product_id'], (int) $i['qty'], $this->lineNote($i['note'] ?? null), $this->groupNo($i['group_no'] ?? null),
+            array_map(fn ($q) => min($q, 99), array_filter(array_map('intval', $i['modifiers'] ?? []), fn ($q) => $q > 0)),
+        ));
+        $saved = $sale->items()->with('modifiers')->get()->map(fn ($i) => $line(
+            (int) $i->product_id, (int) $i->quantity, $i->note, $i->group_no === null ? null : (int) $i->group_no,
+            $i->modifiers->mapWithKeys(fn ($m) => [(int) $m->modifier_id => (int) $m->quantity])->all(),
+        ));
+
+        return $sent->sort()->values()->all() === $saved->sort()->values()->all();
+    }
+
+    /**
+     * INV-20261224-0001, dan seterusnya. Melanjutkan nomor terakhir, bukan jumlah transaksi hari itu: jumlahnya bisa berubah
+     * kalau zona waktu usaha diganti, lalu nomornya bentrok terus dengan yang sudah ada.
+     */
+    private function nextInvoice(Carbon $at): string
+    {
+        $prefix = 'INV-'.$at->format('Ymd').'-';
+        $last = Sale::where('invoice_number', 'like', $prefix.'%')->orderByRaw('LENGTH(invoice_number) DESC, invoice_number DESC')->value('invoice_number');
+
+        return $prefix.str_pad((string) ((int) substr((string) $last, strlen($prefix)) + 1), 4, '0', STR_PAD_LEFT);
+    }
+
+    private function lineNote(mixed $note): ?string
+    {
+        return mb_substr(trim((string) ($note ?? '')), 0, 150) ?: null;
+    }
+
+    private function groupNo(mixed $no): ?int
+    {
+        return $no === null ? null : max(1, min(99, (int) $no));
     }
 
     /** @param  array  $meta  sudah divalidasi di checkout() */
@@ -183,8 +244,8 @@ class SaleService
                     'qty'       => $qty,
                     'unit'      => $unitPrice,
                     'modifiers' => $modifiers,
-                    'note'      => mb_substr(trim((string) ($item['note'] ?? '')), 0, 150) ?: null,
-                    'group_no'  => isset($item['group_no']) ? max(1, (int) $item['group_no']) : null,
+                    'note'      => $this->lineNote($item['note'] ?? null),
+                    'group_no'  => $this->groupNo($item['group_no'] ?? null),
                 ];
                 $subtotal += $unitPrice * $qty;
             }
@@ -198,8 +259,12 @@ class SaleService
                 }
             }
 
+            if ($subtotal > self::MAX_AMOUNT) {
+                throw new RuntimeException('Total transaksi terlalu besar. Periksa lagi jumlah barangnya.');
+            }
+
             $discount = $payLater ? 0 : (int) max(0, min((int) ($meta['discount'] ?? 0), $subtotal));
-            $discountNote = $discount > 0 ? (($meta['discount_note'] ?? null) ?: null) : null;
+            $discountNote = $discount > 0 ? $this->lineNote($meta['discount_note'] ?? null) : null;
 
             // Tukar poin member → potongan (tidak untuk tagihan terbuka & pesanan ojol)
             $redeemed = 0;
@@ -218,7 +283,7 @@ class SaleService
                 $paidAmount = 0;
             } elseif ($channel) {
                 $paidAmount = $total;
-            } elseif ($paidAmount < $total && $offline) {
+            } elseif ($paidAmount < $total && $offline && ! ($allowDebt && $customerId)) {
                 // Harga diubah selagi HP offline: uang sudah diterima dengan harga lama, catat lunas
                 $paidAmount = $total;
             } elseif ($paidAmount < $total) {
@@ -228,16 +293,14 @@ class SaleService
                 $debt = $total - $paidAmount;
             }
 
-            $tenantId = TenantContext::id();
-            $invoice = 'INV-'.$at->format('Ymd').'-'.str_pad(
-                (string) (Sale::where('tenant_id', $tenantId)->whereDate('created_at', $at->toDateString())->count() + 1),
-                4, '0', STR_PAD_LEFT
-            );
+            $invoice = $this->nextInvoice($at);
+            // Pesanan dari meja belum punya kasir, walau HP pembelinya sedang masuk ke akun Tosellba. Diisi saat dibayar (settle)
+            $cashierId = $meta['source'] === Sale::SOURCE_SELF_ORDER ? null : Auth::id();
 
             $sale = new Sale([
                 'invoice_number'  => $invoice,
                 'client_uuid'     => $meta['client_uuid'] ?? null,
-                'user_id'         => Auth::id(),
+                'user_id'         => $cashierId,
                 'customer_id'     => $customerId,
                 'order_type'      => $meta['order_type'],
                 'customer_label'  => $meta['customer_label'],
@@ -267,6 +330,9 @@ class SaleService
             // Offline: tanggal transaksi = saat terjadi di HP (laporan & shift), bukan saat terkirim
             $sale->created_at = $at;
             $sale->save();
+            if ($offline && ! $payLater) {
+                app(ShiftService::class)->placeOfflineSale($sale);
+            }
 
             // Pesanan bungkus: biaya kemasan ikut masuk modal, supaya untungnya tidak kelihatan lebih besar dari sebenarnya.
             // Modal menunya sendiri masih kosong → tetap 0 (belum diketahui), jangan sampai harga kotaknya dikira modal menunya
@@ -308,6 +374,7 @@ class SaleService
                     'quantity'     => $line['qty'],
                     'note'         => 'Penjualan '.$sale->invoice_number,
                     'reference_id' => $sale->id,
+                    'user_id'      => $cashierId,
                 ]);
             }
 
@@ -323,10 +390,13 @@ class SaleService
      * Bayar satu atau beberapa tagihan terbuka sekaligus (mis. semua pesanan satu meja).
      * Kembalian dicatat di tagihan terakhir supaya jumlah per transaksi tetap = totalnya.
      *
+     * Uang kurang hanya boleh kalau ada $debtCustomerId: sisanya jadi hutang pelanggan itu. Uangnya melunasi tagihan
+     * dari yang paling lama, jadi yang berhutang hanya tagihan yang belum tertutup.
+     *
      * @param  list<int>  $saleIds
      * @return Collection<int, Sale>
      */
-    public function settle(array $saleIds, string $paymentMethod, int $paidAmount, User $by): Collection
+    public function settle(array $saleIds, string $paymentMethod, int $paidAmount, User $by, ?int $debtCustomerId = null): Collection
     {
         $this->assertMethod($paymentMethod);
         $saleIds = array_values(array_unique(array_map('intval', $saleIds)));
@@ -334,26 +404,47 @@ class SaleService
             throw new RuntimeException('Tidak ada tagihan yang dipilih');
         }
 
-        return DB::transaction(function () use ($saleIds, $paymentMethod, $paidAmount, $by) {
+        if ($paidAmount < 0) {
+            throw new RuntimeException('Nominal bayar tidak valid');
+        }
+        if ($debtCustomerId) {
+            if (! PlanLimits::can(TenantContext::current(), 'customer_debt')) {
+                throw new RuntimeException(PlanLimits::featureMessage(TenantContext::current(), 'customer_debt'));
+            }
+            // Uang muka hutang selalu tunai (dihitung ke laci shift)
+            $paymentMethod = 'tunai';
+        }
+
+        return DB::transaction(function () use ($saleIds, $paymentMethod, $paidAmount, $by, $debtCustomerId) {
+            $customer = $debtCustomerId ? Customer::whereKey($debtCustomerId)->lockForUpdate()->first() : null;
+            if ($debtCustomerId && ! $customer) {
+                throw new RuntimeException('Pelanggan tidak ditemukan');
+            }
             $sales = Sale::whereIn('id', $saleIds)->open()->orderBy('id')->lockForUpdate()->get();
             if ($sales->count() !== count($saleIds)) {
                 throw new RuntimeException('Sebagian tagihan sudah dibayar atau dibatalkan. Muat ulang halaman.');
             }
 
             $total = (int) $sales->sum('total_amount');
-            if ($paidAmount < $total) {
+            if ($paidAmount < $total && ! $customer) {
                 throw new RuntimeException('Bayar belum cukup');
             }
 
             $last = $sales->last();
+            $left = $paidAmount;
             foreach ($sales as $sale) {
-                $change = $sale->is($last) ? $paidAmount - $total : 0;
+                $change = $sale->is($last) ? max(0, $paidAmount - $total) : 0;
+                $applied = min($left, (int) $sale->total_amount);
+                $left -= $applied;
+                $debt = (int) $sale->total_amount - $applied;
                 $sale->forceFill([
                     'status'         => Sale::STATUS_COMPLETED,
-                    'payment_method' => $paymentMethod,
-                    'paid_amount'    => $sale->total_amount + $change,
+                    'payment_method' => $debt > 0 ? 'hutang' : $paymentMethod,
+                    'paid_amount'    => $applied + $change,
                     'change_amount'  => $change,
-                    'is_paid_off'    => true,
+                    'debt_amount'    => $debt,
+                    'is_paid_off'    => $debt === 0,
+                    'customer_id'    => $debt > 0 ? $customer->id : $sale->customer_id,
                     'paid_at'        => now(),
                     'paid_by'        => $by->id,
                     // Pesanan dari meja belum punya kasir: dicatat atas nama yang menerima uang
@@ -361,6 +452,7 @@ class SaleService
                 ])->save();
                 app(LoyaltyService::class)->earn($sale);
             }
+            $customer?->recalculateDebtBalance();
 
             return $sales;
         });
@@ -431,26 +523,30 @@ class SaleService
     /**
      * Batalkan transaksi yang salah input. Transaksi tetap ada (untuk jejak),
      * tapi tidak dihitung di laporan. Stok barang yang dihitung stoknya dikembalikan.
+     *
+     * @param  int|string|null  $drawer  laci yang mengembalikan uang tunainya: ID shift, null/'' = bukan dari laci,
+     *                                   'auto' = laci yang disarankan. Diabaikan selama shift transaksinya masih buka.
      */
-    public function void(Sale $sale, string $reason, User $by): Sale
+    public function void(Sale $sale, string $reason, User $by, int|string|null $drawer = 'auto'): Sale
     {
         $reason = trim($reason);
         if (mb_strlen($reason) < 3) {
             throw new RuntimeException('Alasan pembatalan wajib diisi');
         }
 
-        DB::transaction(function () use ($sale, $reason, $by) {
+        DB::transaction(function () use ($sale, $reason, $by, $drawer) {
             $sale = Sale::whereKey($sale->id)->lockForUpdate()->firstOrFail();
             if ($sale->isVoid()) {
                 throw new RuntimeException('Transaksi ini sudah dibatalkan');
             }
+            $refund = $this->refundFrom($sale, $by, $drawer);
 
             $sale->forceFill([
                 'status'      => Sale::STATUS_VOID,
                 'void_reason' => mb_substr($reason, 0, 200),
                 'voided_by'   => $by->id,
                 'voided_at'   => now(),
-            ])->save();
+            ] + $refund)->save();
 
             foreach ($sale->items()->with('product')->get() as $item) {
                 $p = $item->product;
@@ -477,6 +573,33 @@ class SaleService
         }
 
         return $sale;
+    }
+
+    /**
+     * Uang tunai yang dikembalikan & laci asalnya. Kosong kalau tidak ada tunai, atau toko tidak memakai shift.
+     *
+     * @return array{refund_cash?:int, refund_shift_id?:?int}
+     */
+    private function refundFrom(Sale $sale, User $by, int|string|null $drawer): array
+    {
+        $shifts = app(ShiftService::class);
+        ['cash' => $cash, 'source' => $source] = $shifts->refundFor($sale);
+        if ($cash <= 0) {
+            return [];
+        }
+
+        if ($source?->isOpen()) {
+            $from = $source;   // salah input / batal di shift yang sama: keluar dari laci yang menerimanya
+        } elseif ($drawer === 'auto') {
+            $from = $source ? $shifts->suggestedDrawer($by) : null;
+        } else {
+            $from = $drawer ? CashierShift::open()->lockForUpdate()->find((int) $drawer) : null;
+            if ($drawer && ! $from) {
+                throw new RuntimeException('Shift yang dipilih sudah ditutup. Pilih laci lain.');
+            }
+        }
+
+        return $source || $from ? ['refund_cash' => $cash, 'refund_shift_id' => $from?->id] : [];
     }
 
     /**
@@ -514,7 +637,7 @@ class SaleService
 
         foreach ($p->modifierGroups as $g) {
             $count = $countPerGroup[$g->id] ?? 0;
-            if ($count < $g->minRequired()) {
+            if ($count < $g->minRequired($g->modifiers->where('is_active', true)->count())) {
                 throw new RuntimeException($g->name.' untuk '.$p->name.' belum dipilih');
             }
             if ($g->max_select !== null && $count > $g->max_select) {

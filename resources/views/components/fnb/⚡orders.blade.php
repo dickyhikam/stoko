@@ -2,6 +2,7 @@
 
 use App\Models\Sale;
 use App\Services\OrderService;
+use App\Support\SelfOrder;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -18,6 +19,18 @@ class extends Component
         } catch (\RuntimeException $e) {
             $this->dispatch('toast', message: $e->getMessage(), type: 'error');
         }
+    }
+
+    /** Salah ketuk "Sudah diantar": kartunya kembali ke kolom Siap diantar. */
+    public function reopen(int $id): void
+    {
+        try {
+            app(OrderService::class)->reopen(Sale::findOrFail($id));
+        } catch (\RuntimeException $e) {
+            $this->dispatch('toast', message: $e->getMessage(), type: 'error');
+            return;
+        }
+        $this->dispatch('toast', message: 'Pesanan kembali ke Siap diantar');
     }
 
     /** Kartu diseret ke kolom lain (wire:sort). Urutan dalam kolom tetap menurut jam pesan. */
@@ -37,8 +50,8 @@ class extends Component
 
     public function with(): array
     {
-        // Hanya hari ini: pesanan kemarin yang lupa ditandai selesai tidak menumpuk di papan
-        $orders = Sale::inKitchen()->whereDate('created_at', today())
+        // Pesanan lama yang lupa ditandai selesai turun sendiri dari papan (Sale::BOARD_HOURS)
+        $orders = Sale::onBoard()
             ->with(['items.modifiers', 'diningTable:id,name'])
             ->orderBy('created_at')
             ->get();
@@ -47,6 +60,8 @@ class extends Component
             'columns' => collect(['waiting', 'preparing', 'ready'])->mapWithKeys(fn ($s) => [
                 $s => $orders->where('fulfillment_status', $s)->values(),
             ]),
+            'served' => OrderService::recentlyServed()->with(['items', 'diningTable:id,name'])->limit(8)->get(),
+            'alerts' => SelfOrder::enabled(),
             'servedToday' => Sale::whereDate('created_at', today())->where('fulfillment_status', 'served')->count(),
         ];
     }
@@ -69,26 +84,32 @@ class extends Component
             <h1 class="text-[24px] sm:text-[28px] font-bold tracking-[-0.02em] leading-tight">Papan Pesanan</h1>
             <p class="text-[13px] text-forest-900/50">Seret kartu ke kolom lain untuk ganti status · {{ $servedToday }} pesanan selesai hari ini</p>
         </div>
+        @if($alerts)
+            <button type="button" x-data="orderSound" @click="toggle()" :aria-pressed="on ? 'true' : 'false'" title="Bunyi saat ada pesanan baru dari meja, di perangkat ini"
+                    class="tap shrink-0 h-10 px-3.5 rounded-lg bg-white border border-forest-900/10 hover:border-forest-900/25 text-[13px] font-semibold flex items-center gap-2 transition">
+                <x-icon name="bell" class="w-4 h-4 text-forest-900/60" /> <span x-text="on ? 'Bunyi nyala' : 'Bunyi mati'">Bunyi nyala</span>
+            </button>
+        @endif
     </div>
 
     <div class="grid md:grid-cols-3 gap-4 items-start">
         @foreach($columns as $status => $orders)
-            <section wire:key="col-{{ $status }}" class="rounded-[24px] bg-white/60 lg:bg-canvas p-3">
+            <section wire:key="col-{{ $status }}" class="rounded-2xl bg-white/60 lg:bg-canvas p-3">
                 <div class="px-1 pb-2 flex items-center gap-2">
                     <span class="w-2.5 h-2.5 rounded-full {{ $head[$status][1] }}"></span>
                     <h2 class="font-bold text-[15px]">{{ $head[$status][0] }}</h2>
-                    <span class="ml-auto min-w-6 h-6 px-2 rounded-full bg-white text-[12px] font-bold flex items-center justify-center">{{ $orders->count() }}</span>
+                    <span class="ml-auto min-w-6 h-6 px-2 rounded-lg bg-white text-[12px] font-bold flex items-center justify-center">{{ $orders->count() }}</span>
                 </div>
 
                 <div class="relative">
                     @if($orders->isEmpty())
-                        <div class="absolute inset-0 rounded-[20px] border border-dashed border-forest-900/15 flex items-center justify-center text-[13px] text-forest-900/45 pointer-events-none">Kosong</div>
+                        <div class="absolute inset-0 rounded-2xl border border-dashed border-forest-900/15 flex items-center justify-center text-[13px] text-forest-900/45 pointer-events-none">Kosong</div>
                     @endif
                     <div class="space-y-3 min-h-[96px]" wire:sort="move" wire:sort:group="orders" wire:sort:group-id="{{ $status }}"
                          wire:sort:config="{ delay: 150, delayOnTouchOnly: true }">
                         @foreach($orders as $o)
                             <article wire:key="order-{{ $o->id }}" wire:sort:item="{{ $o->id }}"
-                                     class="rounded-[20px] bg-white border border-forest-900/5 shadow-sm p-3.5 cursor-grab active:cursor-grabbing select-none">
+                                     class="rounded-2xl bg-white border border-forest-900/5 shadow-sm p-3.5 cursor-grab active:cursor-grabbing select-none">
                                 <div class="flex items-start justify-between gap-2">
                                     <div class="min-w-0">
                                         <div class="font-bold text-[16px] leading-tight truncate">
@@ -102,13 +123,13 @@ class extends Component
                                     </div>
                                     <div class="flex flex-col items-end gap-1 shrink-0">
                                         @if($o->channel)
-                                            <span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-bold uppercase">{{ $o->orderLabel() }}</span>
+                                            <span class="px-2 py-0.5 rounded-lg bg-rose-100 text-rose-800 text-[10px] font-bold uppercase">{{ $o->orderLabel() }}</span>
                                         @endif
                                         @if($o->isSelfOrder())
-                                            <span class="px-2 py-0.5 rounded-full bg-violet-100 text-violet-800 text-[10px] font-bold">DARI MEJA</span>
+                                            <span class="px-2 py-0.5 rounded-lg bg-violet-100 text-violet-800 text-[10px] font-bold">DARI MEJA</span>
                                         @endif
                                         @if($o->isOpen())
-                                            <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">BELUM BAYAR</span>
+                                            <span class="px-2 py-0.5 rounded-lg bg-amber-100 text-amber-800 text-[10px] font-bold">BELUM BAYAR</span>
                                         @endif
                                     </div>
                                 </div>
@@ -136,7 +157,7 @@ class extends Component
                                 @endif
 
                                 <button type="button" wire:sort:ignore wire:click="advance({{ $o->id }})" wire:loading.attr="disabled"
-                                        class="mt-3 w-full h-11 rounded-full text-[14px] font-semibold transition disabled:opacity-40
+                                        class="mt-3 w-full h-11 rounded-lg text-[14px] font-semibold transition disabled:opacity-40
                                                {{ $status === 'ready' ? 'bg-forest-900 text-white' : 'bg-zest text-forest-900' }}">
                                     {{ $head[$status][2] }}
                                 </button>
@@ -147,4 +168,25 @@ class extends Component
             </section>
         @endforeach
     </div>
+
+    @if($served->isNotEmpty())
+        {{-- Salah ketuk "Sudah diantar" dibetulkan dari sini --}}
+        <details wire:ignore.self class="group rounded-2xl bg-white border border-forest-900/5">
+            <summary class="cursor-pointer list-none [&::-webkit-details-marker]:hidden px-4 h-12 flex items-center justify-between gap-3 text-[14px] font-semibold">
+                Baru selesai diantar
+                <x-icon name="chevron-down" class="w-4 h-4 text-forest-900/45 transition-transform group-open:rotate-180" />
+            </summary>
+            <ul class="border-t border-forest-900/5 divide-y divide-forest-900/5">
+                @foreach($served as $o)
+                    <li wire:key="served-{{ $o->id }}" class="px-4 py-2.5 flex items-center gap-3">
+                        <div class="min-w-0 flex-1">
+                            <div class="text-[14px] font-semibold truncate">{{ $o->diningTable?->name ?? ($o->customer_label ?: $o->orderLabel() ?? 'Pesanan') }}</div>
+                            <div class="text-[12px] text-forest-900/50 truncate">{{ $o->created_at->format('H:i') }} · #{{ \Illuminate\Support\Str::afterLast($o->invoice_number, '-') }} · {{ $o->items->map(fn ($i) => $i->quantity.'× '.$i->product_name)->implode(', ') }}</div>
+                        </div>
+                        <button type="button" wire:click="reopen({{ $o->id }})" wire:loading.attr="disabled" class="tap shrink-0 h-9 px-3.5 rounded-lg bg-canvas hover:bg-forest-900/[0.06] text-[12.5px] font-semibold transition">Kembalikan</button>
+                    </li>
+                @endforeach
+            </ul>
+        </details>
+    @endif
 </div>

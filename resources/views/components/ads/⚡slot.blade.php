@@ -40,7 +40,7 @@ new class extends Component
 
 <div>
     @if($show)
-        <aside aria-label="Iklan" class="relative rounded-[22px] bg-white border border-forest-900/5 p-3 sm:p-4">
+        <aside aria-label="Iklan" class="relative rounded-2xl bg-white border border-forest-900/5 p-3 sm:p-4">
             <div class="flex items-center justify-between gap-2 mb-2.5">
                 <span class="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-forest-900/40">
                     <span class="px-1.5 py-0.5 rounded bg-canvas">Iklan</span>
@@ -56,13 +56,13 @@ new class extends Component
                     @if($ad->image_url)
                         <img src="{{ $ad->image_url }}" alt="" loading="lazy" class="w-16 h-16 sm:w-20 sm:h-20 shrink-0 rounded-2xl object-cover bg-canvas">
                     @else
-                        <span class="w-16 h-16 sm:w-20 sm:h-20 shrink-0 rounded-2xl bg-gradient-to-br from-zest-soft to-canvas text-forest-800 flex items-center justify-center text-[22px] font-extrabold">{{ mb_strtoupper(mb_substr($ad->advertiser, 0, 1)) }}</span>
+                        <span class="w-16 h-16 sm:w-20 sm:h-20 shrink-0 rounded-2xl bg-zest-soft text-forest-800 flex items-center justify-center text-[22px] font-extrabold">{{ mb_strtoupper(mb_substr($ad->advertiser, 0, 1)) }}</span>
                     @endif
                     <span class="min-w-0 flex-1">
                         <span class="block text-[14.5px] font-bold leading-snug">{{ $ad->title }}</span>
                         @if($ad->body)<span class="mt-0.5 block text-[12.5px] text-forest-900/55 line-clamp-2">{{ $ad->body }}</span>@endif
                     </span>
-                    <span class="hidden sm:inline-flex shrink-0 h-9 px-4 rounded-full bg-forest-900 text-white text-[12px] font-semibold items-center group-hover:bg-forest-800 transition">{{ $ad->cta }}</span>
+                    <span class="hidden sm:inline-flex shrink-0 h-9 px-4 rounded-lg bg-forest-900 text-white text-[12px] font-semibold items-center group-hover:bg-forest-800 transition">{{ $ad->cta }}</span>
                 </a>
             @elseif($adsense)
                 {{-- Google AdSense: skrip dimuat sekali per halaman, tiap slot didaftarkan saat tampil --}}
@@ -81,12 +81,12 @@ new class extends Component
             @else
                 {{-- Belum ada pengiklan: promo paket sendiri --}}
                 <a href="{{ $isOwner ? route('more.plan', ['fitur' => 'no_ads']) : '#' }}" @if($isOwner) wire:navigate @endif class="group flex items-center gap-3.5">
-                    <span class="w-16 h-16 sm:w-20 sm:h-20 shrink-0 rounded-2xl bg-forest-900 text-zest flex items-center justify-center"><x-icon name="sparkles" class="w-7 h-7" /></span>
+                    <span class="w-16 h-16 sm:w-20 sm:h-20 shrink-0 rounded-2xl bg-forest-900 text-zest flex items-center justify-center"><x-icon name="store" class="w-7 h-7" /></span>
                     <span class="min-w-0 flex-1">
                         <span class="block text-[14.5px] font-bold leading-snug">Tambah kasir, stok & laporan lengkap</span>
-                        <span class="mt-0.5 block text-[12.5px] text-forest-900/55">Paket Lengkap: tanpa iklan, tanpa batas barang, karyawan bisa ikut jualan.</span>
+                        <span class="mt-0.5 block text-[12.5px] text-forest-900/55">{{ \App\Support\PlanLimits::label() }}: tanpa iklan, tanpa batas barang, karyawan bisa ikut jualan.</span>
                     </span>
-                    @if($isOwner)<span class="hidden sm:inline-flex shrink-0 h-9 px-4 rounded-full bg-zest text-forest-900 text-[12px] font-semibold items-center">Lihat paket</span>@endif
+                    @if($isOwner)<span class="hidden sm:inline-flex shrink-0 h-9 px-4 rounded-lg bg-zest text-forest-900 text-[12px] font-semibold items-center">Lihat paket</span>@endif
                 </a>
             @endif
         </aside>

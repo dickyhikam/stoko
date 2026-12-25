@@ -77,13 +77,13 @@ class KitchenRecipeTest extends TestCase
             ->assertSet('measures.0.name', 'sdm')->assertSet('measures.0.yield', '77')
             ->set('measures.0.name', 'sendok makan')->set('measures.0.size', '15')->call('saveIngredient')->assertHasNoErrors();
         $row = $teh->recipeItems()->first();
-        $this->assertSame(['sendok makan', 2.0, 30], [$row->measure, $row->measure_qty, $row->quantity]);
+        $this->assertSame(['sendok makan', 2.0, 30.0], [$row->measure, $row->measure_qty, $row->quantity]);
         $this->assertSame(600, (int) $teh->fresh()->purchase_price);
 
         // Takaran dihapus: jumlah terakhir tetap, hanya ditulis dalam gram
         $page->call('openIngredient', $gula->id)->call('removeMeasure', 0)->call('saveIngredient')->assertHasNoErrors();
         $row = $teh->recipeItems()->with('ingredient')->first();
-        $this->assertSame([null, 30, 'Gula pasir 30 gram'], [$row->measure, $row->quantity, $row->label()]);
+        $this->assertSame([null, 30.0, 'Gula pasir 30 gram'], [$row->measure, $row->quantity, $row->label()]);
     }
 
     public function test_isi_takaran_dan_satu_kemasan_jadi_berapa_saling_menghitung(): void
@@ -123,7 +123,7 @@ class KitchenRecipeTest extends TestCase
             Livewire::actingAs($owner)->test('fnb.ingredients')->call('openRecipe', $teh->id)
                 ->set('rows.0.ingredient_id', $es->id)->set('rows.0.measure', 'gelas')->set('rows.0.quantity', (string) $typed)
                 ->call('saveRecipe')->assertHasNoErrors();
-            $this->assertSame($grams, $teh->recipeItems()->value('quantity'), (string) $typed);
+            $this->assertSame((float) $grams, $teh->recipeItems()->value('quantity'), (string) $typed);
         }
     }
 

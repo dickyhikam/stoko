@@ -22,7 +22,7 @@ class extends Component
     public function submit()
     {
         $data = $this->validate([
-            'email'    => ['required', 'email'],
+            'email'    => ['required', 'email', 'max:255'],
             'password' => ['required'],
         ], [], [
             'email'    => 'Email',
@@ -79,7 +79,7 @@ class extends Component
 
 <x-layouts.auth>
     <div class="auth-anim auth-anim-1">
-        <span class="inline-flex items-center gap-2 text-[12px] font-semibold text-forest-800 bg-zest-soft border border-zest px-3 py-1 rounded-full">
+        <span class="inline-flex items-center gap-2 text-[12px] font-semibold text-forest-800 bg-zest-soft border border-zest px-3 py-1 rounded-lg">
             <span class="w-1.5 h-1.5 rounded-full bg-forest-700"></span>
             Masuk ke toko
         </span>
@@ -105,7 +105,7 @@ class extends Component
             <span class="text-[13px] font-semibold text-forest-900/80">Email<x-ui.req /></span>
             <div class="relative mt-1.5">
                 <svg class="w-5 h-5 text-forest-900/35 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>
-                <input type="email" wire:model.live="email" autocomplete="email" inputmode="email"
+                <input type="email" wire:model.live="email" maxlength="255" autocomplete="email" inputmode="email"
                        placeholder="nama@email.com"
                        class="auth-input pl-12">
             </div>
@@ -132,7 +132,7 @@ class extends Component
         </label>
 
         <button type="submit"
-                class="auth-anim auth-anim-5 group tap relative w-full h-[52px] rounded-full bg-forest-900 hover:bg-forest-800 text-white font-semibold text-[15px] shadow-xl shadow-forest-900/15 transition disabled:opacity-70"
+                class="auth-anim auth-anim-5 group tap relative w-full h-[52px] rounded-lg bg-forest-900 hover:bg-forest-800 text-white font-semibold text-[15px] shadow-xl transition disabled:opacity-70"
                 wire:loading.attr="disabled" wire:target="submit">
             {{-- Satu pembungkus: wire:loading menimpa display elemen yang ditandai, jadi jangan taruh di elemen flex --}}
             <span wire:loading.remove wire:target="submit">
@@ -167,7 +167,7 @@ class extends Component
                 Akun demo untuk uji coba
             </summary>
             <div class="mt-2 rounded-2xl bg-white border border-forest-900/5 p-4 text-xs space-y-1 font-mono">
-                <div><span class="text-forest-900/50">Owner:</span> owner@toko.test / password</div>
+                <div><span class="text-forest-900/50">Pemilik:</span> owner@toko.test / password</div>
                 <div><span class="text-forest-900/50">Kasir:</span> kasir@toko.test / password</div>
                 <div><span class="text-forest-900/50">Warung (F&B):</span> warung@toko.test / password</div>
                 <div><span class="text-forest-900/50">Kasir warung:</span> kasirwarung@toko.test / password</div>
@@ -177,7 +177,7 @@ class extends Component
 
     <x-slot:aside>
         <div class="auth-anim auth-anim-2">
-            <span class="inline-flex items-center gap-2 text-[12px] font-medium text-zest bg-zest/10 border border-zest/25 px-3.5 py-1.5 rounded-full">
+            <span class="inline-flex items-center gap-2 text-[12px] font-medium text-zest bg-zest/10 border border-zest/25 px-3.5 py-1.5 rounded-lg">
                 <span class="relative flex h-2 w-2">
                     <span class="absolute inline-flex h-full w-full rounded-full bg-zest opacity-70 animate-ping"></span>
                     <span class="relative inline-flex rounded-full h-2 w-2 bg-zest"></span>
@@ -195,11 +195,11 @@ class extends Component
 
         {{-- Mock ringkasan toko --}}
         <div class="auth-anim auth-anim-5 relative mt-12 max-w-md">
-            <div class="rounded-[28px] bg-white text-forest-900 p-2 shadow-2xl shadow-black/30">
-                <div class="rounded-[22px] bg-zest p-5">
+            <div class="rounded-2xl bg-white text-forest-900 p-2 shadow-2xl">
+                <div class="rounded-2xl bg-zest p-5">
                     <div class="flex items-center justify-between">
                         <span class="text-[12px] font-semibold text-forest-900/60">Penjualan Hari Ini</span>
-                        <span class="text-[11px] px-2 py-0.5 rounded-full bg-forest-900 text-zest font-semibold">+12%</span>
+                        <span class="text-[11px] px-2 py-0.5 rounded-lg bg-forest-900 text-zest font-semibold">+12%</span>
                     </div>
                     <div class="mt-1 text-[30px] font-extrabold tracking-tight">Rp 1.284.500</div>
                     <div class="mt-3 flex items-end gap-1.5 h-10">
@@ -217,19 +217,6 @@ class extends Component
                         <div class="text-[11px] text-amber-700">Stok menipis</div>
                         <div class="text-lg font-bold">4 barang</div>
                     </div>
-                </div>
-            </div>
-
-            <div class="auth-float absolute -right-6 xl:-right-10 top-full -mt-4 w-64 rounded-2xl bg-forest-800/90 backdrop-blur border border-white/10 p-4 shadow-2xl shadow-black/30">
-                <div class="flex gap-0.5 text-zest">
-                    @for($s = 0; $s < 5; $s++)
-                        <svg class="w-3 h-3" viewBox="0 0 24 24" fill="currentColor"><path d="m12 2 2.7 5.6 6.2.9-4.5 4.3 1.1 6.1L12 17l-5.5 2.9 1.1-6.1L3.1 9.5l6.2-.9z"/></svg>
-                    @endfor
-                </div>
-                <p class="mt-2 text-[12px] leading-relaxed text-white/80">"Sekarang tinggal buka HP. Anak saya yang jaga sore pun langsung paham."</p>
-                <div class="mt-3 flex items-center gap-2">
-                    <span class="w-7 h-7 rounded-full bg-zest text-forest-900 flex items-center justify-center text-[11px] font-bold">M</span>
-                    <span class="text-[11px] text-white/60"><span class="font-semibold text-white">Pak Madun</span> · Surabaya</span>
                 </div>
             </div>
         </div>

@@ -196,7 +196,7 @@ final class BusinessAdvice
     {
         $best = $this->a['items']['best'];
         if ($this->a['ready'] && $best['of'] >= 6) {
-            $this->result('info', 'sparkles', 'Andalan: '.self::names($best['names']), ($best['share'] >= .2 ? round($best['share'] * 100).'% untung datang dari 3 '.$this->thing().' ini.' : 'Tiga '.$this->thing().' ini penyumbang untung terbesar.').' Jangan sampai habis.');
+            $this->result('info', 'flame', 'Andalan: '.self::names($best['names']), ($best['share'] >= .2 ? round($best['share'] * 100).'% untung datang dari 3 '.$this->thing().' ini.' : 'Tiga '.$this->thing().' ini penyumbang untung terbesar.').' Jangan sampai habis.');
         }
 
         $h = $this->a['hours'];
@@ -370,7 +370,7 @@ final class BusinessAdvice
         }
         $promo = $this->group('promo')->where('unit', '>', 0)->sortByDesc('unit')->take(3);
         if ($promo->isNotEmpty()) {
-            $this->todo(3, 1, 'info', 'sparkles', 'Untung besar tapi kurang laris: '.self::names($promo->pluck('name')), $fnb
+            $this->todo(3, 1, 'info', 'trend-up', 'Untung besar tapi kurang laris: '.self::names($promo->pluck('name')), $fnb
                 ? 'Taruh di urutan atas daftar menu atau tawarkan ke langganan. Satu porsi '.$promo->first()['name'].' untungnya '.self::rp($promo->first()['unit']).'.'
                 : 'Taruh di tempat yang gampang terlihat. Satu '.$promo->first()['name'].' untungnya '.self::rp($promo->first()['unit']).'.');
         }

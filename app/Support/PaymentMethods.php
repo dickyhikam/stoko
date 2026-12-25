@@ -59,6 +59,12 @@ class PaymentMethods
         ));
     }
 
+    /** Gambar QRIS untuk pembeli (pesan dari meja): hanya kalau QRIS masih dinyalakan. */
+    public static function guestQrisUrl(?Tenant $tenant): ?string
+    {
+        return self::isEnabled($tenant, 'qris') ? self::qrisUrl($tenant) : null;
+    }
+
     public static function qrisUrl(?Tenant $tenant): ?string
     {
         return $tenant?->qris_image_path ? Storage::disk('public')->url($tenant->qris_image_path) : null;

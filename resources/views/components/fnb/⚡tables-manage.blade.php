@@ -1,12 +1,14 @@
 <?php
 
 use App\Models\DiningTable;
+use App\Models\Reservation;
 use App\Models\Sale;
 use App\Support\FloorPlan;
 use App\Support\PlanLimits;
 use App\Support\TenantContext;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
@@ -19,6 +21,9 @@ class extends Component
     public int $bulkCount = 5;
     public string $area = '';
     public string $newArea = '';
+    /** Area yang baru dibuat di halaman ini: tetap jadi pilihan walau belum ada mejanya. @var list<string> */
+    #[Locked]
+    public array $addedAreas = [];
 
     // Meja yang dipilih di denah
     public ?int $selectedId = null;
@@ -36,7 +41,7 @@ class extends Component
 
     private function currentArea(): string
     {
-        return $this->area !== '' ? $this->area : (DiningTable::ordered()->value('area') ?? 'Utama');
+        return $this->area !== '' ? mb_substr($this->area, 0, 40) : (DiningTable::ordered()->value('area') ?? 'Utama');
     }
 
     public function add(): void
@@ -52,7 +57,7 @@ class extends Component
     /** Nomor terbesar dari meja bernama "Meja N" (0 kalau belum ada). */
     private function lastNumber($names): int
     {
-        return $names->map(fn ($n) => preg_match('/^Meja (\d+)$/', $n, $m) ? (int) $m[1] : 0)->max() ?? 0;
+        return $names->map(fn ($n) => preg_match('/^Meja (\d{1,6})$/i', $n, $m) ? (int) $m[1] : 0)->max() ?? 0;
     }
 
     /** Tambah "Meja N" berurutan, lanjut dari nomor terbesar yang sudah ada. */
@@ -62,10 +67,12 @@ class extends Component
 
         $names = DiningTable::pluck('name');
         $last = $this->lastNumber($names);
-        for ($i = 1; $i <= $this->bulkCount; $i++) {
-            $name = 'Meja '.($last + $i);
-            if (! $names->contains($name)) {
-                DiningTable::create(['name' => $name, 'area' => $this->currentArea()]);
+        // Di database "meja 13" dan "Meja 13" nama yang sama
+        $taken = $names->map(fn ($n) => mb_strtolower(trim($n)))->flip();
+        for ($made = 0, $no = $last + 1; $made < $this->bulkCount; $no++) {
+            if (! $taken->has('meja '.$no)) {
+                DiningTable::create(['name' => 'Meja '.$no, 'area' => $this->currentArea()]);
+                $made++;
             }
         }
         $this->dispatch('toast', message: $this->bulkCount.' meja ditambahkan');
@@ -75,8 +82,9 @@ class extends Component
     {
         $this->newArea = trim($this->newArea);
         $this->validate(['newArea' => ['required', 'string', 'max:40']], [], ['newArea' => 'Nama area']);
-        // Area ada lewat mejanya: buka kanvas kosong, meja baru masuk ke area ini
+        // Area ada lewat mejanya: buka kanvas kosong, lalu isi dengan meja baru atau pindahkan meja lama ke sini
         $this->area = $this->newArea;
+        $this->addedAreas = array_values(array_unique([...$this->addedAreas, $this->newArea]));
         $this->newArea = '';
         $this->selectedId = null;
         $this->dispatch('area-added');
@@ -133,7 +141,7 @@ class extends Component
         [$w, $h] = FloorPlan::size($t);
         $t->update([
             'pos_x' => max(0, min($x, DiningTable::CANVAS_W - $w)),
-            'pos_y' => max(0, min($y, DiningTable::CANVAS_H - $h)),
+            'pos_y' => max(0, min($y, FloorPlan::height($area) - $h)),
         ]);
     }
 
@@ -146,7 +154,21 @@ class extends Component
     public function toggle(int $id): void
     {
         $t = DiningTable::findOrFail($id);
+        if ($t->is_active && Sale::open()->where('dining_table_id', $t->id)->exists()) {
+            $this->dispatch('toast', message: 'Masih ada tagihan belum dibayar di meja ini', type: 'error');
+            return;
+        }
+        $booked = $t->is_active ? $this->upcoming($t)->count() : 0;
         $t->update(['is_active' => ! $t->is_active]);
+        if ($booked) {
+            $this->dispatch('toast', message: "Meja dinonaktifkan. {$booked} reservasi di meja ini perlu dipindah ke meja lain.", type: 'warning');
+        }
+    }
+
+    /** Reservasi yang masih akan datang di meja ini (kosong kalau paketnya tidak memuat reservasi). */
+    private function upcoming(DiningTable $t): \Illuminate\Support\Collection
+    {
+        return PlanLimits::can(TenantContext::current(), 'reservations') ? Reservation::upcoming()->where('dining_table_id', $t->id)->get() : collect();
     }
 
     public function regenerate(int $id): void
@@ -162,23 +184,23 @@ class extends Component
             $this->dispatch('toast', message: 'Masih ada tagihan belum dibayar di meja ini', type: 'error');
             return;
         }
-        // Riwayat transaksi tetap ada; kolom meja-nya jadi kosong
+        $booked = $this->upcoming($t)->count();
+        // Riwayat transaksi dan reservasinya tetap ada; kolom meja-nya jadi kosong
         $t->delete();
         if ($this->selectedId === $id) {
             $this->selectedId = null;
         }
-        $this->dispatch('toast', message: 'Meja dihapus');
+        $this->dispatch('toast', message: $booked ? "Meja dihapus. {$booked} reservasi perlu dipilihkan meja lagi." : 'Meja dihapus', type: $booked ? 'warning' : 'success');
     }
 
     public function with(): array
     {
         $tables = DiningTable::ordered()->get();
-        $areas = $tables->pluck('area')->unique()->values();
         $area = $this->currentArea();
-        if (! $areas->contains($area)) {
-            $areas->push($area);   // area baru yang belum punya meja
-        }
+        // Termasuk area baru yang belum punya meja, supaya meja lama bisa dipindah ke sana
+        $areas = $tables->pluck('area')->merge($this->addedAreas)->push($area)->unique()->values();
         $inArea = $tables->where('area', $area)->values();
+        $selected = $this->selectedId ? $tables->firstWhere('id', $this->selectedId) : null;
 
         return [
             'tables'    => $tables,
@@ -186,7 +208,9 @@ class extends Component
             'activeArea' => $area,
             'floor'     => $inArea,
             'layout'    => FloorPlan::layout($inArea),
-            'selected'  => $this->selectedId ? $tables->firstWhere('id', $this->selectedId) : null,
+            'canvasH'   => FloorPlan::height($inArea),
+            'selected'  => $selected,
+            'booked'    => $selected ? $this->upcoming($selected) : collect(),
             'nextNo'    => $this->lastNumber($tables->pluck('name')) + 1,
             // Meja & bayar nanti untuk semua paket; QR pesan dari meja khusus paket berbayar
             'selfOrder' => PlanLimits::can(TenantContext::current(), 'self_order'),
@@ -212,7 +236,7 @@ class extends Component
             </div>
         </div>
         @if($selfOrder && $tables->where('is_active', true)->isNotEmpty())
-            <a href="{{ route('fnb.tables.qr') }}" target="_blank" class="tap shrink-0 h-11 px-4 rounded-full bg-white border border-forest-900/10 hover:border-forest-900/25 text-[14px] font-semibold flex items-center gap-2 transition">
+            <a href="{{ route('fnb.tables.qr') }}" target="_blank" class="tap shrink-0 h-11 px-4 rounded-lg bg-white border border-forest-900/10 hover:border-forest-900/25 text-[14px] font-semibold flex items-center gap-2 transition">
                 <x-icon name="qr" class="w-4 h-4 text-forest-900/60" /> Cetak semua QR
             </a>
         @endif
@@ -228,38 +252,38 @@ class extends Component
     </ol>
 
     @unless($selfOrder)
-        <div class="rounded-[22px] bg-forest-900 text-white p-4 flex items-center gap-3">
+        <div class="rounded-2xl bg-forest-900 text-white p-4 flex items-center gap-3">
             <span class="w-10 h-10 shrink-0 rounded-full bg-zest text-forest-900 flex items-center justify-center"><x-icon name="lock" class="w-4 h-4" /></span>
             <div class="flex-1 min-w-0">
                 <div class="font-semibold text-[14px]">Pesan dari meja (QR) ada di paket berbayar</div>
                 <div class="text-[12px] text-white/60">Meja, denah & "bayar nanti" di kasir tetap bisa dipakai. QR meja aktif setelah naik paket.</div>
             </div>
             @if($isOwner)
-                <a href="{{ route('more.plan', ['fitur' => 'self_order']) }}" wire:navigate class="tap shrink-0 h-9 px-4 rounded-full bg-zest text-forest-900 text-[13px] font-bold flex items-center">Lihat paket</a>
+                <a href="{{ route('more.plan', ['fitur' => 'self_order']) }}" wire:navigate class="tap shrink-0 h-9 px-4 rounded-lg bg-zest text-forest-900 text-[13px] font-bold flex items-center">Lihat paket</a>
             @endif
         </div>
     @endunless
 
     <div class="lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-5 lg:items-start space-y-4 lg:space-y-0">
         {{-- ===== Kanvas ===== --}}
-        <section class="enter-rise rounded-[24px] bg-white border border-forest-900/5 p-4 sm:p-5 min-w-0">
+        <section class="enter-rise rounded-2xl bg-white border border-forest-900/5 p-4 sm:p-5 min-w-0">
             {{-- Area: tab per area + tombol buat area baru (form muncul saat diklik) --}}
             <div x-data="{ adding: @js($errors->has('newArea')) }" @area-added.window="adding = false">
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex items-center gap-1 p-1 rounded-full bg-canvas overflow-x-auto [scrollbar-width:none] max-w-full">
+                    <div class="flex items-center gap-1 p-1 rounded-lg bg-canvas overflow-x-auto [scrollbar-width:none] max-w-full">
                         @foreach($areas as $a)
                             <button type="button" wire:click="$set('area', @js($a))"
-                                    class="tap shrink-0 h-9 px-4 rounded-full text-[13px] font-semibold transition-colors {{ $activeArea === $a ? 'bg-forest-900 text-white shadow-md shadow-forest-900/15' : 'text-forest-900/55 hover:text-forest-900' }}">{{ $a }}</button>
+                                    class="tap shrink-0 h-9 px-4 rounded-lg text-[13px] font-semibold transition-colors {{ $activeArea === $a ? 'bg-forest-900 text-white' : 'text-forest-900/55 hover:text-forest-900' }}">{{ $a }}</button>
                         @endforeach
                         <button type="button" x-show="! adding" @click="adding = true; $nextTick(() => $refs.area.focus())"
-                                class="tap shrink-0 h-9 px-3.5 rounded-full text-[13px] font-semibold text-forest-900/55 hover:text-forest-900 flex items-center gap-1">
+                                class="tap shrink-0 h-9 px-3.5 rounded-lg text-[13px] font-semibold text-forest-900/55 hover:text-forest-900 flex items-center gap-1">
                             <x-icon name="plus" class="w-3.5 h-3.5" stroke="2.4" /> Area
                         </button>
                     </div>
                     @if($floor->isNotEmpty())
                         <button type="button" wire:click="autoArrange"
                                 wire:confirm="Susun ulang semua meja di area {{ $activeArea }}? Posisi yang sudah digeser akan hilang."
-                                class="tap h-9 px-3.5 rounded-full bg-canvas hover:bg-zest-soft text-[12px] font-semibold flex items-center gap-1.5 transition">
+                                class="tap h-9 px-3.5 rounded-lg bg-canvas hover:bg-zest-soft text-[12px] font-semibold flex items-center gap-1.5 transition">
                             <x-icon name="refresh" class="w-3.5 h-3.5" /> Susun otomatis
                         </button>
                     @endif
@@ -267,12 +291,12 @@ class extends Component
 
                 <form novalidate x-show="adding" x-cloak wire:submit="addArea" class="mt-2 rounded-2xl bg-canvas p-2">
                     <div class="flex flex-wrap items-center gap-2">
-                        <input x-ref="area" type="text" wire:model="newArea" maxlength="40" placeholder="Nama area, mis. Teras / Lantai 2"
-                               class="flex-1 min-w-[160px] h-9 rounded-full border-forest-900/10 text-[13px] px-3.5 focus:border-forest-900 focus:ring-2 focus:ring-zest/50">
-                        <button type="submit" class="tap h-9 px-4 rounded-full bg-forest-900 text-white text-[12px] font-semibold">Buat area</button>
-                        <button type="button" @click="adding = false" class="tap h-9 px-3 rounded-full text-[12px] font-semibold text-forest-900/55 hover:text-forest-900">Batal</button>
+                        <input aria-label="Nama area baru" x-ref="area" type="text" wire:model="newArea" maxlength="40" placeholder="Nama area, mis. Teras / Lantai 2"
+                               class="flex-1 min-w-[160px] h-9 rounded-lg border-forest-900/10 text-[13px] px-3.5 focus:border-forest-900 focus:ring-2 focus:ring-zest/50">
+                        <button type="submit" class="tap h-9 px-4 rounded-lg bg-forest-900 text-white text-[12px] font-semibold">Buat area</button>
+                        <button type="button" @click="adding = false" class="tap h-9 px-3 rounded-lg text-[12px] font-semibold text-forest-900/55 hover:text-forest-900">Batal</button>
                     </div>
-                    <p class="mt-1.5 px-2 text-[11.5px] text-forest-900/50">Area baru tersimpan setelah ada mejanya.</p>
+                    <p class="mt-1.5 px-2 text-[11.5px] text-forest-900/50">Area baru tersimpan setelah ada mejanya: meja baru, atau meja lama yang dipindah ke sana.</p>
                     @error('newArea') <div data-error="newArea" class="mt-1 px-2 text-rose-600 text-xs font-medium">{{ $message }}</div> @enderror
                 </form>
             </div>
@@ -295,15 +319,16 @@ class extends Component
                     up() {
                         const d = this.drag; this.drag = null; if (! d) return;
                         if (! d.moved) { $wire.select(d.id); return; }
-                        // % → satuan kanvas (1000 × 640), dibulatkan ke kelipatan 10
-                        const x = Math.round(parseFloat(d.el.style.left) * 10 / 10) * 10, y = Math.round(parseFloat(d.el.style.top) * 6.4 / 10) * 10;
+                        // % → satuan kanvas (lebar 1000, tinggi mengikuti jumlah meja), dibulatkan ke kelipatan 10
+                        const x = Math.round(parseFloat(d.el.style.left) * 10 / 10) * 10, y = Math.round(parseFloat(d.el.style.top) * {{ $canvasH / 100 }} / 10) * 10;
                         $wire.place(d.id, x, y);
                     },
                  }">
-                <div class="relative min-w-[520px] w-full aspect-[1000/640] rounded-[20px] bg-canvas [container-type:inline-size] [background-image:radial-gradient(rgba(12,38,41,.12)_1px,transparent_1px)] [background-size:2.5cqw_2.5cqw] select-none">
+                {{-- Area kosong: selebar layar, supaya petunjuk dan tombolnya tidak terpotong di HP --}}
+                <div class="relative {{ $floor->isEmpty() ? 'min-h-[300px] lg:min-h-[420px]' : 'min-w-[520px]' }} w-full rounded-2xl bg-canvas [container-type:inline-size] [background-image:radial-gradient(rgba(12,38,41,.12)_1px,transparent_1px)] [background-size:2.5cqw_2.5cqw] select-none" @if($floor->isNotEmpty()) style="aspect-ratio: 1000 / {{ $canvasH }}" @endif>
                     @forelse($floor as $t)
                         @include('partials.fnb.floor-table', [
-                            't' => $t, 'box' => $layout[$t->id], 'status' => 'edit', 'selected' => $selectedId === $t->id,
+                            't' => $t, 'box' => $layout[$t->id], 'canvasH' => $canvasH, 'status' => 'edit', 'selected' => $selectedId === $t->id,
                             'attrs' => new \Illuminate\View\ComponentAttributeBag([
                                 'wire:key' => 'ed-'.$t->id, 'role' => 'button', 'aria-label' => 'Geser atau pilih '.$t->name,
                                 'x-on:pointerdown' => 'down($event, '.$t->id.')', 'x-on:pointermove' => 'move($event)', 'x-on:pointerup' => 'up()',
@@ -313,8 +338,8 @@ class extends Component
                     @empty
                         <div class="absolute inset-0 flex flex-col items-center justify-center text-center px-6">
                             <div class="text-[15px] font-semibold">Area {{ $activeArea }} masih kosong</div>
-                            <div class="mt-1 text-[13px] text-forest-900/50">Mulai dengan meja bernomor. Nama, kursi, dan letaknya bisa diubah nanti.</div>
-                            <button type="button" wire:click="addBulk" class="tap mt-4 h-11 px-5 rounded-full bg-forest-900 hover:bg-forest-800 text-white text-[14px] font-semibold flex items-center gap-2 transition">
+                            <div class="mt-1 text-[13px] text-forest-900/50">Mulai dengan meja bernomor. Nama, kursi, dan letaknya bisa diubah nanti.@if($tables->isNotEmpty()) Mau memindah meja yang sudah ada? Buka areanya, ketuk mejanya, lalu ganti Area.@endif</div>
+                            <button type="button" wire:click="addBulk" class="tap mt-4 h-11 px-5 rounded-lg bg-forest-900 hover:bg-forest-800 text-white text-[14px] font-semibold flex items-center gap-2 transition">
                                 <x-icon name="plus" class="w-4 h-4" stroke="2.4" /> Tambah {{ $bulkCount }} meja
                             </button>
                         </div>
@@ -337,13 +362,13 @@ class extends Component
             @if($selected)
                 {{-- HP: panel ada di bawah denah, jadi gulir ke sini begitu meja diketuk --}}
                 <form novalidate wire:submit="saveTable" wire:key="sel-{{ $selected->id }}" x-init="window.innerWidth < 1024 && $el.scrollIntoView({ behavior: 'smooth', block: 'start' })"
-                      class="rounded-[24px] bg-white border-2 border-forest-900 p-4 space-y-3 scroll-mt-20">
+                      class="rounded-2xl bg-white border-2 border-forest-900 p-4 space-y-3 scroll-mt-20">
                     <div class="flex items-center justify-between gap-2">
                         <div class="min-w-0">
                             <div class="text-[11px] font-semibold uppercase tracking-wide text-forest-900/45">Ubah meja</div>
                             <h2 class="text-[16px] font-bold truncate">{{ $selected->name }}</h2>
                         </div>
-                        <button type="button" wire:click="$set('selectedId', null)" aria-label="Tutup" class="tap w-8 h-8 shrink-0 rounded-full bg-canvas flex items-center justify-center">
+                        <button type="button" wire:click="$set('selectedId', null)" aria-label="Tutup" class="tap w-8 h-8 shrink-0 rounded-lg bg-canvas flex items-center justify-center">
                             <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6 6 18" stroke-linecap="round"/></svg>
                         </button>
                     </div>
@@ -355,7 +380,8 @@ class extends Component
                     <div class="grid grid-cols-2 gap-2">
                         <label class="block">
                             <span class="text-[12px] font-semibold text-forest-900/70">Area<x-ui.req /></span>
-                            <x-ui.select wire:model="tArea" :options="$areas->mapWithKeys(fn ($a) => [$a => $a])->all()" wrapper="mt-1" class="h-11 text-[14px]" />
+                            {{-- Kunci ikut daftarnya: pilihan dibuat ulang kalau ada area baru --}}
+                            <div wire:key="area-{{ md5($areas->implode('|')) }}"><x-ui.select wire:model="tArea" :options="$areas->mapWithKeys(fn ($a) => [$a => $a])->all()" wrapper="mt-1" class="h-11 text-[14px]" /></div>
                         </label>
                         <label class="block">
                             <span class="text-[12px] font-semibold text-forest-900/70">Kursi<x-ui.req /></span>
@@ -374,11 +400,11 @@ class extends Component
                             @endforeach
                         </div>
                     </div>
-                    <button type="submit" class="tap w-full h-11 rounded-full bg-forest-900 hover:bg-forest-800 text-white font-semibold text-[14px] transition">Simpan perubahan</button>
+                    <button type="submit" class="tap w-full h-11 rounded-lg bg-forest-900 hover:bg-forest-800 text-white font-semibold text-[14px] transition">Simpan perubahan</button>
 
                     {{-- Langsung berlaku tanpa tombol Simpan --}}
                     <div class="pt-3 border-t border-forest-900/5 space-y-3" x-data="{ ask: null }">
-                        <button type="button" wire:click="toggle({{ $selected->id }})" role="switch" aria-checked="{{ $selected->is_active ? 'true' : 'false' }}"
+                        <button type="button" @if($selected->is_active && $booked->isNotEmpty()) @click="ask = 'off'" @else wire:click="toggle({{ $selected->id }})" @endif role="switch" aria-checked="{{ $selected->is_active ? 'true' : 'false' }}"
                                 class="w-full flex items-center gap-3 text-left">
                             <span class="flex-1 min-w-0">
                                 <span class="block text-[13px] font-semibold">Meja dipakai</span>
@@ -398,9 +424,9 @@ class extends Component
                                 <div class="text-[12px] font-semibold text-forest-900/70">QR pesan dari meja</div>
                                 <div class="mt-1.5 grid grid-cols-2 gap-1.5 text-[12px] font-semibold">
                                     @if($selected->is_active)
-                                        <a href="{{ route('fnb.tables.qr', ['id' => $selected->id]) }}" target="_blank" class="tap h-9 rounded-full bg-canvas hover:bg-zest-soft flex items-center justify-center gap-1.5 transition"><x-icon name="qr" class="w-3.5 h-3.5" /> Cetak QR</a>
+                                        <a href="{{ route('fnb.tables.qr', ['id' => $selected->id]) }}" target="_blank" class="tap h-9 rounded-lg bg-canvas hover:bg-zest-soft flex items-center justify-center gap-1.5 transition"><x-icon name="qr" class="w-3.5 h-3.5" /> Cetak QR</a>
                                     @endif
-                                    <button type="button" @click="ask = 'qr'" class="tap h-9 rounded-full bg-canvas hover:bg-zest-soft flex items-center justify-center gap-1.5 transition {{ $selected->is_active ? '' : 'col-span-2' }}"><x-icon name="refresh" class="w-3.5 h-3.5" /> Ganti QR</button>
+                                    <button type="button" @click="ask = 'qr'" class="tap h-9 rounded-lg bg-canvas hover:bg-zest-soft flex items-center justify-center gap-1.5 transition {{ $selected->is_active ? '' : 'col-span-2' }}"><x-icon name="refresh" class="w-3.5 h-3.5" /> Ganti QR</button>
                                 </div>
                             </div>
                         @endif
@@ -410,18 +436,22 @@ class extends Component
                         <div x-show="ask" x-cloak class="rounded-2xl bg-canvas p-3 text-[12px]">
                             <p x-show="ask === 'qr'">QR lama yang sudah tertempel di meja tidak bisa dipakai lagi, jadi perlu dicetak ulang.</p>
                             <p x-show="ask === 'del'">Hapus {{ $selected->name }}? Riwayat transaksinya tetap tersimpan.</p>
+                            @if($booked->isNotEmpty())
+                                <p x-show="ask === 'off'">Nonaktifkan {{ $selected->name }}?</p>
+                                <p x-show="ask !== 'qr'" class="mt-1 font-semibold text-amber-800">Meja ini dipesan {{ $booked->take(2)->map(fn ($r) => $r->guest_name.' ('.($r->reserved_at->isToday() ? 'hari ini' : $r->reserved_at->translatedFormat('j M')).' jam '.$r->reserved_at->format('H:i').')')->implode(' dan ') }}{{ $booked->count() > 2 ? ', dan '.($booked->count() - 2).' reservasi lain' : '' }}. Reservasinya tetap ada, tapi mejanya harus dipilih lagi.</p>
+                            @endif
                             <div class="mt-2 flex gap-1.5">
-                                <button type="button" @click="ask = null" class="tap flex-1 h-8 rounded-full bg-white font-semibold">Batal</button>
-                                <button type="button" @click="ask === 'qr' ? $wire.regenerate({{ $selected->id }}) : $wire.delete({{ $selected->id }}); ask = null"
-                                        class="tap flex-1 h-8 rounded-full text-white font-semibold" :class="ask === 'del' ? 'bg-rose-600' : 'bg-forest-900'"
-                                        x-text="ask === 'del' ? 'Ya, hapus' : 'Ya, ganti QR'"></button>
+                                <button type="button" @click="ask = null" class="tap flex-1 h-8 rounded-lg bg-white font-semibold">Batal</button>
+                                <button type="button" @click="$wire[{ qr: 'regenerate', off: 'toggle', del: 'delete' }[ask]]({{ $selected->id }}); ask = null"
+                                        class="tap flex-1 h-8 rounded-lg text-white font-semibold" :class="ask === 'del' ? 'bg-rose-600' : 'bg-forest-900'"
+                                        x-text="{ qr: 'Ya, ganti QR', off: 'Ya, nonaktifkan', del: 'Ya, hapus' }[ask]"></button>
                             </div>
                         </div>
                     </div>
                 </form>
             @endif
 
-            <section class="rounded-[24px] bg-white border border-forest-900/5 p-4">
+            <section class="rounded-2xl bg-white border border-forest-900/5 p-4">
                 <h2 class="text-[15px] font-bold">Tambah meja</h2>
                 <p class="text-[12px] text-forest-900/50">Masuk ke area <b class="font-semibold text-forest-900/70">{{ $activeArea }}</b>.</p>
 
@@ -433,7 +463,7 @@ class extends Component
                             <span class="w-6 text-center text-[14px] font-bold" x-text="n">{{ $bulkCount }}</span>
                             <button type="button" @click="n = Math.min(50, (+n || 0) + 1)" aria-label="Tambah" class="tap w-9 h-10 text-[18px] font-semibold text-forest-900/60">+</button>
                         </div>
-                        <button type="submit" class="tap flex-1 h-10 rounded-full bg-forest-900 hover:bg-forest-800 text-white text-[13px] font-semibold transition" x-text="'Tambah ' + n + ' meja'">Tambah {{ $bulkCount }} meja</button>
+                        <button type="submit" class="tap flex-1 h-10 rounded-lg bg-forest-900 hover:bg-forest-800 text-white text-[13px] font-semibold transition" x-text="'Tambah ' + n + ' meja'">Tambah {{ $bulkCount }} meja</button>
                     </div>
                     <div class="mt-1.5 text-[11.5px] text-forest-900/50" x-text="n > 1 ? 'Jadi Meja {{ $nextNo }} sampai Meja ' + ({{ $nextNo }} + (+n) - 1) : 'Jadi Meja {{ $nextNo }}'"></div>
                     @error('bulkCount') <div data-error="bulkCount" class="mt-1 text-rose-600 text-xs font-medium">{{ $message }}</div> @enderror
@@ -444,7 +474,7 @@ class extends Component
                 </div>
 
                 <form novalidate wire:submit="add" class="flex gap-2">
-                    <input type="text" wire:model="newName" maxlength="30" placeholder="mis. Lesehan A / VIP 1" class="{{ $input }} flex-1 min-w-0">
+                    <input aria-label="Nama meja baru" type="text" wire:model="newName" maxlength="30" placeholder="mis. Lesehan A / VIP 1" class="{{ $input }} flex-1 min-w-0">
                     <button type="submit" class="tap h-11 px-4 rounded-xl border border-forest-900/15 hover:border-forest-900/30 text-[13px] font-semibold transition">Tambah</button>
                 </form>
                 @error('newName') <div data-error="newName" class="mt-1 text-rose-600 text-xs font-medium">{{ $message }}</div> @enderror

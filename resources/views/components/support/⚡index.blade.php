@@ -18,6 +18,9 @@ new
 #[Title('Bantuan')]
 class extends Component
 {
+    /** Balasan per akun per jam. Laporan baru punya batasnya sendiri (5 per jam). */
+    private const REPLIES_PER_HOUR = 20;
+
     public string $category = '';
     public string $message = '';
 
@@ -30,15 +33,19 @@ class extends Component
 
     public function mount(): void
     {
-        $dari = (string) request()->query('dari', '');
+        $dari = \App\Support\Query::text('dari');
         if ($dari === '' && ($ref = request()->headers->get('referer'))) {
             $dari = (string) parse_url($ref, PHP_URL_PATH);
         }
         $this->from = str_starts_with($dari, '/') ? mb_substr($dari, 0, 200) : '';
 
-        // Balasan tim sudah dilihat: hapus penanda di menu
-        SupportTicket::visibleTo(auth()->user(), TenantContext::current())
-            ->whereNotNull('last_admin_reply_at')->update(['seen_at' => now()]);
+        // Balasan tim sudah dilihat: hapus penanda di menu. Hanya laporan sendiri: penanda karyawan tetap menunggu mereka.
+        // Lewat toBase() supaya updated_at tidak ikut maju: kotak masuk tim diurutkan dari updated_at,
+        // dan sekadar membuka halaman ini bukan kabar baru untuk mereka.
+        SupportTicket::visibleTo(auth()->user(), TenantContext::current())->where('user_id', auth()->id())
+            ->whereNotNull('last_admin_reply_at')
+            ->where(fn ($q) => $q->whereNull('seen_at')->orWhereColumn('seen_at', '<', 'last_admin_reply_at'))
+            ->toBase()->update(['seen_at' => now()]);
     }
 
     public function send(): void
@@ -75,6 +82,17 @@ class extends Component
             return;
         }
         $ticket = SupportTicket::visibleTo(auth()->user(), TenantContext::current())->findOrFail($ticketId);
+        if ($ticket->status === 'closed') {
+            $this->addError('replies.'.$ticketId, 'Laporan ini sudah selesai. Kalau masalahnya muncul lagi, kirim laporan baru di atas.');
+            return;
+        }
+        $key = 'support-reply:'.auth()->id();
+        if (RateLimiter::tooManyAttempts($key, self::REPLIES_PER_HOUR)) {
+            $this->addError('replies.'.$ticketId, 'Sudah '.self::REPLIES_PER_HOUR.' balasan dalam satu jam. Tim kami sedang membacanya, coba lagi nanti.');
+            return;
+        }
+        RateLimiter::hit($key, 3600);
+
         $ticket->messages()->create(['user_id' => auth()->id(), 'body' => $body]);
         $ticket->update(['status' => 'open', 'seen_at' => now()]);   // dibuka lagi supaya tim membaca
 
@@ -98,7 +116,7 @@ class extends Component
         <p class="text-[13px] text-forest-900/55">Ceritakan masalahnya di sini. Tim Tosellba yang membalas, bukan sales.</p>
     </div>
 
-    <form novalidate wire:submit="send" class="rounded-[22px] bg-white border border-forest-900/5 shadow-[0_1px_2px_rgba(12,38,41,0.04)] p-4 sm:p-5 space-y-3">
+    <form novalidate wire:submit="send" class="rounded-2xl bg-white border border-forest-900/5 shadow-[0_1px_2px_rgba(12,38,41,0.04)] p-4 sm:p-5 space-y-3">
         <div class="font-semibold">Laporkan masalah</div>
         <label class="block">
             <span class="text-[13px] font-semibold text-forest-900/80">Jenis masalah<x-ui.req /></span>
@@ -113,7 +131,7 @@ class extends Component
         </label>
         <p class="text-[12px] text-forest-900/45">Halaman, peran, paket, dan jenis HP ikut terkirim otomatis supaya kami tidak perlu bertanya ulang.</p>
         <div class="flex flex-wrap items-center gap-3">
-            <button type="submit" wire:loading.attr="disabled" class="tap h-11 px-5 rounded-full bg-forest-900 text-white font-semibold">Kirim laporan</button>
+            <button type="submit" wire:loading.attr="disabled" class="tap h-11 px-5 rounded-lg bg-forest-900 text-white font-semibold">Kirim laporan</button>
             @if($promise)<span class="text-[13px] text-forest-900/60">{{ $promise }}</span>@endif
         </div>
     </form>
@@ -122,7 +140,7 @@ class extends Component
         <h2 class="font-semibold mb-2">Laporan {{ in_array(\App\Support\TenantContext::role(), ['owner', 'admin'], true) ? 'usaha ini' : 'saya' }}</h2>
         <div class="space-y-3">
             @forelse($tickets as $t)
-                <div wire:key="ticket-{{ $t->id }}" class="rounded-[22px] bg-white border border-forest-900/5 p-4">
+                <div wire:key="ticket-{{ $t->id }}" class="rounded-2xl bg-white border border-forest-900/5 p-4">
                     <div class="flex items-start justify-between gap-3">
                         <div class="min-w-0">
                             <div class="font-semibold text-[14px]">{{ \App\Models\SupportTicket::CATEGORIES[$t->category] ?? $t->category }}</div>
@@ -147,15 +165,16 @@ class extends Component
 
                     @if($t->status !== 'closed')
                         <div class="mt-3 flex gap-2">
-                            <input type="text" wire:model="replies.{{ $t->id }}" wire:keydown.enter.prevent="replyTo({{ $t->id }})" placeholder="Tulis balasan…"
-                                   class="flex-1 min-w-0 h-11 rounded-full border-forest-900/10 px-4 text-[14px] focus:border-forest-900 focus:ring-4 focus:ring-zest/50">
-                            <button type="button" wire:click="replyTo({{ $t->id }})" class="tap h-11 px-4 rounded-full border border-forest-900/15 font-semibold text-[14px]">Balas</button>
+                            <input aria-label="Balasan" type="text" wire:model="replies.{{ $t->id }}" wire:keydown.enter.prevent="replyTo({{ $t->id }})" placeholder="Tulis balasan…"
+                                   class="flex-1 min-w-0 h-11 rounded-lg border-forest-900/10 px-4 text-[14px] focus:border-forest-900 focus:ring-4 focus:ring-zest/50">
+                            <button type="button" wire:click="replyTo({{ $t->id }})" class="tap h-11 px-4 rounded-lg border border-forest-900/15 font-semibold text-[14px]">Balas</button>
                         </div>
-                        @error('replies.'.$t->id) <span data-error="{{ 'replies.'.$t->id }}" class="text-rose-600 text-[13px] mt-1 block">{{ $message }}</span> @enderror
                     @endif
+                    {{-- Di luar @if: penolakan balasan ke laporan Selesai juga harus terlihat --}}
+                    @error('replies.'.$t->id) <span data-error="{{ 'replies.'.$t->id }}" class="text-rose-600 text-[13px] mt-1 block">{{ $message }}</span> @enderror
                 </div>
             @empty
-                <div class="rounded-[22px] bg-white border border-dashed border-forest-900/15 p-6 text-center text-[14px] text-forest-900/50">Belum ada laporan.</div>
+                <div class="rounded-2xl bg-white border border-dashed border-forest-900/15 p-6 text-center text-[14px] text-forest-900/50">Belum ada laporan.</div>
             @endforelse
         </div>
     </div>

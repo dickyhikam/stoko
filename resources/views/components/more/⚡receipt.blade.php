@@ -25,9 +25,20 @@ class extends Component
     public array $receipt = [];
     public $logo = null;
 
+    private const MAX_LINK = 255;
+    private const LINK_MESSAGES = ['receipt.qr_url.max' => 'Tautan ini terlalu panjang (maksimal 255 huruf). Pakai tautan yang lebih pendek.'];
+
     public function mount(): void
     {
         $this->receipt = ReceiptSettings::stored(TenantContext::current());
+    }
+
+    /** Tautan yang terlalu panjang diberi tahu saat ditempel. Tidak dipotong otomatis: QR-nya akan membuka halaman yang salah. */
+    public function updatedReceipt(mixed $value, ?string $key = null): void
+    {
+        if ($key === 'qr_url') {
+            $this->validateOnly('receipt.qr_url', ['receipt.qr_url' => ['nullable', 'string', 'max:'.self::MAX_LINK]], self::LINK_MESSAGES);
+        }
     }
 
     public function save(): void
@@ -44,9 +55,9 @@ class extends Component
             'receipt.show_item_count' => ['boolean'],
             'receipt.header_note'     => ['nullable', 'string', 'max:60'],
             'receipt.paper'           => ['required', Rule::in(array_keys(ReceiptSettings::PAPERS))],
-            'receipt.qr_url'          => ['nullable', 'url:http,https', 'max:255'],
+            'receipt.qr_url'          => ['nullable', 'url:http,https', 'max:'.self::MAX_LINK],
             'receipt.qr_label'        => ['nullable', 'string', 'max:40'],
-        ], [], [
+        ], self::LINK_MESSAGES, [
             'receipt.header_note' => 'Teks atas',
             'receipt.paper'       => 'Ukuran kertas',
             'receipt.qr_url'      => 'Tautan QR',
@@ -128,19 +139,22 @@ class extends Component
     public function with(): array
     {
         $tenant = TenantContext::current();
-        // Pratinjau memakai isi form yang belum disimpan, supaya perubahan langsung terlihat
-        $preview = $this->normalized();
+        // Pratinjau memakai isi form yang belum disimpan, supaya perubahan langsung terlihat.
+        // Paket tanpa fitur ini mencetak struk bawaan, jadi pratinjaunya juga struk bawaan.
+        $allowed = ReceiptSettings::allowed($tenant);
+        $preview = $allowed ? $this->normalized() : ReceiptSettings::DEFAULTS;
         $sale = $this->sampleSale();
 
         return [
-            'allowed' => ReceiptSettings::allowed($tenant),
+            'allowed' => $allowed,
             'tenant'  => $tenant,
             'sale'    => $sale,
             'preview' => $preview,
             'bill'    => ReceiptController::bill($sale),
+            'printLogo' => $allowed && $preview['show_logo'],
             'logoUrl' => ($path = ReceiptSettings::logoPath($tenant)) ? Storage::disk('public')->url($path) : null,
             'logoFromProfile' => ! $tenant->receipt_logo_path && $tenant->logo_path,
-            'qrSvg'   => filter_var($preview['qr_url'], FILTER_VALIDATE_URL) ? ReceiptSettings::qrSvg($preview['qr_url']) : null,
+            'qrSvg'   => mb_strlen($preview['qr_url']) <= self::MAX_LINK && filter_var($preview['qr_url'], FILTER_VALIDATE_URL) ? ReceiptSettings::qrSvg($preview['qr_url']) : null,
         ];
     }
 };
@@ -152,7 +166,7 @@ class extends Component
         'show_address'    => ['Alamat', 'Dari Pengaturan '.mb_strtolower(BusinessType::term('store'))],
         'show_phone'      => ['Nomor HP', 'Dari Pengaturan '.mb_strtolower(BusinessType::term('store'))],
         'show_cashier'    => ['Nama kasir', 'Yang melayani transaksi'],
-        'show_customer'   => ['Pelanggan, hutang & poin', 'Kalau transaksi memakai pelanggan. Di invoice, nama & sisa tagihan selalu tampil'],
+        'show_customer'   => ['Pelanggan & poin', 'Kalau transaksi memakai pelanggan. Selama masih ada hutang, nama dan sisanya selalu dicetak'],
         'show_item_count' => ['Jumlah barang', 'Total semua barang yang dibeli. Hanya di struk kertas'],
     ];
     $input = 'mt-1 block w-full h-12 rounded-xl border-forest-900/10 bg-white text-[15px] placeholder:text-forest-900/35 transition hover:border-forest-900/25 focus:border-forest-900 focus:ring-4 focus:ring-zest/50 disabled:bg-canvas disabled:hover:border-forest-900/10';
@@ -177,14 +191,13 @@ class extends Component
     </div>
 
     @unless($allowed)
-        <div class="enter-rise relative overflow-hidden rounded-[24px] bg-forest-900 text-white p-5 flex flex-col sm:flex-row sm:items-center gap-4">
-            <div aria-hidden="true" class="pointer-events-none absolute -top-20 -right-10 w-56 h-56 rounded-full bg-zest/15 blur-3xl"></div>
+        <div class="enter-rise relative overflow-hidden rounded-2xl bg-forest-900 text-white p-5 flex flex-col sm:flex-row sm:items-center gap-4">
             <span class="relative w-11 h-11 shrink-0 rounded-2xl bg-zest text-forest-900 flex items-center justify-center"><x-icon name="lock" class="w-5 h-5" stroke="2" /></span>
             <div class="relative min-w-0 flex-1">
                 <div class="font-bold">Atur struk ada di paket berbayar</div>
                 <p class="text-[13px] text-white/60">Pasang logo, pilih kertas 58/80 mm, tambah QR, dan atur info yang dicetak. Pesan bawah struk tetap bisa diisi di Pengaturan toko.</p>
             </div>
-            <a href="{{ route('more.plan') }}" wire:navigate class="tap relative shrink-0 h-11 px-5 rounded-full bg-zest hover:bg-zest-hover text-forest-900 text-[14px] font-semibold flex items-center">Lihat paket</a>
+            <a href="{{ route('more.plan') }}" wire:navigate class="tap relative shrink-0 h-11 px-5 rounded-lg bg-zest hover:bg-zest-hover text-forest-900 text-[14px] font-semibold flex items-center">Lihat paket</a>
         </div>
     @endunless
 
@@ -193,7 +206,7 @@ class extends Component
         <form novalidate wire:submit="save" class="enter-rise [--d:60ms] space-y-4">
             <fieldset @disabled(! $allowed) class="space-y-4 {{ $allowed ? '' : 'opacity-60' }}">
                 {{-- Kertas --}}
-                <section class="rounded-[24px] bg-white border border-forest-900/5 p-5">
+                <section class="rounded-2xl bg-white border border-forest-900/5 p-5">
                     <h2 class="text-[16px] font-bold">Ukuran kertas<x-ui.req /></h2>
                     <p class="text-[12px] text-forest-900/50">Hanya untuk struk kertas. Samakan dengan printer thermal di {{ mb_strtolower(BusinessType::term('store')) }}.</p>
                     <div class="mt-3 grid grid-cols-2 gap-2">
@@ -210,7 +223,7 @@ class extends Component
                 </section>
 
                 {{-- Kepala struk --}}
-                <section class="rounded-[24px] bg-white border border-forest-900/5 p-5 space-y-4">
+                <section class="rounded-2xl bg-white border border-forest-900/5 p-5 space-y-4">
                     <h2 class="text-[16px] font-bold">Kepala struk & invoice</h2>
 
                     <div class="flex items-center gap-4">
@@ -224,12 +237,12 @@ class extends Component
                         <div class="min-w-0 space-y-1.5">
                             <div class="text-[14px] font-semibold">Logo</div>
                             <div class="flex items-center gap-2">
-                                <label class="tap h-9 px-4 rounded-full bg-forest-900 text-white hover:bg-forest-800 transition text-[13px] font-semibold inline-flex items-center {{ $allowed ? 'cursor-pointer' : 'pointer-events-none' }}">
+                                <label class="tap h-9 px-4 rounded-lg bg-forest-900 text-white hover:bg-forest-800 transition text-[13px] font-semibold inline-flex items-center {{ $allowed ? 'cursor-pointer' : 'pointer-events-none' }}">
                                     {{ $logoFromProfile ? 'Pakai logo lain' : ($logoUrl ? 'Ganti logo' : 'Unggah logo') }}
                                     <input type="file" wire:model="logo" accept="image/png,image/jpeg,image/webp" class="sr-only">
                                 </label>
                                 @if($tenant->receipt_logo_path)
-                                    <button type="button" wire:click="removeLogo" class="h-9 px-3 rounded-full text-[13px] font-semibold text-forest-900/55 hover:text-forest-900">{{ $tenant->logo_path ? 'Pakai logo profil' : 'Hapus' }}</button>
+                                    <button type="button" wire:click="removeLogo" class="h-9 px-3 rounded-lg text-[13px] font-semibold text-forest-900/55 hover:text-forest-900">{{ $tenant->logo_path ? 'Pakai logo profil' : 'Hapus' }}</button>
                                 @endif
                             </div>
                             <div wire:loading wire:target="logo" class="text-[12px] text-forest-900/50">Mengunggah…</div>
@@ -239,7 +252,7 @@ class extends Component
                             @elseif(! $logoUrl)
                                 <div class="text-[12px] text-forest-900/60">Atau isi sekali di <a href="{{ route('more.settings') }}" wire:navigate class="font-semibold text-forest-900 underline decoration-zest decoration-2 underline-offset-2">profil {{ mb_strtolower(BusinessType::term('store')) }}</a>, struk & invoice ikut memakainya.</div>
                             @endif
-                            <div class="text-[11px] text-forest-900/45">Di struk kertas tercetak hitam-putih, di invoice berwarna. PNG latar putih/transparan, maks. 1 MB.</div>
+                            <div class="text-[11px] text-forest-900/45">Di struk kertas tercetak hitam-putih, di invoice berwarna. Printer Bluetooth (RawBT) mencetak nama usaha tanpa logo. PNG latar putih/transparan, maks. 1 MB.</div>
                         </div>
                     </div>
 
@@ -254,7 +267,7 @@ class extends Component
                 </section>
 
                 {{-- Info yang dicetak --}}
-                <section class="rounded-[24px] bg-white border border-forest-900/5 p-5">
+                <section class="rounded-2xl bg-white border border-forest-900/5 p-5">
                     <h2 class="text-[16px] font-bold">Info yang ditampilkan</h2>
                     <p class="text-[12px] text-forest-900/50">Nomor & tanggal transaksi selalu tampil, untuk bukti kalau ada komplain.</p>
                     <ul class="mt-2 divide-y divide-forest-900/5">
@@ -277,7 +290,7 @@ class extends Component
                 </section>
 
                 {{-- QR --}}
-                <section class="rounded-[24px] bg-white border border-forest-900/5 p-5 space-y-3">
+                <section class="rounded-2xl bg-white border border-forest-900/5 p-5 space-y-3">
                     <div>
                         <h2 class="text-[16px] font-bold">QR di bagian bawah</h2>
                         <p class="text-[12px] text-forest-900/50">Pembeli scan untuk buka Instagram, WhatsApp, atau ulasan Google Maps {{ mb_strtolower(BusinessType::term('store')) }}.</p>
@@ -299,19 +312,19 @@ class extends Component
                 </p>
 
                 <button type="submit" wire:loading.attr="disabled" wire:target="save"
-                        class="tap w-full h-[52px] rounded-full bg-forest-900 hover:bg-forest-800 text-white font-semibold text-[15px] shadow-xl shadow-forest-900/15 transition disabled:opacity-60">
+                        class="tap w-full h-[52px] rounded-lg bg-forest-900 hover:bg-forest-800 text-white font-semibold text-[15px] shadow-xl transition disabled:opacity-60">
                     <span wire:loading.remove wire:target="save">Simpan tampilan</span>
                     <span wire:loading wire:target="save">Menyimpan…</span>
                 </button>
             </fieldset>
             {{-- Per HP (localStorage), bukan pengaturan toko: tiap HP kasir bisa punya printer sendiri --}}
-            <section x-data="printerSetting" class="rounded-[24px] bg-white border border-forest-900/5 p-5">
+            <section x-data="printerSetting" class="rounded-2xl bg-white border border-forest-900/5 p-5">
                 <h2 class="text-[16px] font-bold">Printer di HP ini</h2>
                 <p class="text-[12px] text-forest-900/50">Hanya untuk HP yang sedang dipakai. Di HP kasir, pilih di bagian atas halaman cetak struk.</p>
                 <template x-if="android">
                     <div>
                         <div class="mt-3 grid grid-cols-2 gap-2">
-                            @foreach(['browser' => ['Dialog cetak', 'Printer USB/WiFi, atau simpan PDF'], 'rawbt' => ['Printer Bluetooth', 'Langsung cetak lewat RawBT']] as $mode => [$label, $hint])
+                            @foreach(['browser' => ['Dialog cetak', 'Printer USB/WiFi, atau simpan PDF'], 'rawbt' => ['Printer Bluetooth', 'Langsung cetak lewat RawBT, tanpa logo']] as $mode => [$label, $hint])
                                 <button type="button" @click="set('{{ $mode }}')"
                                         class="tap rounded-2xl border px-3 py-3 text-left transition"
                                         :class="mode === '{{ $mode }}' ? 'border-forest-900 bg-forest-900 text-white' : 'border-forest-900/10 hover:border-forest-900/25'">
@@ -326,7 +339,7 @@ class extends Component
                             <li>Tombol <b>Cetak</b> di kasir langsung mengirim struk ke printer.</li>
                         </ol>
                         <button type="button" x-show="mode === 'rawbt'" x-cloak @click="testPrint(@js(\App\Support\ReceiptEscPos::testBase64(\App\Support\TenantContext::current())))"
-                                class="tap mt-3 w-full h-11 rounded-full border border-forest-900/15 font-semibold text-[14px] flex items-center justify-center gap-2">
+                                class="tap mt-3 w-full h-11 rounded-lg border border-forest-900/15 font-semibold text-[14px] flex items-center justify-center gap-2">
                             <x-icon name="receipt" class="w-4 h-4" /> Cetak tes
                         </button>
                     </div>
@@ -347,27 +360,27 @@ class extends Component
 
         {{-- ===== Pratinjau ===== --}}
         <aside class="enter-rise [--d:120ms] lg:sticky lg:top-[var(--pos-top,4.5rem)]">
-            <div x-data="{ view: 'struk' }" class="relative overflow-hidden rounded-[28px] bg-forest-900 px-4 pt-5 pb-8">
-                <div aria-hidden="true" class="pointer-events-none absolute -top-24 -right-16 w-64 h-64 rounded-full bg-zest/10 blur-3xl"></div>
+            <div x-data="{ view: 'struk' }" class="relative overflow-hidden rounded-2xl bg-forest-900 px-4 pt-5 pb-8">
                 <div class="relative flex items-center justify-between text-white">
                     <span class="text-[13px] font-semibold">Pratinjau</span>
-                    <div class="flex p-1 rounded-full bg-white/10 text-[12.5px] font-semibold" role="group" aria-label="Pilih pratinjau">
+                    <div class="flex p-1 rounded-lg bg-white/10 text-[12.5px] font-semibold" role="group" aria-label="Pilih pratinjau">
                         @foreach(['struk' => 'Struk '.$preview['paper'].' mm', 'invoice' => 'Invoice'] as $view => $label)
                             <button type="button" @click="view = '{{ $view }}'" :aria-pressed="view === '{{ $view }}'"
-                                    class="h-8 px-3.5 rounded-full transition" :class="view === '{{ $view }}' ? 'bg-zest text-forest-900' : 'text-white/70 hover:text-white'">{{ $label }}</button>
+                                    class="h-8 px-3.5 rounded-lg transition" :class="view === '{{ $view }}' ? 'bg-zest text-forest-900' : 'text-white/70 hover:text-white'">{{ $label }}</button>
                         @endforeach
                     </div>
                 </div>
+                @unless($allowed)<p class="mt-3 text-[12px] text-white/60">Seperti ini struk dan invoice yang tercetak di paket Anda sekarang. Pengaturan di halaman ini baru dipakai di paket berbayar.</p>@endunless
                 <div x-show="view === 'struk'" class="relative mt-4 flex justify-center">
                     <div class="receipt-preview max-w-full overflow-x-auto [scrollbar-width:none]">
-                        <div class="receipt shadow-2xl shadow-black/30" wire:loading.class="opacity-60" wire:target="receipt">
-                            @include('receipts.partials.body', ['receipt' => $preview, 'logoUrl' => $preview['show_logo'] ? $logoUrl : null])
+                        <div class="receipt shadow-2xl" wire:loading.class="opacity-60" wire:target="receipt">
+                            @include('receipts.partials.body', ['receipt' => $preview, 'logoUrl' => $printLogo ? $logoUrl : null])
                         </div>
                     </div>
                 </div>
                 <div x-show="view === 'invoice'" x-cloak class="relative mt-4">
                     <div class="overflow-x-auto [scrollbar-width:none]" wire:loading.class="opacity-60" wire:target="receipt">
-                        @include('receipts.partials.invoice-body', ['receipt' => $preview, 'logo' => $preview['show_logo'] ? $logoUrl : null])
+                        @include('receipts.partials.invoice-body', ['receipt' => $preview, 'logo' => $printLogo ? $logoUrl : null])
                     </div>
                     <p class="mt-4 text-center text-[12px] text-white/55">Buka dari detail transaksi, tombol Invoice. Bisa dikirim sebagai gambar atau PDF.</p>
                 </div>

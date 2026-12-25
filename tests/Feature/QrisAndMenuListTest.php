@@ -49,7 +49,7 @@ class QrisAndMenuListTest extends TestCase
         [$kasir, $tenant] = $this->makeUserWithTenant('kasir');
         $tenant->update(['business_type' => 'fnb', 'qris_image_path' => 'qris/1/abc.png']);
 
-        $this->actingAs($kasir)->get('/kasir')->assertOk()->assertSee('qris\/1\/abc.png', false);
+        $this->actingAs($kasir)->get('/kasir')->assertOk()->assertSee('qris/1/abc.png', false);
     }
 
     public function test_daftar_menu_fnb_dikelompokkan_dan_bisa_difilter_per_kategori(): void

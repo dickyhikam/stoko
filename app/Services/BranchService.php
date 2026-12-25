@@ -32,6 +32,7 @@ class BranchService
                 'address'              => ($data['address'] ?? null) ?: null,
                 'latitude'             => $data['latitude'] ?? null,
                 'longitude'            => $data['longitude'] ?? null,
+                'timezone'             => $from->timezone,
                 // Ikut masa aktif toko asal, termasuk akhir trial (tanpa ini trial cabang tak pernah habis)
                 'subscription_plan'    => $from->subscription_plan,
                 'subscription_status'  => $from->subscription_status,
@@ -68,6 +69,7 @@ class BranchService
                 'address'              => ($data['address'] ?? null) ?: null,
                 'latitude'             => $data['latitude'] ?? null,
                 'longitude'            => $data['longitude'] ?? null,
+                'timezone'             => $from->timezone,
                 'subscription_plan'    => $from->subscription_plan,
                 'subscription_status'  => $from->subscription_status,
                 'trial_ends_at'        => $from->trial_ends_at,
@@ -129,14 +131,12 @@ class BranchService
     }
 
     /**
-     * Karyawan (admin toko/kasir) di toko lain dalam grup usaha yang sama,
-     * yang belum terdaftar di $tenant. Hanya grup milik pemilik toko ini.
+     * Karyawan (admin toko/kasir) di cabang & usaha lain milik pemilik yang sama,
+     * yang belum terdaftar di $tenant.
      */
     public function staffFromOtherBranches(Tenant $tenant)
     {
-        $groupIds = Tenant::where('owner_user_id', $tenant->owner_user_id)
-            ->where(fn ($q) => $q->where('id', $tenant->rootId())->orWhere('parent_id', $tenant->rootId()))
-            ->whereKeyNot($tenant->id)->pluck('id');
+        $groupIds = Tenant::where('owner_user_id', $tenant->owner_user_id)->whereKeyNot($tenant->id)->pluck('id');
         $already = TenantUser::where('tenant_id', $tenant->id)->pluck('user_id');
 
         return TenantUser::with(['user:id,name,email,suspended_at', 'tenant:id,name'])

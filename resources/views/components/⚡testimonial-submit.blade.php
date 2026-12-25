@@ -27,13 +27,10 @@ class extends Component
         $this->business = (string) $t?->business;
     }
 
-    /** Undangan yang masih bisa diisi (token cocok, belum pernah dikirim). */
+    /** Undangan yang masih bisa diisi (token cocok, belum pernah dikirim, belum lewat masanya). */
     protected function invitation(): ?Testimonial
     {
-        return Testimonial::where('invite_token', $this->token)
-            ->where('status', Testimonial::PENDING)
-            ->whereNull('submitted_at')
-            ->first();
+        return Testimonial::where('invite_token', $this->token)->openInvite()->first();
     }
 
     public function submit(): void
@@ -77,7 +74,7 @@ class extends Component
     @elseif(! $valid)
         <div class="auth-anim auth-anim-1 text-center">
             <h1 class="text-[28px] font-bold tracking-[-0.02em]">Link tidak berlaku</h1>
-            <p class="mt-2 text-[15px] text-forest-900/55">Link ini sudah dipakai atau dibatalkan. Hubungi tim Tosellba kalau ingin menulis testimoni.</p>
+            <p class="mt-2 text-[15px] text-forest-900/55">Link ini sudah dipakai, dibatalkan, atau lewat {{ Testimonial::INVITE_DAYS }} hari. Minta link baru ke tim Tosellba kalau masih ingin menulis testimoni.</p>
         </div>
     @else
         <div class="auth-anim auth-anim-1">
@@ -88,13 +85,13 @@ class extends Component
         <form novalidate wire:submit="submit" class="mt-7 space-y-4">
             <div class="auth-anim auth-anim-2 grid grid-cols-2 gap-3">
                 <label class="block"><span class="text-[13px] font-semibold text-forest-900/80">Nama<x-ui.req /></span>
-                    <input type="text" wire:model="name" placeholder="Bu Sri" class="auth-input mt-1.5 px-4">
+                    <input type="text" wire:model="name" maxlength="80" placeholder="Bu Sri" class="auth-input mt-1.5 px-4">
                     @error('name')<span data-error="name" class="text-rose-600 text-[13px] mt-1 block">{{ $message }}</span>@enderror</label>
                 <label class="block"><span class="text-[13px] font-semibold text-forest-900/80">Lama pakai</span>
-                    <input type="text" wire:model="using_since" placeholder="3 bulan" class="auth-input mt-1.5 px-4"></label>
+                    <input type="text" wire:model="using_since" maxlength="40" placeholder="3 bulan" class="auth-input mt-1.5 px-4"></label>
             </div>
             <label class="auth-anim auth-anim-2 block"><span class="text-[13px] font-semibold text-forest-900/80">Nama usaha & kota<x-ui.req /></span>
-                <input type="text" wire:model="business" placeholder="Warung Seblak, Bandung" class="auth-input mt-1.5 px-4">
+                <input type="text" wire:model="business" maxlength="120" placeholder="Warung Seblak, Bandung" class="auth-input mt-1.5 px-4">
                 @error('business')<span data-error="business" class="text-rose-600 text-[13px] mt-1 block">{{ $message }}</span>@enderror</label>
             <div class="auth-anim auth-anim-3">
                 <span class="text-[13px] font-semibold text-forest-900/80">Penilaian<x-ui.req /></span>
@@ -114,7 +111,7 @@ class extends Component
                 <span>Saya setuju nama, usaha, dan cerita ini ditampilkan di website Tosellba.</span>
             </label>
             @error('consent')<span data-error="consent" class="text-rose-600 text-[13px] block">{{ $message }}</span>@enderror
-            <button type="submit" class="auth-anim auth-anim-5 tap w-full h-[52px] rounded-full bg-forest-900 hover:bg-forest-800 text-white font-semibold text-[15px] transition">Kirim testimoni</button>
+            <button type="submit" class="auth-anim auth-anim-5 tap w-full h-[52px] rounded-lg bg-forest-900 hover:bg-forest-800 text-white font-semibold text-[15px] transition">Kirim testimoni</button>
         </form>
     @endif
 </x-layouts.auth>

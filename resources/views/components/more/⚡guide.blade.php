@@ -35,7 +35,7 @@ class extends Component
 
 @php
     $haystacks = fn ($topics) => array_map(GuideTopics::haystack(...), $topics);
-    $chip = 'tap shrink-0 h-9 px-4 rounded-full border text-[13px] font-semibold whitespace-nowrap transition-colors';
+    $chip = 'tap shrink-0 h-9 px-4 rounded-lg border text-[13px] font-semibold whitespace-nowrap transition-colors';
 @endphp
 <div class="max-w-4xl mx-auto space-y-5"
      x-data="{
@@ -46,10 +46,9 @@ class extends Component
         shows(key, texts) { return (this.searching || this.section === '' || this.section === key) && texts.some((t) => this.match(t)) },
      }">
     {{-- ===== Judul + cari ===== --}}
-    <section class="enter-fade relative rounded-[28px] bg-forest-900 text-white p-5 lg:p-7">
+    <section class="enter-fade relative rounded-2xl bg-forest-900 text-white p-5 lg:p-7">
         {{-- Hiasan dipotong di bungkusnya sendiri: kalau kartunya yang overflow-hidden, isinya ikut tergeser saat kolom cari difokus --}}
-        <div aria-hidden="true" class="pointer-events-none absolute inset-0 overflow-hidden rounded-[28px]">
-            <div class="absolute -top-28 -right-20 w-72 h-72 rounded-full bg-zest/20 blur-3xl"></div>
+        <div aria-hidden="true" class="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl">
             <x-icon name="compass" class="absolute -right-8 -bottom-10 w-40 h-40 text-white/[0.04]" stroke="1" />
         </div>
         <div class="relative">
@@ -71,7 +70,7 @@ class extends Component
             <div class="mt-2.5 -mx-4 px-4 scroll-px-4 flex gap-3 overflow-x-auto snap-x [scrollbar-width:none] lg:mx-0 lg:px-0 lg:grid lg:grid-cols-4 lg:overflow-visible">
                 @foreach($featured as $t)
                     <a href="{{ route('guide.topic', $t['key']) }}" wire:navigate
-                       class="tap group w-[232px] shrink-0 snap-start lg:w-auto rounded-[22px] bg-white border border-forest-900/10 overflow-hidden hover:border-forest-900/25 hover:shadow-lg hover:shadow-forest-900/5 transition">
+                       class="tap group w-[232px] shrink-0 snap-start lg:w-auto rounded-2xl bg-white border border-forest-900/10 overflow-hidden hover:border-forest-900/25 transition">
                         <img src="{{ GuideTopics::image(GuideTopics::cover($t), $tenant) }}" alt="" width="{{ GuideTopics::SHOT_W }}" height="{{ GuideTopics::SHOT_H }}"
                              loading="lazy" decoding="async" class="w-full aspect-[5/4] object-cover bg-canvas border-b border-forest-900/5">
                         <span class="block p-3.5">
@@ -97,17 +96,17 @@ class extends Component
             <section x-show="shows(@js($section['key']), @js($haystacks($section['topics'])))">
                 <h2 class="text-[16px] font-bold">{{ $section['title'] }}</h2>
                 {{-- HP: satu kartu berisi daftar; tablet & laptop: dua kolom kartu --}}
-                <div class="mt-2.5 grid max-sm:rounded-[22px] max-sm:bg-white max-sm:border max-sm:border-forest-900/10 max-sm:divide-y max-sm:divide-forest-900/5 max-sm:overflow-hidden sm:grid-cols-2 sm:gap-3">
+                <div class="mt-2.5 grid max-sm:rounded-2xl max-sm:bg-white max-sm:border max-sm:border-forest-900/10 max-sm:divide-y max-sm:divide-forest-900/5 max-sm:overflow-hidden sm:grid-cols-2 sm:gap-3">
                     @foreach($section['topics'] as $t)
                         <a href="{{ route('guide.topic', $t['key']) }}" wire:navigate x-show="match(@js(GuideTopics::haystack($t)))"
                            class="group flex items-center gap-3.5 px-4 py-3.5 hover:bg-canvas/60 transition
-                                  sm:rounded-[22px] sm:bg-white sm:border sm:border-forest-900/10 sm:hover:bg-white sm:hover:border-forest-900/25 sm:hover:shadow-lg sm:hover:shadow-forest-900/5">
+                                  sm:rounded-2xl sm:bg-white sm:border sm:border-forest-900/10 sm:hover:bg-white sm:hover:border-forest-900/25">
                             <span class="w-11 h-11 shrink-0 rounded-2xl bg-zest-soft text-forest-800 flex items-center justify-center"><x-icon :name="$t['icon']" class="w-5 h-5" /></span>
                             <span class="flex-1 min-w-0">
                                 <span class="block font-semibold text-[15px] leading-snug">{{ $t['title'] }}</span>
                                 <span class="block mt-0.5 text-[13px] text-forest-900/60 leading-snug">{{ $t['summary'] }}</span>
                                 @if($t['locked'])
-                                    <span class="mt-1.5 inline-flex items-center gap-1 h-[22px] px-2 rounded-full bg-forest-900/[0.06] whitespace-nowrap text-[11px] font-semibold text-forest-900/70"><x-icon name="lock" class="w-3 h-3" stroke="2.4" /> Paket berbayar</span>
+                                    <span class="mt-1.5 inline-flex items-center gap-1 h-[22px] px-2 rounded-lg bg-forest-900/[0.06] whitespace-nowrap text-[11px] font-semibold text-forest-900/70"><x-icon name="lock" class="w-3 h-3" stroke="2.4" /> Paket berbayar</span>
                                 @endif
                             </span>
                             <x-icon name="chevron-right" class="w-4 h-4 shrink-0 text-forest-900/30 group-hover:text-forest-900 transition-colors" stroke="2.2" />
@@ -118,7 +117,7 @@ class extends Component
         @endforeach
 
         <div x-show="searching && ! @js(collect($sections)->flatMap(fn ($s) => $haystacks($s['topics']))->values()->all()).some((t) => match(t))" x-cloak
-             class="rounded-[22px] bg-white border border-dashed border-forest-900/15 p-6 text-center">
+             class="rounded-2xl bg-white border border-dashed border-forest-900/15 p-6 text-center">
             <div class="font-semibold">Tidak ada panduan untuk "<span x-text="q.trim()"></span>"</div>
             <p class="mt-1 text-[14px] text-forest-900/55">Coba kata lain, atau tanya tim kami di bawah.</p>
         </div>
@@ -126,9 +125,9 @@ class extends Component
 
     {{-- ===== Ditunjukkan langsung di layar, atau tanya orang ===== --}}
     <div class="grid gap-3 sm:grid-cols-2 pt-1">
-        <section class="rounded-[22px] bg-white border border-forest-900/10 p-4">
+        <section class="rounded-2xl bg-white border border-forest-900/10 p-4">
             <div class="flex items-center gap-3">
-                <span class="w-11 h-11 shrink-0 rounded-2xl bg-forest-900 text-zest flex items-center justify-center"><x-icon name="sparkles" class="w-5 h-5" /></span>
+                <span class="w-11 h-11 shrink-0 rounded-2xl bg-forest-900 text-zest flex items-center justify-center"><x-icon name="compass" class="w-5 h-5" /></span>
                 <div>
                     <h2 class="font-semibold text-[15px]">Tunjukkan langsung di layar</h2>
                     <p class="text-[13px] text-forest-900/60">Tur singkat, kurang dari 1 menit.</p>
@@ -137,7 +136,7 @@ class extends Component
             <div class="mt-3 flex flex-wrap gap-2">
                 @foreach($tours as $tour => $label)
                     <form method="post" action="{{ route('guide.replay', $tour) }}">@csrf
-                        <button type="submit" class="tap h-9 px-3.5 rounded-full bg-canvas hover:bg-zest-soft text-[13px] font-semibold transition">{{ $label }}</button>
+                        <button type="submit" class="tap h-9 px-3.5 rounded-lg bg-canvas hover:bg-zest-soft text-[13px] font-semibold transition">{{ $label }}</button>
                     </form>
                 @endforeach
             </div>

@@ -10,7 +10,6 @@ const OFFLINE_PAGES = ['/kasir', '/jual']
 const OFFLINE_DATA = ['/jual/katalog']   // JSON untuk kasir darurat toko (resources/js/offline-sell.js)
 const PAGE_TIMEOUT_MS = 6000
 const MAX_ASSETS = 300
-const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com', 'fonts.bunny.net']
 
 self.addEventListener('install', () => self.skipWaiting())
 
@@ -66,8 +65,8 @@ async function page(event, url) {
 // 'fixed' = nama file berubah tiap versi (build Vite, font): cukup dari cache.
 // 'fresh' = nama file bisa tetap walau isinya diganti (Livewire, foto menu): dari cache, diperbarui di belakang.
 function assetKind(url) {
-    if (url.origin !== location.origin) return FONT_HOSTS.includes(url.hostname) ? 'fixed' : null
-    if (url.pathname.startsWith('/build/')) return 'fixed'
+    if (url.origin !== location.origin) return null   // huruf sudah di /fonts/, tidak ada lagi aset dari server luar
+    if (url.pathname.startsWith('/build/') || url.pathname.startsWith('/fonts/')) return 'fixed'   // huruf: nama berkas memuat versinya
     if (/^\/livewire-[^/]+\/(livewire(\.min)?\.js|js\/|css\/)/.test(url.pathname)) return 'fresh'
     if (url.pathname.startsWith('/storage/') || url.pathname.startsWith('/favicon')) return 'fresh'
     return null

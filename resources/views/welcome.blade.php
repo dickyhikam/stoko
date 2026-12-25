@@ -5,6 +5,8 @@
     $seo   = \App\Support\Site::get('seo');
     $faqs  = \App\Support\Site::faqs();
     $testimonials = \App\Support\Site::testimonials();
+    $contactEmail = \App\Support\Site::contactEmail();
+    $partner = app(\App\Services\PaymentService::class)->partnerName();
     $w1 = preg_split('/\s+/', trim($hero['title_1']));
     $w2 = preg_split('/\s+/', trim($hero['title_2']));
 @endphp
@@ -15,9 +17,19 @@
     <meta property="og:description" content="{{ $seo['description'] }}">
     <meta property="og:type" content="website">
     <meta property="og:url" content="{{ url('/') }}">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <meta property="og:site_name" content="Tosellba">
+    <meta property="og:locale" content="id_ID">
+    {{-- Gambar pratinjau saat link dibagikan (WhatsApp, Facebook, X). 1200×630, dibuat dari judul halaman depan. --}}
+    <meta property="og:image" content="{{ asset('images/og-tosellba.jpg') }}">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="Tosellba, aplikasi kasir untuk toko kelontong dan warung makan">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="{{ $seo['title'] }}">
+    <meta name="twitter:description" content="{{ $seo['description'] }}">
+    <meta name="twitter:image" content="{{ asset('images/og-tosellba.jpg') }}">
+    <link rel="canonical" href="{{ url('/') }}">
+    @include('partials.font')
 @endpush
 
 <div class="min-h-screen flex flex-col overflow-x-hidden bg-canvas font-display text-forest-900">
@@ -26,7 +38,7 @@
     <style>
         /* Hero: hijau tua yang memudar ke canvas di bawah */
         .hero-bg {
-            background: linear-gradient(180deg, #0c2629 0%, #12353a 38%, #3a5f63 70%, #f5f6f2 100%);
+            background: #0c2629;
         }
 
         /* Grid garis halus di hero, memudar ke bawah */
@@ -167,6 +179,9 @@
         .foot-link::after { content: ''; position: absolute; left: 0; right: 0; bottom: -2px; height: 1px; background: #cdf065; transform: scaleX(0); transform-origin: left; transition: transform .3s cubic-bezier(.22,1,.36,1); }
         .foot-link:hover { color: #cdf065; }
         .foot-link:hover::after { transform: scaleX(1); }
+        /* Tanpa efek hias: kartu tidak miring mengikuti kursor, tidak ada kilau, sorotan, atau garis kisi */
+        .grid-lines, .spotlight, [data-tilt] > .glare, .shine::after { display: none !important; }
+        [data-tilt], .reveal.is-visible[data-tilt], [data-magnetic] { transform: none !important; }
         .foot-mark { background: linear-gradient(180deg, rgba(205,240,101,.22), rgba(205,240,101,0) 85%); -webkit-background-clip: text; background-clip: text; color: transparent; }
         @media (prefers-reduced-motion: reduce) {
             .price-beam::before, .shine::after, .reveal.is-visible .pl-item { animation: none; }
@@ -357,8 +372,8 @@
         $check = '<path d="M5 12l4 4L19 6" stroke-linecap="round" stroke-linejoin="round"/>';
         $arrow = '<path d="M5 12h14M13 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/>';
         // Label jenis usaha di kartu fitur (section Bedanya & Fitur)
-        $bizTag = fn ($for) => collect($for)->map(fn ($f) => '<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full '.($f === 'warung' ? 'bg-amber-100 text-amber-800' : 'bg-sky-100 text-sky-800').'">'.ucfirst($f).'</span>')->implode('');
-        $bizTagDark = fn ($for) => collect($for)->map(fn ($f) => '<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white/10 text-white/70">'.ucfirst($f).'</span>')->implode('');
+        $bizTag = fn ($for) => collect($for)->map(fn ($f) => '<span class="text-[10px] font-semibold px-2 py-0.5 rounded-lg '.($f === 'warung' ? 'bg-amber-100 text-amber-800' : 'bg-sky-100 text-sky-800').'">'.ucfirst($f).'</span>')->implode('');
+        $bizTagDark = fn ($for) => collect($for)->map(fn ($f) => '<span class="text-[10px] font-semibold px-2 py-0.5 rounded-lg bg-white/10 text-white/70">'.ucfirst($f).'</span>')->implode('');
     @endphp
 
     <div id="scroll-progress" class="fixed top-0 inset-x-0 h-[3px] z-50 bg-zest"></div>
@@ -373,6 +388,10 @@
             'harga'      => 'Harga',
             'tanya'      => 'Tanya Jawab',
         ];
+        // Semua FAQ disembunyikan dari panel: bagiannya tidak ada, jadi menunya juga tidak
+        if ($faqs->isEmpty()) {
+            unset($navLinks['tanya']);
+        }
     @endphp
     <header x-data="landingHeader(@js(array_keys($navLinks)))"
             @scroll.window.throttle.50ms="onScroll()"
@@ -381,14 +400,14 @@
             class="fixed top-0 inset-x-0 z-40 px-3 sm:px-5 transition-[padding] duration-300"
             :class="scrolled ? 'pt-2' : 'pt-3 sm:pt-5'">
         <div class="relative max-w-6xl mx-auto" @click.outside="open = false">
-            <div class="flex items-center justify-between gap-3 rounded-full border pl-2 pr-2 transition-all duration-300"
+            <div class="flex items-center justify-between gap-3 rounded-xl border pl-2 pr-2 transition-all duration-300"
                  :class="scrolled || open
-                    ? 'h-[60px] bg-forest-950/80 border-white/10 backdrop-blur-xl shadow-2xl shadow-black/25'
-                    : 'h-[68px] bg-white/[0.04] border-white/10 backdrop-blur-md'">
+                    ? 'h-[60px] bg-forest-950 border-white/10'
+                    : 'h-[64px] bg-forest-900 border-transparent'">
 
                 {{-- Logo --}}
                 <a href="/" class="group flex items-center gap-2.5 pl-1 text-white" aria-label="Tosellba">
-                    <span class="relative w-10 h-10 rounded-full bg-zest text-forest-900 flex items-center justify-center shadow-lg shadow-zest/20 transition-transform duration-300 group-hover:rotate-[-8deg]">
+                    <span class="relative w-10 h-10 rounded-full bg-zest text-forest-900 flex items-center justify-center transition-transform duration-300 group-hover:rotate-[-8deg]">
                         <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">
                             <path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/>
                         </svg>
@@ -399,14 +418,14 @@
                 {{-- Nav desktop dengan penanda section aktif --}}
                 <nav x-ref="nav" class="relative hidden lg:flex items-center gap-0.5 text-[14px] font-medium">
                     {{-- Satu sorotan untuk semua menu: bergeser & melebar ke menu aktif (lihat movePill) --}}
-                    <span aria-hidden="true" class="nav-pill absolute left-0 inset-y-0 rounded-full bg-white/10 pointer-events-none opacity-0"
+                    <span aria-hidden="true" class="nav-pill absolute left-0 inset-y-1.5 rounded-lg bg-white/10 pointer-events-none opacity-0"
                           :class="{ 'is-on': pill.on, 'is-gliding': pill.glide }"
                           :style="{ width: pill.w + 'px', transform: `translateX(${pill.x}px)` }">
                         <span class="absolute left-1/2 -translate-x-1/2 bottom-[3px] h-1 w-1 rounded-full bg-zest"></span>
                     </span>
                     @foreach($navLinks as $id => $label)
                         <a href="#{{ $id }}"
-                           class="relative px-4 py-2 rounded-full transition-colors duration-300"
+                           class="relative px-4 py-2 rounded-lg transition-colors duration-300"
                            :class="active === '{{ $id }}' ? 'text-white' : 'text-white/65 hover:text-white'"
                            :aria-current="active === '{{ $id }}' ? 'true' : null">{{ $label }}</a>
                     @endforeach
@@ -415,19 +434,13 @@
                 {{-- Aksi --}}
                 <div class="flex items-center gap-1.5">
                     @auth
-                        <a href="{{ route('dashboard') }}" class="group tap h-11 pl-5 pr-1.5 rounded-full bg-zest hover:bg-zest-hover text-forest-900 text-sm font-semibold gap-3 transition">
-                            Buka Toko
-                            <span class="w-8 h-8 rounded-full bg-forest-900 text-zest flex items-center justify-center">
-                                <svg class="w-3.5 h-3.5 -rotate-45 group-hover:rotate-0 transition-transform duration-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6">{!! $arrow !!}</svg>
-                            </span>
+                        <a href="{{ route('dashboard') }}" class="group tap h-11 px-5 rounded-lg bg-zest hover:bg-zest-hover text-forest-900 text-sm font-semibold gap-3 transition">
+                            Buka aplikasi
                         </a>
                     @else
-                        <a href="{{ route('login') }}" class="hidden sm:inline-flex items-center tap h-11 px-4 rounded-full text-sm font-medium text-white/80 hover:text-white hover:bg-white/10 transition">Masuk</a>
-                        <a href="{{ route('register') }}" class="group tap h-11 pl-5 pr-1.5 rounded-full bg-zest hover:bg-zest-hover text-forest-900 text-sm font-semibold gap-3 transition">
+                        <a href="{{ route('login') }}" class="hidden sm:inline-flex items-center tap h-11 px-4 rounded-lg text-sm font-medium text-white/80 hover:text-white hover:bg-white/10 transition">Masuk</a>
+                        <a href="{{ route('register') }}" class="group tap h-11 px-5 max-[400px]:px-4 whitespace-nowrap rounded-lg bg-zest hover:bg-zest-hover text-forest-900 text-sm font-semibold gap-3 transition">
                             Daftar Gratis
-                            <span class="w-8 h-8 rounded-full bg-forest-900 text-zest flex items-center justify-center">
-                                <svg class="w-3.5 h-3.5 -rotate-45 group-hover:rotate-0 transition-transform duration-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6">{!! $arrow !!}</svg>
-                            </span>
                         </a>
                     @endauth
 
@@ -451,7 +464,7 @@
                  x-transition:leave="transition ease-in duration-150"
                  x-transition:leave-start="opacity-100"
                  x-transition:leave-end="opacity-0 -translate-y-2"
-                 class="lg:hidden absolute inset-x-0 top-full mt-2 rounded-[28px] bg-forest-950/95 border border-white/10 backdrop-blur-xl shadow-2xl shadow-black/30 p-2 origin-top">
+                 class="lg:hidden absolute inset-x-0 top-full mt-2 rounded-2xl bg-forest-950/95 border border-white/10 shadow-2xl p-2 origin-top">
                 @foreach($navLinks as $id => $label)
                     <a href="#{{ $id }}" @click="open = false"
                        class="flex items-center justify-between px-4 py-3.5 rounded-2xl text-[15px] font-medium transition-colors"
@@ -476,8 +489,6 @@
             <div class="absolute inset-0 overflow-hidden pointer-events-none"><div class="aurora"></div></div>
             <div class="absolute inset-0 grid-lines"></div>
             <div class="spotlight"></div>
-            <div class="absolute -top-32 left-1/3 w-[28rem] h-[28rem] rounded-full bg-zest/10 blur-3xl blob-a"></div>
-            <div class="absolute top-40 -right-24 w-96 h-96 rounded-full bg-forest-600/40 blur-3xl blob-b"></div>
 
             <div class="relative max-w-6xl mx-auto px-5 pt-32 md:pt-40">
                 <div class="md:grid md:grid-cols-[1.05fr_1fr] md:gap-10 md:items-center">
@@ -506,11 +517,8 @@
                         <div class="reveal reveal-3 mt-8 flex flex-wrap items-center gap-4">
                             <a href="{{ route('register') }}"
                                data-magnetic
-                               class="group tap h-[52px] pl-6 pr-1.5 rounded-full bg-zest hover:bg-zest-hover text-forest-900 font-semibold gap-4 shadow-xl shadow-zest/20 transition">
+                               class="group tap h-[52px] px-6 rounded-lg bg-zest hover:bg-zest-hover text-forest-900 font-semibold gap-4 transition">
                                 Coba Gratis {{ \App\Support\PlanLimits::trialDays() }} Hari
-                                <span class="w-10 h-10 rounded-full bg-forest-900 text-zest flex items-center justify-center">
-                                    <svg class="w-4 h-4 transition-transform group-hover:translate-x-0.5 -rotate-45 group-hover:rotate-0 duration-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">{!! $arrow !!}</svg>
-                                </span>
                             </a>
                             <a href="#cara-kerja" class="group flex items-center gap-3 text-sm font-medium text-white/85 hover:text-white transition">
                                 <span class="w-[52px] h-[52px] rounded-full bg-white text-forest-900 flex items-center justify-center group-hover:scale-105 transition-transform">
@@ -524,7 +532,7 @@
                         <div class="reveal reveal-4 mt-10 flex flex-wrap items-center gap-x-8 gap-y-5">
                             <div class="flex items-center gap-3">
                                 <span class="text-3xl font-bold">{{ \App\Support\PlanLimits::trialDays() }} hari</span>
-                                <span class="text-xs text-white/60 leading-snug">Coba gratis<br>semua fitur</span>
+                                <span class="text-xs text-white/60 leading-snug">Coba gratis<br>fitur berbayar</span>
                             </div>
                             <div class="hidden xs:block w-px h-12 bg-white/15"></div>
                             <div class="flex items-center gap-3">
@@ -538,8 +546,8 @@
                     <div class="reveal reveal-2 relative mt-16 md:mt-0 h-[520px] sm:h-[580px]" data-parallax="-0.08">
 
                         {{-- Phone belakang (dekoratif) --}}
-                        <div class="hidden sm:block absolute left-1/2 top-24 translate-x-[-4%] rotate-[16deg] w-[230px] rounded-[40px] bg-[#0a0f10] p-2.5 shadow-2xl shadow-black/40 ring-1 ring-white/10" aria-hidden="true">
-                            <div class="rounded-[32px] bg-forest-800 h-[460px] overflow-hidden p-4 pt-10">
+                        <div class="hidden sm:block absolute left-1/2 top-24 translate-x-[-4%] rotate-[16deg] w-[230px] rounded-[40px] bg-[#0a0f10] p-2.5 shadow-2xl ring-1 ring-white/10" aria-hidden="true">
+                            <div class="rounded-3xl bg-forest-800 h-[460px] overflow-hidden p-4 pt-10">
                                 <div class="text-[10px] text-white/50">Laporan · Minggu Ini</div>
                                 <div class="text-white text-lg font-bold mt-0.5">Rp 8.420.000</div>
                                 <div class="mt-4 flex items-end gap-1.5 h-20">
@@ -560,18 +568,18 @@
                         {{-- Phone depan (hidup) --}}
                         <div x-data="phoneCycle()" x-init="start()"
                              class="absolute left-1/2 -translate-x-1/2 sm:-translate-x-[78%] top-0 sm:rotate-[8deg] z-10 w-[258px]">
-                            <div class="relative rounded-[44px] bg-[#0a0f10] p-2.5 shadow-2xl shadow-black/50 ring-1 ring-white/10">
+                            <div class="relative rounded-[44px] bg-[#0a0f10] p-2.5 shadow-2xl ring-1 ring-white/10">
                                 <div class="absolute top-4 left-1/2 -translate-x-1/2 w-20 h-5 bg-[#0a0f10] rounded-full z-10"></div>
 
                                 <div class="rounded-[36px] bg-white overflow-hidden h-[500px] flex flex-col">
                                     {{-- Header lime --}}
-                                    <div class="bg-zest px-4 pt-10 pb-5 rounded-b-[28px]">
+                                    <div class="bg-zest px-4 pt-10 pb-5 rounded-b-2xl">
                                         <div class="flex items-center justify-between">
                                             <div class="flex items-center gap-2">
                                                 <div class="w-7 h-7 rounded-lg bg-forest-900 text-zest flex items-center justify-center text-[11px] font-bold">B</div>
                                                 <div class="text-[12px] font-bold text-forest-900 leading-tight">Toko Berkah</div>
                                             </div>
-                                            <span class="text-[9px] px-2 py-0.5 rounded-full bg-forest-900 text-zest font-semibold">Trial: 12h</span>
+                                            <span class="text-[9px] px-2 py-0.5 rounded-lg bg-forest-900 text-zest font-semibold">Trial: 12h</span>
                                         </div>
                                         <div class="mt-4 text-[10px] text-forest-900/60 font-medium" x-text="['Penjualan Hari Ini', 'Pesanan Warung', 'Total Minggu Ini'][state]"></div>
                                         <div class="text-[26px] font-extrabold text-forest-900 tracking-tight leading-tight"
@@ -608,8 +616,8 @@
                                             {{-- State 2: Kasir warung (F&B) --}}
                                             <div :class="state === 1 && 'is-active'">
                                                 <div class="flex gap-1.5">
-                                                    <span class="px-2 py-1 rounded-full bg-forest-900 text-white text-[9px] font-semibold">Makan di sini</span>
-                                                    <span class="px-2 py-1 rounded-full bg-canvas text-[9px] font-semibold text-forest-900/60">Meja 3</span>
+                                                    <span class="px-2 py-1 rounded-lg bg-forest-900 text-white text-[9px] font-semibold">Makan di sini</span>
+                                                    <span class="px-2 py-1 rounded-lg bg-canvas text-[9px] font-semibold text-forest-900/60">Meja 3</span>
                                                 </div>
                                                 <div class="mt-3 space-y-1.5">
                                                     @foreach([['Mie Ayam', '+ Level 3, Bakso', 'Rp 15.000'], ['Es Teh Manis', '', 'Rp 4.000'], ['Kerupuk', '', 'Rp 2.000']] as $c)
@@ -624,7 +632,7 @@
                                                 </div>
                                                 <div class="mt-3 grid grid-cols-[1fr_auto] gap-1.5">
                                                     <div class="h-9 rounded-full bg-forest-900 text-white text-[11px] font-semibold flex items-center justify-center">Uang pas</div>
-                                                    <div class="h-9 px-3 rounded-full bg-zest text-forest-900 text-[11px] font-bold flex items-center justify-center">QRIS</div>
+                                                    <div class="h-9 px-3 rounded-lg bg-zest text-forest-900 text-[11px] font-bold flex items-center justify-center">QRIS</div>
                                                 </div>
                                             </div>
 
@@ -663,7 +671,7 @@
                         </div>
 
                         {{-- Chip transaksi --}}
-                        <div class="floaty-a hidden sm:flex absolute left-0 lg:left-2 top-[46%] z-20 items-center gap-2.5 bg-white rounded-2xl shadow-2xl shadow-black/20 px-3.5 py-2.5">
+                        <div class="floaty-a hidden sm:flex absolute left-0 lg:left-2 top-[46%] z-20 items-center gap-2.5 bg-white rounded-2xl shadow-2xl px-3.5 py-2.5">
                             <div class="w-9 h-9 rounded-full bg-zest text-forest-900 flex items-center justify-center">
                                 <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6">{!! $check !!}</svg>
                             </div>
@@ -674,37 +682,36 @@
                         </div>
 
                         {{-- Kartu lime kanan bawah --}}
-                        <div class="floaty-b absolute right-0 sm:right-4 bottom-10 z-20 rounded-3xl bg-zest text-forest-900 px-6 py-5 shadow-2xl shadow-black/25 text-center">
+                        <div class="floaty-b absolute right-0 sm:right-4 bottom-10 z-20 rounded-3xl bg-zest text-forest-900 px-6 py-5 shadow-2xl text-center">
                             <div class="text-[34px] font-extrabold leading-none">{{ \App\Support\PlanLimits::trialDays() }}<span class="text-xl"> hari</span></div>
-                            <div class="mt-1.5 text-[11px] font-medium">Coba gratis<br>semua fitur</div>
+                            <div class="mt-1.5 text-[11px] font-medium">Coba gratis<br>fitur berbayar</div>
                         </div>
                     </div>
                 </div>
 
                 {{-- Strip highlight (setengah di atas gradient) --}}
                 <div class="relative mt-14 md:mt-6 pb-16 grid lg:grid-cols-[300px_1fr] gap-4">
-                    <a href="#cara-kerja" class="reveal group relative overflow-hidden rounded-[28px] bg-forest-700 p-6 min-h-[180px] flex flex-col justify-end text-white">
+                    <a href="#cara-kerja" class="reveal group relative overflow-hidden rounded-2xl bg-forest-700 p-6 min-h-[180px] flex flex-col justify-end text-white">
                         <div class="absolute inset-0 dot-pattern"></div>
-                        <div class="absolute -top-10 -right-10 w-40 h-40 rounded-full bg-zest/25 blur-2xl group-hover:bg-zest/40 transition"></div>
-                        <div class="absolute top-6 left-6 w-11 h-11 rounded-2xl bg-white/10 backdrop-blur flex items-center justify-center">
+                        <div class="absolute top-6 left-6 w-11 h-11 rounded-2xl bg-white/10 flex items-center justify-center">
                             <x-icon name="clock" class="w-5 h-5 text-zest" stroke="2" />
                         </div>
                         <div class="relative">
                             <div class="text-lg font-bold">Bagaimana caranya?</div>
                             <div class="mt-1 text-xs text-white/70 flex items-center gap-1.5 group-hover:text-zest transition">
-                                Kurang dari 5 menit sampai jualan
+                                Daftar, isi barang, langsung jualan
                                 <svg class="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">{!! $arrow !!}</svg>
                             </div>
                         </div>
                     </a>
 
-                    <div class="reveal reveal-1 rounded-[28px] bg-forest-900 p-3 grid sm:grid-cols-3 gap-2 shadow-2xl shadow-forest-900/20">
+                    <div class="reveal reveal-1 rounded-2xl bg-forest-900 p-3 grid sm:grid-cols-3 gap-2 shadow-2xl">
                         @foreach([
                             ['cart', 'Kasir Cepat', 'Scan barcode di toko, tap menu di warung. Struk langsung jadi.'],
                             ['package', 'Stok & Menu Rapi', 'Stok barang turun sendiri; menu warung lengkap dengan topping & level.'],
                             ['chart', 'Untung Jelas', 'Penjualan & estimasi untung harian, sekali lihat.'],
                         ] as $i => $h)
-                            <div class="rounded-[22px] p-5 transition-colors hover:bg-white/5 {{ $i === 0 ? 'bg-white/5' : '' }} {{ $i > 0 ? 'sm:border-l sm:border-white/5 sm:rounded-l-none' : '' }}">
+                            <div class="rounded-2xl p-5 transition-colors hover:bg-white/5 {{ $i === 0 ? 'bg-white/5' : '' }} {{ $i > 0 ? 'sm:border-l sm:border-white/5 sm:rounded-l-none' : '' }}">
                                 <div class="w-11 h-11 rounded-full bg-zest text-forest-900 flex items-center justify-center">
                                     <x-icon :name="$h[0]" class="w-[22px] h-[22px]" />
                                 </div>
@@ -724,7 +731,7 @@
             <div class="marquee-track flex w-max gap-3">
                 @for($r = 0; $r < 2; $r++)
                     @foreach([['store', 'Toko Madura'], ['soup', 'Seblak prasmanan'], ['package', 'Toko sembako'], ['utensils', 'Mie ayam & bakso'], ['flame', 'Ayam geprek'], ['stores', 'Warung kelontong'], ['receipt', 'Kedai kopi'], ['cart', 'Minimarket kecil']] as [$ic, $label])
-                        <span class="shrink-0 inline-flex items-center gap-2.5 h-12 px-5 rounded-full bg-white border border-forest-900/5 text-[15px] font-semibold text-forest-900/70" @if($r) aria-hidden="true" @endif>
+                        <span class="shrink-0 inline-flex items-center gap-2.5 h-12 px-5 rounded-lg bg-white border border-forest-900/5 text-[15px] font-semibold text-forest-900/70" @if($r) aria-hidden="true" @endif>
                             <x-icon :name="$ic" class="w-5 h-5 text-forest-700" />
                             {{ $label }}
                         </span>
@@ -737,14 +744,14 @@
         <section id="untuk-siapa" class="px-5 pt-20 md:pt-24">
             <div class="max-w-6xl mx-auto">
                 <div class="text-center max-w-2xl mx-auto">
-                    <span class="reveal inline-flex text-xs font-semibold text-forest-800 bg-zest-soft border border-zest px-3.5 py-1.5 rounded-full">Untuk Siapa</span>
+                    <span class="reveal block text-[13px] font-semibold text-forest-700">Untuk Siapa</span>
                     <h2 class="reveal reveal-1 mt-5 text-[30px] md:text-[42px] font-bold leading-[1.1] tracking-[-0.02em]">Satu aplikasi, dua jenis usaha</h2>
                     <p class="reveal reveal-2 mt-4 text-forest-900/60">Pilih saat daftar. Menu, istilah, dan alur kasir menyesuaikan usaha Anda.</p>
                 </div>
 
                 <div class="mt-12 grid lg:grid-cols-2 gap-5">
                     {{-- Toko --}}
-                    <div data-tilt class="relative reveal reveal-1 rounded-[32px] bg-white border border-forest-900/5 p-6 md:p-8 flex flex-col">
+                    <div data-tilt class="relative reveal reveal-1 rounded-3xl bg-white border border-forest-900/5 p-6 md:p-8 flex flex-col">
                         <span class="glare"></span>
                         <div class="flex items-center gap-4">
                             <span class="w-14 h-14 rounded-2xl bg-sky-100 text-sky-800 flex items-center justify-center">
@@ -787,7 +794,7 @@
                             @endforeach
                         </ul>
 
-                        <a href="{{ route('register', ['usaha' => 'retail']) }}" class="group tap mt-8 h-12 pl-6 pr-1.5 rounded-full bg-forest-900 hover:bg-forest-800 text-white text-sm font-semibold justify-between gap-3 transition">
+                        <a href="{{ route('register', ['usaha' => 'retail']) }}" class="group tap mt-8 h-12 pl-6 pr-1.5 rounded-lg bg-forest-900 hover:bg-forest-800 text-white text-sm font-semibold justify-between gap-3 transition">
                             Daftar sebagai Toko
                             <span class="w-9 h-9 rounded-full bg-zest text-forest-900 flex items-center justify-center">
                                 <svg class="w-4 h-4 -rotate-45 group-hover:rotate-0 transition-transform duration-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">{!! $arrow !!}</svg>
@@ -796,10 +803,9 @@
                     </div>
 
                     {{-- Warung --}}
-                    <div data-tilt class="reveal reveal-2 relative overflow-hidden rounded-[32px] bg-forest-900 text-white p-6 md:p-8 flex flex-col">
+                    <div data-tilt class="reveal reveal-2 relative overflow-hidden rounded-3xl bg-forest-900 text-white p-6 md:p-8 flex flex-col">
                         <span class="glare"></span>
                         <div class="absolute inset-0 dot-pattern opacity-60"></div>
-                        <div class="absolute -top-20 -right-20 w-64 h-64 rounded-full bg-zest/15 blur-3xl"></div>
 
                         <div class="relative flex items-center gap-4">
                             <span class="w-14 h-14 rounded-2xl bg-zest text-forest-900 flex items-center justify-center">
@@ -815,7 +821,7 @@
                         <div class="relative mt-6 rounded-2xl bg-white/5 border border-white/10 p-4">
                             <div class="flex items-center justify-between text-[11px] font-semibold text-white/50">
                                 <span>Pesanan · Meja 3</span>
-                                <span class="px-2 py-0.5 rounded-full bg-amber-400 text-forest-900">Mangkuk 1</span>
+                                <span class="px-2 py-0.5 rounded-lg bg-amber-400 text-forest-900">Mangkuk 1</span>
                             </div>
                             <div class="mt-2 space-y-1.5">
                                 @foreach([['Racikan Seblak', 'Level 3 · Kuah kental', 'Rp 5.000'], ['Bakso Ikan × 2', '', 'Rp 4.000'], ['Kerupuk Mawar × 3', '', 'Rp 3.000']] as [$n, $sub, $p])
@@ -841,7 +847,7 @@
                             @endforeach
                         </ul>
 
-                        <a href="{{ route('register', ['usaha' => 'fnb']) }}" class="relative group tap mt-8 h-12 pl-6 pr-1.5 rounded-full bg-zest hover:bg-zest-hover text-forest-900 text-sm font-semibold justify-between gap-3 transition">
+                        <a href="{{ route('register', ['usaha' => 'fnb']) }}" class="relative group tap mt-8 h-12 pl-6 pr-1.5 rounded-lg bg-zest hover:bg-zest-hover text-forest-900 text-sm font-semibold justify-between gap-3 transition">
                             Daftar sebagai Warung
                             <span class="w-9 h-9 rounded-full bg-forest-900 text-zest flex items-center justify-center">
                                 <svg class="w-4 h-4 -rotate-45 group-hover:rotate-0 transition-transform duration-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">{!! $arrow !!}</svg>
@@ -858,12 +864,11 @@
 
                 {{-- Visual: buku tulis vs Tosellba --}}
                 <div class="reveal relative">
-                    <div class="relative overflow-hidden rounded-[32px] bg-forest-900 aspect-[5/4] p-8">
+                    <div class="relative overflow-hidden rounded-3xl bg-forest-900 aspect-[5/4] p-8">
                         <div class="absolute inset-0 dot-pattern"></div>
-                        <div class="absolute -bottom-16 -left-16 w-64 h-64 rounded-full bg-zest/20 blur-3xl"></div>
 
                         {{-- Halaman buku tulis --}}
-                        <div class="absolute left-[8%] top-[12%] w-[52%] rotate-[-6deg] rounded-2xl bg-[#fbf8ef] p-5 shadow-2xl shadow-black/30"
+                        <div class="absolute left-[8%] top-[12%] w-[52%] rotate-[-6deg] rounded-2xl bg-[#fbf8ef] p-5 shadow-2xl"
                              style="background-image: repeating-linear-gradient(180deg, transparent 0 22px, rgba(37,99,235,.12) 22px 23px);">
                             <div class="text-[11px] font-semibold text-forest-900/70">Catatan 14/10</div>
                             <div class="mt-3 space-y-[7px] text-[12px] text-forest-900/70 italic">
@@ -875,10 +880,10 @@
                         </div>
 
                         {{-- Kartu Tosellba --}}
-                        <div class="absolute right-[7%] bottom-[10%] w-[54%] rotate-[4deg] rounded-2xl bg-white p-5 shadow-2xl shadow-black/30">
+                        <div class="absolute right-[7%] bottom-[10%] w-[54%] rotate-[4deg] rounded-2xl bg-white p-5 shadow-2xl">
                             <div class="flex items-center justify-between">
                                 <div class="text-[11px] font-bold">Stok hari ini</div>
-                                <span class="text-[9px] px-2 py-0.5 rounded-full bg-zest text-forest-900 font-bold">Otomatis</span>
+                                <span class="text-[9px] px-2 py-0.5 rounded-lg bg-zest text-forest-900 font-bold">Otomatis</span>
                             </div>
                             <div class="mt-3 space-y-2 text-[11px]">
                                 @foreach([['Indomie Goreng', '48 pcs'], ['Kopi Kapal Api', '22 pcs'], ['Gula 1kg', '3 pcs']] as $st)
@@ -894,16 +899,11 @@
                             </div>
                         </div>
                     </div>
-
-                    <div class="hidden sm:flex absolute -bottom-6 -right-4 md:-right-6 items-center gap-3 rounded-2xl bg-zest px-5 py-4 shadow-xl">
-                        <div class="text-2xl font-extrabold">&lt;1</div>
-                        <div class="text-[11px] font-semibold leading-tight">menit<br>setup toko</div>
-                    </div>
                 </div>
 
                 {{-- Teks --}}
                 <div>
-                    <span class="reveal inline-flex text-xs font-semibold text-forest-800 bg-zest-soft border border-zest px-3.5 py-1.5 rounded-full">Masalah yang biasa</span>
+                    <span class="reveal block text-[13px] font-semibold text-forest-700">Masalah yang biasa</span>
                     <h2 class="reveal reveal-1 mt-5 text-[30px] md:text-[42px] font-bold leading-[1.1] tracking-[-0.02em]">
                         Buku catatan usaha bocor di mana-mana?
                     </h2>
@@ -927,26 +927,26 @@
                         @endforeach
                     </div>
 
-                    <div class="reveal reveal-5 mt-9 rounded-full bg-forest-900 p-1.5 pl-5 flex items-center justify-between gap-3">
+                    <div class="reveal reveal-5 mt-9 rounded-lg bg-forest-900 p-1.5 pl-5 flex items-center justify-between gap-3">
                         <div class="flex items-center gap-2.5 text-[13px] text-white/85 leading-snug">
                             <span class="w-5 h-5 shrink-0 rounded-full bg-zest text-forest-900 flex items-center justify-center">
                                 <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2">{!! $check !!}</svg>
                             </span>
-                            Pindah dari buku tulis, cukup 5 menit.
+                            Pindah dari buku tulis, tanpa ribet.
                         </div>
-                        <a href="{{ route('register') }}" class="tap h-10 px-5 shrink-0 rounded-full bg-zest hover:bg-zest-hover text-forest-900 text-sm font-semibold transition">Coba Gratis</a>
+                        <a href="{{ route('register') }}" class="tap h-10 px-5 shrink-0 rounded-lg bg-zest hover:bg-zest-hover text-forest-900 text-sm font-semibold transition">Coba Gratis</a>
                     </div>
                 </div>
             </div>
         </section>
 
         {{-- ===== BEDANYA: hal yang jarang ada di aplikasi kasir lain ===== --}}
-        @php $bedaPrice = \App\Support\PlanLimits::pricing('lengkap')['price']; @endphp
+        @php $beda = \App\Support\PlanLimits::pricing('lengkap'); $bedaPrice = $beda['price']; @endphp
         <section id="beda" class="relative scroll-mt-24 px-5 pb-20 md:pb-24">
             <div class="max-w-6xl mx-auto">
                 <div class="md:flex md:items-end md:justify-between gap-10">
                     <div class="max-w-2xl">
-                        <span class="reveal inline-flex text-xs font-semibold text-forest-800 bg-zest-soft border border-zest px-3.5 py-1.5 rounded-full">Bedanya Tosellba</span>
+                        <span class="reveal block text-[13px] font-semibold text-forest-700">Bedanya Tosellba</span>
                         <h2 class="reveal reveal-1 mt-5 text-[30px] md:text-[42px] font-bold leading-[1.1] tracking-[-0.02em]">Dibuat untuk warung &amp; toko kecil, bukan restoran besar</h2>
                     </div>
                     <p class="reveal reveal-2 mt-4 md:mt-0 max-w-sm text-forest-900/60 leading-relaxed">Tosellba dimulai dari warung seblak dan toko kelontong. Yang diutamakan: hal yang sehari-hari bikin repot di sana.</p>
@@ -955,19 +955,18 @@
                 <div class="mt-12 grid md:grid-cols-2 gap-4">
 
                     {{-- 1. Offline --}}
-                    <div data-tilt class="reveal fx-card relative overflow-hidden rounded-[28px] bg-forest-900 text-white p-6 md:p-8 flex flex-col">
+                    <div data-tilt class="reveal fx-card relative overflow-hidden rounded-2xl bg-forest-900 text-white p-6 md:p-8 flex flex-col">
                         <span class="glare"></span>
                         <div aria-hidden="true" class="absolute inset-0 dot-pattern opacity-40 pointer-events-none"></div>
-                        <div aria-hidden="true" class="absolute -top-24 -right-16 w-72 h-72 rounded-full bg-zest/15 blur-3xl pointer-events-none"></div>
                         <div class="relative flex items-start justify-between gap-3">
                             <span class="w-12 h-12 rounded-2xl bg-zest text-forest-900 flex items-center justify-center"><x-icon name="wifi-off" class="w-6 h-6" /></span>
-                            <div class="flex gap-1">{!! $bizTagDark(['warung']) !!}</div>
+                            <div class="flex gap-1">{!! $bizTagDark(['toko', 'warung']) !!}</div>
                         </div>
                         <h3 class="relative mt-5 text-[22px] font-bold tracking-[-0.01em]">Internet putus, tetap jualan</h3>
-                        <p class="relative mt-1.5 text-[14px] text-white/60 leading-relaxed">Sinyal hilang di jam ramai? Kasir tetap jalan. Transaksi disimpan di HP lalu terkirim sendiri saat internet kembali, tanpa tercatat dua kali.</p>
+                        <p class="relative mt-1.5 text-[14px] text-white/60 leading-relaxed">Sinyal hilang di jam ramai? Kasir tetap jalan, di toko berganti ke kasir darurat. Transaksi disimpan di HP lalu terkirim sendiri saat internet kembali, tanpa tercatat dua kali.</p>
                         <div class="relative mt-6 rounded-2xl bg-white/[0.06] border border-white/10 p-4">
                             <div class="flex items-center justify-between text-[12px]">
-                                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-400/15 text-amber-300 font-semibold"><span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span> Offline</span>
+                                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-400/15 text-amber-300 font-semibold"><span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span> Offline</span>
                                 <span class="text-white/45">2 belum terkirim</span>
                             </div>
                             <div class="mt-3 space-y-2 text-[13px]">
@@ -976,7 +975,7 @@
                                         <span class="min-w-0 truncate"><b class="tabular-nums text-white/50 font-semibold mr-1.5">{{ $t }}</b>{{ $item }}</span>
                                         <span class="shrink-0 flex items-center gap-2">
                                             <b>{{ $amt }}</b>
-                                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full {{ $sent ? 'bg-zest text-forest-900' : 'bg-white/10 text-white/70' }}">{{ $sent ? 'Terkirim' : 'Di HP' }}</span>
+                                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-lg {{ $sent ? 'bg-zest text-forest-900' : 'bg-white/10 text-white/70' }}">{{ $sent ? 'Terkirim' : 'Di HP' }}</span>
                                         </span>
                                     </div>
                                 @endforeach
@@ -985,7 +984,7 @@
                     </div>
 
                     {{-- 2. Kenali barang dari kamera --}}
-                    <div data-tilt class="reveal reveal-1 fx-card relative overflow-hidden rounded-[28px] bg-white border border-forest-900/5 p-6 md:p-8 flex flex-col">
+                    <div data-tilt class="reveal reveal-1 fx-card relative overflow-hidden rounded-2xl bg-white border border-forest-900/5 p-6 md:p-8 flex flex-col">
                         <span class="glare"></span>
                         <div class="flex items-start justify-between gap-3">
                             <span class="w-12 h-12 rounded-2xl bg-canvas text-forest-800 flex items-center justify-center"><x-icon name="camera" class="w-6 h-6" /></span>
@@ -999,7 +998,7 @@
                                 @foreach(['top-2 left-2 border-t-2 border-l-2 rounded-tl-lg', 'top-2 right-2 border-t-2 border-r-2 rounded-tr-lg', 'bottom-2 left-2 border-b-2 border-l-2 rounded-bl-lg', 'bottom-2 right-2 border-b-2 border-r-2 rounded-br-lg'] as $corner)
                                     <span class="absolute w-5 h-5 border-forest-900 {{ $corner }}"></span>
                                 @endforeach
-                                <span class="absolute inset-x-3 h-0.5 bg-zest shadow-[0_0_12px_2px_rgba(205,240,101,0.9)] scan-line"></span>
+                                <span class="absolute inset-x-3 h-0.5 bg-zest scan-line"></span>
                             </div>
                             <div class="min-w-0 flex-1 space-y-2">
                                 <div class="rounded-xl bg-canvas px-3 py-2 text-[13px] flex items-center justify-between gap-2">
@@ -1014,7 +1013,7 @@
                     </div>
 
                     {{-- 3. Prasmanan --}}
-                    <div data-tilt class="reveal fx-card relative overflow-hidden rounded-[28px] bg-white border border-forest-900/5 p-6 md:p-8 flex flex-col">
+                    <div data-tilt class="reveal fx-card relative overflow-hidden rounded-2xl bg-white border border-forest-900/5 p-6 md:p-8 flex flex-col">
                         <span class="glare"></span>
                         <div class="flex items-start justify-between gap-3">
                             <span class="w-12 h-12 rounded-2xl bg-canvas text-forest-800 flex items-center justify-center"><x-icon name="soup" class="w-6 h-6" /></span>
@@ -1024,8 +1023,8 @@
                         <p class="mt-1.5 text-[14px] text-forest-900/60 leading-relaxed">Tap topping yang diambil pembeli, pilih level dan kuah, total langsung keluar. Satu pesanan bisa beberapa mangkuk, dapur dapat rinciannya.</p>
                         <div class="mt-6 rounded-2xl bg-canvas p-4">
                             <div class="flex items-center gap-1.5 text-[11px] font-bold">
-                                <span class="px-2 py-0.5 rounded-full bg-amber-400 text-forest-900">Mangkuk 1</span>
-                                <span class="px-2 py-0.5 rounded-full bg-white text-forest-900/50">Mangkuk 2</span>
+                                <span class="px-2 py-0.5 rounded-lg bg-amber-400 text-forest-900">Mangkuk 1</span>
+                                <span class="px-2 py-0.5 rounded-lg bg-white text-forest-900/50">Mangkuk 2</span>
                                 <span class="ml-auto text-forest-900/50 font-semibold">Level 3 · Kuah</span>
                             </div>
                             <div class="mt-3 grid grid-cols-3 gap-2">
@@ -1043,19 +1042,24 @@
                     </div>
 
                     {{-- 4. Satu harga --}}
-                    <div data-tilt class="reveal reveal-1 fx-card relative overflow-hidden rounded-[28px] bg-zest p-6 md:p-8 flex flex-col">
+                    <div data-tilt class="reveal reveal-1 fx-card relative overflow-hidden rounded-2xl bg-zest p-6 md:p-8 flex flex-col">
                         <span class="glare"></span>
                         <div class="flex items-start justify-between gap-3">
                             <span class="w-12 h-12 rounded-2xl bg-forest-900 text-zest flex items-center justify-center"><x-icon name="layers" class="w-6 h-6" /></span>
                             <div class="flex gap-1">{!! $bizTag(['toko', 'warung']) !!}</div>
                         </div>
                         <h3 class="mt-5 text-[22px] font-bold tracking-[-0.01em]">Semua fitur, satu harga</h3>
-                        <p class="mt-1.5 text-[14px] text-forest-900/70 leading-relaxed">Tidak ada paket bertingkat atau biaya tambahan per fitur. Trial habis pun kasir tetap jalan di Paket Gratis, bukan dikunci.</p>
+                        <p class="mt-1.5 text-[14px] text-forest-900/70 leading-relaxed">Tidak ada paket bertingkat atau biaya tambahan per fitur. Trial habis pun kasir tetap jalan di {{ \App\Support\PlanLimits::label('gratis') }}, bukan dikunci.</p>
                         <div class="mt-6 rounded-2xl bg-white/70 p-4">
-                            <div class="flex items-baseline gap-1.5">
-                                <span class="text-[30px] font-extrabold tracking-[-0.03em]">Rp {{ number_format($bedaPrice, 0, ',', '.') }}</span>
+                            {{-- flex-wrap: di HP sempit "/bulan per outlet" turun ke bawah, bukan memecah "Rp" dari angkanya --}}
+                            <div class="flex flex-wrap items-baseline gap-x-1.5">
+                                <span class="text-[30px] font-extrabold tracking-[-0.03em] whitespace-nowrap">Rp {{ number_format($bedaPrice, 0, ',', '.') }}</span>
                                 <span class="text-[13px] font-semibold text-forest-900/55">/bulan per outlet</span>
                             </div>
+                            {{-- Harga promo harus bilang sampai kapan, sama seperti di bagian Harga --}}
+                            @if($beda['discounted'] && ! empty($beda['until']))
+                                <p data-beda-promo class="mt-1 text-[12px] font-medium text-forest-900/60">{{ $beda['label'] }} s.d. {{ $beda['until']->translatedFormat('j M Y') }}. Harga normal Rp {{ number_format($beda['normal'], 0, ',', '.') }}.</p>
+                            @endif
                             <div class="mt-3 grid sm:grid-cols-2 gap-x-3 gap-y-1.5 text-[12px] font-semibold">
                                 @foreach(['Pesan dari meja (QR)', 'HPP menu otomatis', 'Harga ojol otomatis', 'Kasir tanpa batas'] as $inc)
                                     <span class="flex items-center gap-1.5">
@@ -1075,7 +1079,7 @@
                         ['qr', 'Pembeli tanpa aplikasi', 'Scan QR di meja, pesan dari HP sendiri.'],
                         ['users', 'Kasir baru langsung bisa', 'Tombol besar, istilah sehari-hari, ada panduan di layar.'],
                     ] as [$ic, $title, $desc])
-                        <div class="flex items-start gap-3.5 rounded-[20px] bg-white border border-forest-900/5 p-4">
+                        <div class="flex items-start gap-3.5 rounded-2xl bg-white border border-forest-900/5 p-4">
                             <span class="w-10 h-10 shrink-0 rounded-xl bg-canvas text-forest-800 flex items-center justify-center"><x-icon :name="$ic" class="w-5 h-5" /></span>
                             <span class="min-w-0">
                                 <span class="block font-bold text-[15px]">{{ $title }}</span>
@@ -1090,10 +1094,9 @@
         {{-- ===== ANGKA: panel gelap, sparkline tergambar & angka naik saat terlihat ===== --}}
         @php $sparks = ['2,20 14,15 26,17 38,9 50,11 62,3', '2,12 14,18 26,8 38,14 50,5 62,9', '2,21 14,19 26,14 38,15 50,8 62,4', '2,16 14,10 26,13 38,6 50,9 62,2']; @endphp
         <section class="px-5 pb-20 md:pb-24">
-            <div class="reveal max-w-6xl mx-auto relative overflow-hidden rounded-[32px] bg-forest-900 text-white" data-spotlight>
+            <div class="reveal max-w-6xl mx-auto relative overflow-hidden rounded-3xl bg-forest-900 text-white" data-spotlight>
                 <div class="spotlight"></div>
                 <div aria-hidden="true" class="absolute inset-0 dot-pattern opacity-50"></div>
-                <div aria-hidden="true" class="absolute -bottom-32 -left-20 w-96 h-96 rounded-full bg-forest-600/40 blur-3xl"></div>
                 <div class="relative grid grid-cols-2 md:grid-cols-4">
                     @foreach($stats as $i => $st)
                         <div class="st-cell group relative p-6 md:p-8 border-white/10 {{ $i % 2 === 0 ? 'border-r' : '' }} {{ $loop->last ? 'md:border-r-0' : 'md:border-r' }} {{ $i < 2 ? 'border-b md:border-b-0' : '' }}" style="--i: {{ $i }}">
@@ -1119,11 +1122,11 @@
             <div class="max-w-6xl mx-auto">
                 <div class="md:flex md:items-end md:justify-between gap-10">
                     <div class="max-w-xl">
-                        <span class="reveal inline-flex text-xs font-semibold text-forest-800 bg-zest-soft border border-zest px-3.5 py-1.5 rounded-full">Cara Kerja</span>
+                        <span class="reveal block text-[13px] font-semibold text-forest-700">Cara Kerja</span>
                         <h2 class="reveal reveal-1 mt-5 text-[30px] md:text-[42px] font-bold leading-[1.1] tracking-[-0.02em]">3 langkah, langsung jualan</h2>
                     </div>
                     <div class="reveal reveal-2 mt-5 md:mt-0 max-w-sm">
-                        <p class="text-forest-900/60 leading-relaxed">Dari daftar sampai transaksi pertama—rata-rata kurang dari 5 menit.</p>
+                        <p class="text-forest-900/60 leading-relaxed">Dari daftar sampai transaksi pertama.</p>
                     </div>
                 </div>
 
@@ -1135,7 +1138,7 @@
 
                     <div class="grid md:grid-cols-3 gap-6">
                         @foreach([
-                            ['01', 'Daftar gratis', 'Cuma butuh email & nomor HP. Tidak ada kartu kredit, tidak ada form panjang.'],
+                            ['01', 'Daftar gratis', 'Cukup isi nama, email, dan kata sandi. Tidak ada kartu kredit, tidak ada form panjang.'],
                             ['02', 'Pilih jenis usaha', 'Toko atau warung makan. Toko bisa import barang dari Excel; warung bisa atur level pedas & topping.'],
                             ['03', 'Mulai jualan', 'Buka menu Jual: scan barang atau tap menu, terima bayar, kirim struk. Selesai.'],
                         ] as $i => $step)
@@ -1148,14 +1151,13 @@
                                 <div class="md:flex md:justify-center shrink-0">
                                     <span class="ck-dot relative z-10 w-12 h-12 rounded-full bg-white border-[3px] border-forest-900/10 text-forest-900/40 flex items-center justify-center text-sm font-extrabold tabular-nums" style="--i: {{ $i }}">{{ $step[0] }}</span>
                                 </div>
-                                <div class="lift group flex-1 min-w-0 md:mt-6 rounded-[28px] bg-canvas p-2">
-                                    <div class="relative overflow-hidden rounded-[22px] bg-forest-900 h-48 flex items-center justify-center">
+                                <div class="lift group flex-1 min-w-0 md:mt-6 rounded-2xl bg-canvas p-2">
+                                    <div class="relative overflow-hidden rounded-2xl bg-forest-900 h-48 flex items-center justify-center">
                                         <div class="absolute inset-0 dot-pattern opacity-70"></div>
-                                        <div class="absolute -top-12 -right-12 w-40 h-40 rounded-full bg-zest/15 blur-2xl group-hover:bg-zest/30 transition"></div>
 
                                         @if($i === 0)
                                             {{-- Form daftar terisi sendiri --}}
-                                            <div class="ck-loop relative w-[78%] max-w-[230px] rounded-2xl bg-white p-3 text-[10px] shadow-xl shadow-black/20">
+                                            <div class="ck-loop relative w-[78%] max-w-[230px] rounded-2xl bg-white p-3 text-[10px] shadow-xl">
                                                 <div class="font-semibold text-forest-900/50">Email</div>
                                                 <div class="mt-1 h-7 rounded-lg bg-canvas px-2 flex items-center font-mono text-[11px] text-forest-900"><span class="ck-type ck-type-1">warung@bunda.id</span></div>
                                                 <div class="mt-2 font-semibold text-forest-900/50">No. HP</div>
@@ -1193,7 +1195,7 @@
                                                 <svg class="absolute top-0 w-16 h-16 p-[18px] text-zest" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path class="ck-tick" d="M5 12l4 4L19 6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="22"/></svg>
                                                 <div class="ck-amount mt-2.5 text-white font-extrabold text-[18px] leading-none">Rp 25.000</div>
                                                 <div class="ck-amount mt-1 text-[11px] text-white/50">Transaksi pertama · Lunas</div>
-                                                <div class="ck-chip mt-3 inline-flex items-center gap-1.5 rounded-full bg-white/10 border border-white/10 px-2.5 py-1 text-[10px] font-semibold text-white/80">
+                                                <div class="ck-chip mt-3 inline-flex items-center gap-1.5 rounded-lg bg-white/10 border border-white/10 px-2.5 py-1 text-[10px] font-semibold text-white/80">
                                                     <x-icon name="message" class="w-3.5 h-3.5 text-zest" /> Struk terkirim ke WhatsApp
                                                 </div>
                                             </div>
@@ -1213,16 +1215,15 @@
 
         {{-- ===== FITUR: bento hidup + daftar lengkap ===== --}}
         <section id="fitur" class="relative px-5 py-20 md:py-24 overflow-hidden">
-            <div aria-hidden="true" class="pointer-events-none absolute -top-40 left-1/2 -translate-x-1/2 w-[900px] h-[500px] rounded-full bg-zest/10 blur-3xl"></div>
             <div class="relative max-w-6xl mx-auto">
                 <div class="md:flex md:items-end md:justify-between gap-10">
                     <div class="max-w-xl">
-                        <span class="reveal inline-flex text-xs font-semibold text-forest-800 bg-zest-soft border border-zest px-3.5 py-1.5 rounded-full">Fitur</span>
+                        <span class="reveal block text-[13px] font-semibold text-forest-700">Fitur</span>
                         <h2 class="reveal reveal-1 mt-5 text-[30px] md:text-[42px] font-bold leading-[1.1] tracking-[-0.02em]">Semua yang usaha Anda butuhkan</h2>
                     </div>
                     <div class="reveal reveal-2 mt-5 md:mt-0 max-w-sm">
                         <p class="text-forest-900/60 leading-relaxed">Tidak kelebihan, tidak kurang. Fitur menyesuaikan jenis usaha yang Anda pilih saat daftar.</p>
-                        <a href="{{ route('register') }}" class="tap mt-5 h-11 px-5 rounded-full bg-zest hover:bg-zest-hover text-forest-900 text-sm font-semibold gap-2 transition">
+                        <a href="{{ route('register') }}" class="tap mt-5 h-11 px-5 rounded-lg bg-zest hover:bg-zest-hover text-forest-900 text-sm font-semibold gap-2 transition">
                             Coba Semua Fitur
                             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">{!! $arrow !!}</svg>
                         </a>
@@ -1234,10 +1235,9 @@
                 <div class="mt-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
 
                     {{-- 1. Kasir & mode kasir --}}
-                    <div data-tilt class="reveal fx-card relative sm:col-span-2 lg:col-span-4 lg:row-span-2 overflow-hidden rounded-[28px] bg-forest-900 text-white p-6 md:p-8 flex flex-col">
+                    <div data-tilt class="reveal fx-card relative sm:col-span-2 lg:col-span-4 lg:row-span-2 overflow-hidden rounded-2xl bg-forest-900 text-white p-6 md:p-8 flex flex-col">
                         <span class="glare"></span>
                         <div aria-hidden="true" class="absolute inset-0 dot-pattern opacity-40 pointer-events-none"></div>
-                        <div aria-hidden="true" class="absolute -top-24 -right-16 w-72 h-72 rounded-full bg-zest/15 blur-3xl pointer-events-none"></div>
                         <div class="relative flex items-start justify-between gap-3">
                             <span class="w-12 h-12 rounded-2xl bg-zest text-forest-900 flex items-center justify-center"><x-icon name="zap" class="w-6 h-6" /></span>
                             <div class="flex gap-1">{!! $bizTagDark(['toko', 'warung']) !!}</div>
@@ -1254,7 +1254,7 @@
                                 </div>
                                 <div class="flex gap-1.5 text-[11px] font-semibold overflow-hidden">
                                     @foreach(['Semua', 'Mie', 'Minuman', 'Kopi', 'Roti'] as $c)
-                                        <span class="shrink-0 px-2.5 py-1 rounded-full {{ $loop->first ? 'bg-zest text-forest-900' : 'bg-white/[0.06] text-white/60' }}">{{ $c }}</span>
+                                        <span class="shrink-0 px-2.5 py-1 rounded-lg {{ $loop->first ? 'bg-zest text-forest-900' : 'bg-white/[0.06] text-white/60' }}">{{ $c }}</span>
                                     @endforeach
                                 </div>
                                 <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -1266,8 +1266,8 @@
                                     @endforeach
                                 </div>
                                 <div class="mt-auto flex flex-wrap gap-1.5 text-[11px] font-semibold text-white/70">
-                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/[0.06] border border-white/10"><span class="live-dot w-1.5 h-1.5 rounded-full bg-zest"></span>Shift 02:14</span>
-                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/[0.06] border border-white/10"><x-icon name="lock" class="w-3 h-3" />1 perangkat</span>
+                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/[0.06] border border-white/10"><span class="live-dot w-1.5 h-1.5 rounded-full bg-zest"></span>Shift 02:14</span>
+                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/[0.06] border border-white/10"><x-icon name="lock" class="w-3 h-3" />1 perangkat</span>
                                 </div>
                             </div>
                             <div class="rounded-2xl bg-white text-forest-900 p-3.5 flex flex-col">
@@ -1291,7 +1291,7 @@
                     </div>
 
                     {{-- 2. Metode bayar --}}
-                    <div data-tilt class="reveal reveal-1 fx-card relative lg:col-span-2 overflow-hidden rounded-[28px] bg-zest text-forest-900 p-6 flex flex-col">
+                    <div data-tilt class="reveal reveal-1 fx-card relative lg:col-span-2 overflow-hidden rounded-2xl bg-zest text-forest-900 p-6 flex flex-col">
                         <span class="glare"></span>
                         <div class="flex items-start justify-between gap-3">
                             <span class="w-11 h-11 rounded-2xl bg-forest-900 text-zest flex items-center justify-center"><x-icon name="card" class="w-5 h-5" /></span>
@@ -1299,7 +1299,7 @@
                         </div>
                         <h3 class="mt-4 text-[18px] font-bold">QRIS, transfer & kartu</h3>
                         <p class="mt-1 text-[13px] text-forest-900/65 leading-relaxed">Atur sendiri cara bayar. Rekening tampil di kasir, tinggal salin.</p>
-                        <div class="mt-4 relative grid grid-cols-4 gap-0 p-1 rounded-full bg-forest-900/10 text-[10px] font-bold">
+                        <div class="mt-4 relative grid grid-cols-4 gap-0 p-1 rounded-lg bg-forest-900/10 text-[10px] font-bold">
                             <span class="fx-pill absolute top-1 bottom-1 left-1 w-[calc(25%-2px)] rounded-full bg-forest-900"></span>
                             @foreach(['Tunai', 'QRIS', 'TF', 'Kartu'] as $i => $m)
                                 <span class="fx-pl-{{ $i + 1 }} relative z-10 h-7 flex items-center justify-center">{{ $m }}</span>
@@ -1307,22 +1307,22 @@
                         </div>
                         <div class="mt-3 relative mx-auto w-24 h-24 rounded-2xl bg-white p-2 overflow-hidden">
                             <x-icon name="qr" class="w-full h-full text-forest-900" stroke="1.6" />
-                            <span class="fx-scan absolute inset-x-1 h-0.5 rounded-full bg-emerald-500 shadow-[0_0_8px_2px_rgba(16,185,129,.6)]"></span>
+                            <span class="fx-scan absolute inset-x-1 h-0.5 rounded-full bg-emerald-500"></span>
                         </div>
                     </div>
 
                     {{-- 3. Struk --}}
-                    <div data-tilt class="reveal reveal-2 fx-card relative lg:col-span-2 overflow-hidden rounded-[28px] bg-white border border-forest-900/5 p-6 flex flex-col">
+                    <div data-tilt class="reveal reveal-2 fx-card relative lg:col-span-2 overflow-hidden rounded-2xl bg-white border border-forest-900/5 p-6 flex flex-col">
                         <span class="glare"></span>
                         <div class="flex items-start justify-between gap-3">
                             <span class="w-11 h-11 rounded-2xl bg-zest-soft text-forest-800 flex items-center justify-center"><x-icon name="receipt" class="w-5 h-5" /></span>
                             <div class="flex gap-1">{!! $bizTag(['toko', 'warung']) !!}</div>
                         </div>
                         <h3 class="mt-4 text-[18px] font-bold">Struk sesuai toko</h3>
-                        <p class="mt-1 text-[13px] text-forest-900/60 leading-relaxed">Printer 58/80 mm dengan logo & QR Instagram, atau kirim lewat WhatsApp.</p>
+                        <p class="mt-1 text-[13px] text-forest-900/60 leading-relaxed">Kertas 58 atau 80 mm, bisa diberi QR Instagram, atau kirim lewat WhatsApp.</p>
                         <div class="mt-4 mx-auto w-36">
                             {{-- Kertas di depan badan printer dan terpotong tepat di tengah celah (h-6 / 2 = -mt-3), jadi tampak keluar dari celah --}}
-                            <div class="h-6 rounded-lg bg-gradient-to-b from-slate-100 to-slate-300 shadow-md flex items-center justify-center"><span class="w-[88%] h-2 rounded-full bg-forest-950"></span></div>
+                            <div class="h-6 rounded-lg bg-gradient-to-b from-slate-100 to-slate-300 flex items-center justify-center"><span class="w-[88%] h-2 rounded-full bg-forest-950"></span></div>
                             <div class="relative z-10 -mt-3 mx-auto w-[78%] h-36 overflow-hidden">
                                 <span class="absolute inset-x-0 top-0 z-10 h-3 bg-gradient-to-b from-forest-950/60 via-forest-950/15 to-transparent pointer-events-none"></span>
                                 <div class="fx-feed absolute inset-x-0 top-0 bg-white border border-t-0 border-forest-900/10 rounded-b-md px-2 pt-5 pb-2 space-y-1 shadow-sm">
@@ -1338,7 +1338,7 @@
                     </div>
 
                     {{-- 4. Denah meja & reservasi --}}
-                    <div data-tilt class="reveal reveal-1 fx-card relative sm:col-span-2 lg:col-span-3 overflow-hidden rounded-[28px] bg-white border border-forest-900/5 p-6 flex flex-col">
+                    <div data-tilt class="reveal reveal-1 fx-card relative sm:col-span-2 lg:col-span-3 overflow-hidden rounded-2xl bg-white border border-forest-900/5 p-6 flex flex-col">
                         <span class="glare"></span>
                         <div class="flex items-start justify-between gap-3">
                             <span class="w-11 h-11 rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center"><x-icon name="layers" class="w-5 h-5" /></span>
@@ -1365,9 +1365,8 @@
                     </div>
 
                     {{-- 5. Belanja bahan & HPP --}}
-                    <div data-tilt class="reveal reveal-2 fx-card relative sm:col-span-2 lg:col-span-3 overflow-hidden rounded-[28px] bg-forest-950 text-white p-6 flex flex-col">
+                    <div data-tilt class="reveal reveal-2 fx-card relative sm:col-span-2 lg:col-span-3 overflow-hidden rounded-2xl bg-forest-950 text-white p-6 flex flex-col">
                         <span class="glare"></span>
-                        <div aria-hidden="true" class="absolute -bottom-24 -left-16 w-64 h-64 rounded-full bg-forest-600/40 blur-3xl pointer-events-none"></div>
                         <div class="relative flex items-start justify-between gap-3">
                             <span class="w-11 h-11 rounded-2xl bg-white/[0.08] border border-white/10 text-zest flex items-center justify-center"><x-icon name="cart" class="w-5 h-5" /></span>
                             <div class="flex gap-1">{!! $bizTagDark(['warung']) !!}</div>
@@ -1377,7 +1376,7 @@
                         <div class="relative mt-4 space-y-2 text-[12px]">
                             <div class="rounded-2xl bg-white/[0.06] border border-white/10 p-3 flex items-center justify-between gap-3">
                                 <span><span class="block font-semibold">Bawang merah · 2 × 1 kg</span><span class="text-white/45">Pasar Wonokromo</span></span>
-                                <span class="text-right"><b class="block">Rp 70.000</b><span class="fx-badge inline-flex mt-0.5 px-1.5 rounded-full bg-rose-400/20 text-rose-200 text-[10px] font-bold">Rp 35/g · naik 17%</span></span>
+                                <span class="text-right"><b class="block">Rp 70.000</b><span class="fx-badge inline-flex mt-0.5 px-1.5 rounded-lg bg-rose-400/20 text-rose-200 text-[10px] font-bold">Rp 35/g · naik 17%</span></span>
                             </div>
                             <div class="rounded-2xl bg-zest text-forest-900 p-3 flex items-center justify-between">
                                 <span class="font-semibold">HPP Nasi Goreng</span>
@@ -1390,7 +1389,7 @@
                     </div>
 
                     {{-- 6. Shift kasir --}}
-                    <div data-tilt class="reveal reveal-1 fx-card relative lg:col-span-2 overflow-hidden rounded-[28px] bg-white border border-forest-900/5 p-6 flex flex-col">
+                    <div data-tilt class="reveal reveal-1 fx-card relative lg:col-span-2 overflow-hidden rounded-2xl bg-white border border-forest-900/5 p-6 flex flex-col">
                         <span class="glare"></span>
                         <div class="flex items-start justify-between gap-3">
                             <span class="w-11 h-11 rounded-2xl bg-zest-soft text-forest-800 flex items-center justify-center"><x-icon name="clock" class="w-5 h-5" /></span>
@@ -1406,7 +1405,7 @@
                     </div>
 
                     {{-- 7. Stok & peringatan --}}
-                    <div data-tilt class="reveal reveal-2 fx-card relative lg:col-span-2 overflow-hidden rounded-[28px] bg-white border border-forest-900/5 p-6 flex flex-col">
+                    <div data-tilt class="reveal reveal-2 fx-card relative lg:col-span-2 overflow-hidden rounded-2xl bg-white border border-forest-900/5 p-6 flex flex-col">
                         <span class="glare"></span>
                         <div class="flex items-start justify-between gap-3">
                             <span class="w-11 h-11 rounded-2xl bg-sky-100 text-sky-800 flex items-center justify-center"><x-icon name="package" class="w-5 h-5" /></span>
@@ -1417,7 +1416,7 @@
                         <div class="mt-4 space-y-2.5 text-[12px]">
                             @foreach([['Indomie Goreng', 'fx-drain-slow'], ['Gula 1 kg', 'fx-drain']] as [$n, $cls])
                                 <div>
-                                    <div class="flex justify-between font-semibold"><span>{{ $n }}</span>@if($cls === 'fx-drain')<span class="fx-low px-1.5 rounded-full bg-amber-100 text-amber-700 text-[10px] font-bold">Menipis</span>@endif</div>
+                                    <div class="flex justify-between font-semibold"><span>{{ $n }}</span>@if($cls === 'fx-drain')<span class="fx-low px-1.5 rounded-lg bg-amber-100 text-amber-700 text-[10px] font-bold">Menipis</span>@endif</div>
                                     <div class="mt-1 h-2 rounded-full bg-forest-900/[0.07] overflow-hidden"><div class="{{ $cls }} h-full rounded-full origin-left {{ $cls === 'fx-drain' ? 'bg-amber-400' : 'bg-forest-700' }}"></div></div>
                                 </div>
                             @endforeach
@@ -1425,7 +1424,7 @@
                     </div>
 
                     {{-- 8. Gudang & hitung sisa --}}
-                    <div data-tilt class="reveal reveal-3 fx-card relative sm:col-span-2 lg:col-span-2 overflow-hidden rounded-[28px] bg-white border border-forest-900/5 p-6 flex flex-col">
+                    <div data-tilt class="reveal reveal-3 fx-card relative sm:col-span-2 lg:col-span-2 overflow-hidden rounded-2xl bg-white border border-forest-900/5 p-6 flex flex-col">
                         <span class="glare"></span>
                         <div class="flex items-start justify-between gap-3">
                             <span class="w-11 h-11 rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center"><x-icon name="clipboard" class="w-5 h-5" /></span>
@@ -1451,13 +1450,13 @@
                         ['for' => ['warung'], 'icon' => 'qr', 'title' => 'Pesan dari meja (QR)', 'desc' => 'Pembeli scan QR di meja dan pesan sendiri.'],
                         ['for' => ['warung'], 'icon' => 'flame', 'title' => 'Papan pesanan dapur', 'desc' => 'Menunggu, dimasak, siap. Dapur tidak ketinggalan pesanan.'],
                         ['for' => ['warung'], 'icon' => 'truck', 'title' => 'Harga ojol otomatis', 'desc' => 'Harga GoFood/GrabFood naik sendiri sesuai persen.'],
-                        ['for' => ['warung'], 'icon' => 'wifi-off', 'title' => 'Tetap jalan offline', 'desc' => 'Transaksi disimpan di HP, terkirim sendiri saat internet kembali.'],
+                        ['for' => ['toko', 'warung'], 'icon' => 'wifi-off', 'title' => 'Tetap jalan offline', 'desc' => 'Transaksi disimpan di HP, terkirim sendiri saat internet kembali.'],
                         ['for' => ['toko'], 'icon' => 'barcode', 'title' => 'Barcode & pembelian', 'desc' => 'Scan masuk keranjang. Catat restok dan stok opname.'],
                         ['for' => ['toko'], 'icon' => 'camera', 'title' => 'Kenali barang dari kamera', 'desc' => 'Barang tanpa barcode cukup diarahkan ke kamera HP.'],
                         ['for' => ['warung'], 'icon' => 'notebook', 'title' => 'Bahan & resep', 'desc' => 'Stok bahan berkurang sendiri per porsi sesuai resep.'],
                         ['for' => ['toko'], 'icon' => 'alert', 'title' => 'Peringatan expired', 'desc' => 'Barang yang mau kedaluwarsa muncul duluan di dashboard.'],
                         ['for' => ['toko', 'warung'], 'icon' => 'wallet', 'title' => 'Hutang pelanggan', 'desc' => 'Catat bon, cicilan dialokasi otomatis.'],
-                        ['for' => ['toko', 'warung'], 'icon' => 'truck', 'title' => 'Supplier & pesanan', 'desc' => 'Pesan ke supplier lewat WhatsApp, cek barang saat datang.'],
+                        ['for' => ['toko', 'warung'], 'icon' => 'truck', 'title' => 'Supplier & belanja', 'desc' => 'Catat belanja per supplier, stok bertambah saat barang datang.'],
                         ['for' => ['toko', 'warung'], 'icon' => 'chart', 'title' => 'Laporan harian', 'desc' => 'Penjualan, terlaris, dan rincian per metode bayar.'],
                         ['for' => ['toko', 'warung'], 'icon' => 'users', 'title' => 'Kasir & admin', 'desc' => 'Tambah orang untuk bantu jaga, akses sesuai peran.'],
                         ['for' => ['toko', 'warung'], 'icon' => 'undo', 'title' => 'Batalkan transaksi', 'desc' => 'Salah input? Batalkan dengan alasan, stok kembali.'],
@@ -1473,11 +1472,11 @@
                             <h3 class="text-[22px] md:text-[26px] font-bold tracking-[-0.02em]">Dan masih banyak lagi</h3>
                             <p class="mt-1 text-[14px] text-forest-900/55">Pilih jenis usaha untuk melihat fitur yang relevan.</p>
                         </div>
-                        <div class="relative inline-flex p-1 rounded-full bg-white border border-forest-900/5 shadow-sm">
+                        <div class="relative inline-flex p-1 rounded-lg bg-white border border-forest-900/5 shadow-sm">
                             <span class="absolute top-1 bottom-1 rounded-full bg-forest-900 transition-all duration-300 ease-[cubic-bezier(.22,1,.36,1)]" :style="`left: ${ind.l}px; width: ${ind.w}px`"></span>
                             @foreach(['semua' => 'Semua', 'toko' => 'Toko', 'warung' => 'Warung'] as $k => $l)
                                 <button type="button" @if($loop->first) x-ref="first" @endif @click="pick('{{ $k }}', $el)"
-                                        class="relative z-10 h-10 px-5 rounded-full text-[14px] font-semibold transition-colors duration-300"
+                                        class="relative z-10 h-10 px-5 rounded-lg text-[14px] font-semibold transition-colors duration-300"
                                         :class="tab === '{{ $k }}' ? 'text-white' : 'text-forest-900/55 hover:text-forest-900'">{{ $l }}</button>
                             @endforeach
                         </div>
@@ -1488,7 +1487,7 @@
                             <div x-show="tab === 'semua' || @js($f['for']).includes(tab)"
                                  x-transition:enter="transition ease-out duration-300" x-transition:enter-start="opacity-0 translate-y-2 scale-[0.98]" x-transition:enter-end="opacity-100 translate-y-0 scale-100"
                                  style="transition-delay: {{ ($i % 6) * 35 }}ms"
-                                 class="lift group flex items-start gap-3.5 rounded-[20px] bg-white border border-forest-900/5 p-4 hover:border-forest-900/15">
+                                 class="lift group flex items-start gap-3.5 rounded-2xl bg-white border border-forest-900/5 p-4 hover:border-forest-900/15">
                                 <span class="w-10 h-10 shrink-0 rounded-xl bg-canvas text-forest-800 flex items-center justify-center group-hover:bg-zest transition-colors duration-300"><x-icon :name="$f['icon']" class="w-5 h-5" /></span>
                                 <span class="min-w-0">
                                     <span class="flex items-center gap-1.5"><span class="font-bold text-[15px]">{{ $f['title'] }}</span></span>
@@ -1510,19 +1509,17 @@
         <section class="relative overflow-hidden px-5 py-20 md:py-24 bg-forest-900 text-white" data-spotlight>
             <div class="spotlight"></div>
             <div class="absolute inset-0 dot-pattern opacity-60"></div>
-            <div class="absolute -top-24 right-0 w-96 h-96 rounded-full bg-zest/10 blur-3xl blob-a"></div>
-            <div class="absolute -bottom-32 -left-20 w-[28rem] h-[28rem] rounded-full bg-forest-600/40 blur-3xl blob-b"></div>
 
             <div class="relative max-w-6xl mx-auto" x-data="testimonialCycle({{ $testimonials->count() }})">
                 <div class="md:flex md:items-end md:justify-between gap-10">
                     <div class="max-w-xl">
-                        <span class="reveal inline-flex text-xs font-semibold text-zest bg-zest/10 border border-zest/30 px-3.5 py-1.5 rounded-full">Kata Pengguna</span>
+                        <span class="reveal block text-[13px] font-semibold text-zest">Kata Pengguna</span>
                         <h2 class="reveal reveal-1 mt-5 text-[30px] md:text-[42px] font-bold leading-[1.1] tracking-[-0.02em]">Cerita dari pemakai Tosellba</h2>
                         <p class="reveal reveal-2 mt-4 max-w-md text-white/60 leading-relaxed">Ditulis sendiri oleh pemilik toko dan warung, dengan izin mereka.</p>
                     </div>
 
                     {{-- Ringkasan rating --}}
-                    <div class="reveal reveal-3 mt-8 md:mt-0 inline-flex items-center gap-5 rounded-[24px] bg-white/[0.06] border border-white/10 backdrop-blur px-5 py-4">
+                    <div class="reveal reveal-3 mt-8 md:mt-0 inline-flex items-center gap-5 rounded-2xl bg-white/[0.06] border border-white/10 px-5 py-4">
                         <div>
                             <div class="flex items-baseline gap-1">
                                 <span class="text-[40px] font-extrabold leading-none tracking-[-0.03em]">{{ number_format($tAvg, 1, ',', '.') }}</span>
@@ -1548,7 +1545,7 @@
 
                 <div class="mt-12 grid lg:grid-cols-5 gap-4" @mouseenter="hover = true" @mouseleave="hover = false">
                     {{-- Sorotan: kutipan muncul kata per kata --}}
-                    <div class="reveal lg:col-span-3 relative overflow-hidden rounded-[28px] bg-zest text-forest-900 p-7 md:p-10 flex flex-col min-h-[340px]">
+                    <div class="reveal lg:col-span-3 relative overflow-hidden rounded-2xl bg-zest text-forest-900 p-7 md:p-10 flex flex-col min-h-[340px]">
                         <svg aria-hidden="true" class="absolute -bottom-10 -right-6 w-56 h-56 rotate-180 text-forest-900/[0.06]" viewBox="0 0 24 24" fill="currentColor"><path d="M9.5 6C6.5 6 4 8.6 4 11.8V18h6v-6H7c0-1.9 1.2-3.2 2.5-3.2zm10 0c-3 0-5.5 2.6-5.5 5.8V18h6v-6h-3c0-1.9 1.2-3.2 2.5-3.2z"/></svg>
                         <div class="relative flex items-center justify-between">
                             <svg class="w-10 h-10" viewBox="0 0 24 24" fill="currentColor"><path d="M9.5 6C6.5 6 4 8.6 4 11.8V18h6v-6H7c0-1.9 1.2-3.2 2.5-3.2zm10 0c-3 0-5.5 2.6-5.5 5.8V18h6v-6h-3c0-1.9 1.2-3.2 2.5-3.2z"/></svg>
@@ -1601,7 +1598,7 @@
                         @foreach($testimonials as $i => $t)
                             <div class="reveal reveal-{{ min($i + 1, 6) }} flex-1">
                             <button type="button" @click="go({{ $i }})"
-                                    class="w-full h-full relative overflow-hidden text-left rounded-[22px] border p-4 flex items-center gap-3.5 transition-colors duration-300"
+                                    class="w-full h-full relative overflow-hidden text-left rounded-2xl border p-4 flex items-center gap-3.5 transition-colors duration-300"
                                     :class="active === {{ $i }} ? 'bg-white/[0.09] border-zest/40' : 'bg-white/[0.03] border-white/10 hover:bg-white/[0.06]'">
                                 <span class="w-11 h-11 shrink-0 rounded-full flex items-center justify-center font-bold transition-colors duration-300"
                                       :class="active === {{ $i }} ? 'bg-zest text-forest-900' : 'bg-white/10 text-white/80'">{{ $t['initial'] }}</span>
@@ -1641,14 +1638,14 @@
         <section id="harga" class="px-5 py-20 md:py-24">
             <div class="max-w-5xl mx-auto">
                 <div class="text-center max-w-2xl mx-auto">
-                    <span class="reveal inline-flex text-xs font-semibold text-forest-800 bg-zest-soft border border-zest px-3.5 py-1.5 rounded-full">Harga</span>
+                    <span class="reveal block text-[13px] font-semibold text-forest-700">Harga</span>
                     <h2 class="reveal reveal-1 mt-5 text-[30px] md:text-[42px] font-bold leading-[1.1] tracking-[-0.02em]">Mulai gratis, upgrade saat makin ramai</h2>
-                    <p class="reveal reveal-2 mt-4 text-forest-900/60">Coba semua fitur {{ \App\Support\PlanLimits::trialDays() }} hari. Setelah itu kasir tetap bisa dipakai gratis, tanpa batas waktu.</p>
+                    <p class="reveal reveal-2 mt-4 text-forest-900/60">Coba fitur berbayar {{ \App\Support\PlanLimits::trialDays() }} hari di satu outlet. Setelah itu kasir tetap bisa dipakai gratis, tanpa batas waktu.</p>
                 </div>
 
                 <div class="mt-12 grid md:grid-cols-[0.85fr_1.15fr] gap-4 md:items-stretch">
                     {{-- Trial --}}
-                    <div class="reveal reveal-1 lift rounded-[28px] bg-white border border-forest-900/5 p-7 flex flex-col">
+                    <div class="reveal reveal-1 lift rounded-2xl bg-white border border-forest-900/5 p-7 flex flex-col">
                         <div class="font-bold text-lg">Gratis</div>
                         <p class="mt-1.5 text-sm text-forest-900/60">Untuk toko kecil yang dijaga sendiri.</p>
                         <div class="mt-6 flex items-baseline gap-1">
@@ -1657,7 +1654,7 @@
                         </div>
                         <ul class="mt-6 pt-6 space-y-3 flex-1 border-t border-forest-900/5">
                             @foreach([
-                                'Trial '.\App\Support\PlanLimits::trialDays().' hari semua fitur',
+                                'Trial '.\App\Support\PlanLimits::trialDays().' hari fitur berbayar: 1 outlet, '.config('plans.plans.trial.limits.kasir').' kasir, '.config('plans.plans.trial.limits.admin').' admin',
                                 'Lalu kasir tetap gratis, scan barcode & QRIS',
                                 '1 pengguna · '.($freePlan['limits']['products'] ?? 150).' barang/menu',
                                 'Laporan '.($freePlan['limits']['history_days'] ?? 30).' hari terakhir · ada iklan',
@@ -1672,23 +1669,22 @@
                                 </li>
                             @endforeach
                         </ul>
-                        <a href="{{ route('register') }}" class="tap mt-8 h-12 rounded-full bg-forest-900 hover:bg-forest-800 text-white font-semibold text-sm gap-2 transition">
+                        <a href="{{ route('register') }}" class="tap mt-8 h-12 rounded-lg bg-forest-900 hover:bg-forest-800 text-white font-semibold text-sm gap-2 transition">
                             Mulai Gratis
                             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">{!! $arrow !!}</svg>
                         </a>
                     </div>
 
                     {{-- Paket Lengkap: bingkai bercahaya berputar --}}
-                    <div class="reveal reveal-2 price-beam rounded-[30px] p-[1.5px] bg-forest-900 shadow-2xl shadow-forest-900/25">
-                    <div data-tilt class="relative h-full overflow-hidden rounded-[28px] bg-forest-900 text-white p-7 md:p-9 flex flex-col">
+                    <div class="reveal reveal-2 price-beam rounded-3xl p-[1.5px] bg-forest-900 shadow-2xl">
+                    <div data-tilt class="relative h-full overflow-hidden rounded-2xl bg-forest-900 text-white p-7 md:p-9 flex flex-col">
                         <span class="glare"></span>
                         <div class="absolute inset-0 dot-pattern opacity-50 pointer-events-none"></div>
-                        <div class="absolute -top-20 -right-16 w-64 h-64 rounded-full bg-zest/15 blur-3xl pointer-events-none"></div>
 
                         <div class="relative flex items-center justify-between gap-3">
-                            <div class="font-bold text-lg">Paket Lengkap</div>
+                            <div class="font-bold text-lg">{{ \App\Support\PlanLimits::label('lengkap') }}</div>
                             @if($pricing['discounted'])
-                                <span class="px-3 py-1 rounded-full bg-zest text-forest-900 text-[11px] font-bold tracking-wide uppercase">{{ $pricing['label'] }}</span>
+                                <span class="px-3 py-1 rounded-lg bg-zest text-forest-900 text-[11px] font-bold tracking-wide uppercase">{{ $pricing['label'] }}</span>
                             @endif
                         </div>
                         <p class="relative mt-1.5 text-sm text-white/60">Semua fitur, tanpa batas — untuk toko maupun warung.</p>
@@ -1706,11 +1702,8 @@
                             @endforeach
                         </ul>
 
-                        <a href="{{ route('register') }}" class="shine group tap relative overflow-hidden mt-8 h-12 pl-6 pr-1.5 rounded-full bg-zest hover:bg-zest-hover text-forest-900 font-semibold text-sm justify-between gap-3 transition">
+                        <a href="{{ route('register') }}" class="shine group tap relative overflow-hidden mt-8 h-12 px-6 rounded-lg bg-zest hover:bg-zest-hover text-forest-900 font-semibold text-sm gap-3 transition">
                             Mulai Gratis, Bayar Nanti
-                            <span class="w-9 h-9 rounded-full bg-forest-900 text-zest flex items-center justify-center">
-                                <svg class="w-4 h-4 -rotate-45 group-hover:rotate-0 transition-transform duration-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">{!! $arrow !!}</svg>
-                            </span>
                         </a>
                     </div>
                     </div>
@@ -1726,6 +1719,7 @@
         </section>
 
         {{-- ===== FAQ: kolom kiri lengket, cari pertanyaan, jawaban terbuka halus ===== --}}
+        @if($faqs->isNotEmpty())
         <section id="tanya" class="px-5 py-20 md:py-24 bg-white">
             <div class="max-w-6xl mx-auto grid md:grid-cols-[0.8fr_1.2fr] gap-10 md:gap-16 items-start"
                  x-data="{
@@ -1738,7 +1732,7 @@
                     get none() { return this.q.trim() !== '' && ! this.texts.some((_, i) => this.has(i)); },
                  }">
                 <div class="md:sticky md:top-28">
-                    <span class="reveal inline-flex text-xs font-semibold text-forest-800 bg-zest-soft border border-zest px-3.5 py-1.5 rounded-full">Tanya Jawab</span>
+                    <span class="reveal block text-[13px] font-semibold text-forest-700">Tanya Jawab</span>
                     <h2 class="reveal reveal-1 mt-5 text-[30px] md:text-[42px] font-bold leading-[1.1] tracking-[-0.02em]">Pertanyaan yang sering masuk</h2>
 
                     <label class="reveal reveal-2 mt-6 relative flex items-center">
@@ -1749,13 +1743,12 @@
                     <div class="reveal reveal-2 mt-3 flex flex-wrap gap-1.5">
                         @foreach(['harga', 'resep', 'struk', 'kasir', 'stok', 'data'] as $topic)
                             <button type="button" @click="q = q === '{{ $topic }}' ? '' : '{{ $topic }}'"
-                                    class="h-8 px-3 rounded-full text-[12.5px] font-semibold transition-colors"
+                                    class="h-8 px-3 rounded-lg text-[12.5px] font-semibold transition-colors"
                                     :class="q === '{{ $topic }}' ? 'bg-forest-900 text-white' : 'bg-canvas text-forest-900/60 hover:text-forest-900'">{{ ucfirst($topic) }}</button>
                         @endforeach
                     </div>
 
-                    <div class="reveal reveal-3 mt-6 hidden md:block rounded-[24px] bg-forest-900 p-6 text-white relative overflow-hidden">
-                        <div class="absolute -bottom-10 -right-10 w-40 h-40 rounded-full bg-zest/20 blur-2xl"></div>
+                    <div class="reveal reveal-3 mt-6 hidden md:block rounded-2xl bg-forest-900 p-6 text-white relative overflow-hidden">
                         <div class="relative w-11 h-11 rounded-full bg-zest text-forest-900 flex items-center justify-center">
                             <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" stroke-linejoin="round"/></svg>
                         </div>
@@ -1767,7 +1760,7 @@
                         </a>
                     </div>
 
-                    <div class="reveal reveal-4 mt-3 hidden md:flex items-start gap-3.5 rounded-[24px] bg-zest-soft border border-zest p-5">
+                    <div class="reveal reveal-4 mt-3 hidden md:flex items-start gap-3.5 rounded-2xl bg-zest-soft border border-zest p-5">
                         <span class="w-10 h-10 shrink-0 rounded-2xl bg-forest-900 text-zest flex items-center justify-center"><x-icon name="lock" class="w-[18px] h-[18px]" /></span>
                         <div class="text-sm">
                             <div class="font-bold">Data & resep Anda terlindungi</div>
@@ -1785,7 +1778,7 @@
                         <div x-show="shown({{ $i }})"
                              x-transition:enter="transition ease-out duration-300" x-transition:enter-start="opacity-0 translate-y-1" x-transition:enter-end="opacity-100 translate-y-0">
                             <div class="reveal reveal-{{ ($i % 3) + 1 }}">
-                            <div class="relative rounded-[20px] overflow-hidden transition-colors duration-300"
+                            <div class="relative rounded-2xl overflow-hidden transition-colors duration-300"
                                  :class="open === {{ $i }} ? 'bg-forest-900 text-white' : 'bg-canvas hover:bg-forest-900/[0.05]'">
                                 <span class="absolute left-0 top-5 bottom-5 w-[3px] rounded-r-full bg-zest origin-top transition-transform duration-500"
                                       :class="open === {{ $i }} ? 'scale-y-100' : 'scale-y-0'"></span>
@@ -1809,30 +1802,33 @@
                     @endforeach
                     @if($faqs->count() > 6)
                         <button type="button" x-show="hidden" @click="all = true"
-                                class="tap group w-full h-14 rounded-[20px] border border-dashed border-forest-900/15 hover:border-forest-900/30 hover:bg-canvas text-[14px] font-semibold flex items-center justify-center gap-2 transition-colors">
+                                class="tap group w-full h-14 rounded-2xl border border-dashed border-forest-900/15 hover:border-forest-900/30 hover:bg-canvas text-[14px] font-semibold flex items-center justify-center gap-2 transition-colors">
                             <span>Lihat <span x-text="hidden"></span> pertanyaan lainnya</span>
                             <x-icon name="chevron-down" class="w-4 h-4 transition-transform group-hover:translate-y-0.5" stroke="2.4" />
                         </button>
                         <button type="button" x-show="all && q.trim() === ''" x-cloak @click="all = false; if (open !== null && open >= limit) open = null; $el.closest('section').scrollIntoView({ behavior: 'smooth' })"
-                                class="tap w-full h-12 rounded-[20px] text-[13px] font-semibold text-forest-900/55 hover:text-forest-900 flex items-center justify-center gap-2">
+                                class="tap w-full h-12 rounded-2xl text-[13px] font-semibold text-forest-900/55 hover:text-forest-900 flex items-center justify-center gap-2">
                             Ringkas lagi <x-icon name="chevron-down" class="w-4 h-4 rotate-180" stroke="2.4" />
                         </button>
                     @endif
                     <div x-show="none" x-cloak
-                         class="rounded-[20px] border border-dashed border-forest-900/15 px-6 py-8 text-center text-sm text-forest-900/55">
-                        Belum ada jawaban untuk "<span x-text="q"></span>". Tanyakan langsung ke
-                        <a href="mailto:{{ config('mail.from.address') }}" class="font-semibold text-forest-900 underline underline-offset-4">{{ config('mail.from.address') }}</a>.
+                         class="rounded-2xl border border-dashed border-forest-900/15 px-6 py-8 text-center text-sm text-forest-900/55">
+                        Belum ada jawaban untuk "<span x-text="q"></span>".
+                        @if($contactEmail)
+                            Tanyakan langsung ke <a href="mailto:{{ $contactEmail }}" class="font-semibold text-forest-900 underline underline-offset-4">{{ $contactEmail }}</a>.
+                        @else
+                            Coba kata lain.
+                        @endif
                     </div>
                 </div>
             </div>
         </section>
+        @endif
 
         {{-- ===== FINAL CTA ===== --}}
         <section class="px-5 py-20 md:py-24">
             <div class="relative max-w-6xl mx-auto overflow-hidden rounded-[36px] bg-forest-900 px-6 py-16 md:px-16 md:py-20">
                 <div class="absolute inset-0 grid-lines opacity-80"></div>
-                <div class="absolute -top-24 -right-16 w-96 h-96 rounded-full bg-zest/20 blur-3xl blob-a"></div>
-                <div class="absolute -bottom-24 -left-16 w-80 h-80 rounded-full bg-forest-600/60 blur-3xl blob-b"></div>
 
                 {{-- Notifikasi kecil mengambang (dekorasi) --}}
                 <div aria-hidden="true" class="hidden lg:block">
@@ -1840,7 +1836,7 @@
                         <span class="w-7 h-7 rounded-xl bg-emerald-500 text-white flex items-center justify-center"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">{!! $check !!}</svg></span>
                         Lunas · Rp 18.500
                     </div>
-                    <div class="floaty-b absolute bottom-8 right-[36%] flex items-center gap-2 rounded-2xl bg-white/10 border border-white/15 backdrop-blur text-white pl-2 pr-3.5 py-2 text-[12px] font-semibold rotate-[3deg]">
+                    <div class="floaty-b absolute bottom-8 right-[36%] flex items-center gap-2 rounded-2xl bg-white/10 border border-white/15 text-white pl-2 pr-3.5 py-2 text-[12px] font-semibold rotate-[3deg]">
                         <span class="w-7 h-7 rounded-xl bg-zest text-forest-900 flex items-center justify-center"><x-icon name="layers" class="w-3.5 h-3.5" /></span>
                         Meja 3 · dipesan 19.00
                     </div>
@@ -1853,10 +1849,10 @@
                             @foreach(['Mulai', 'gratis', 'sekarang.'] as $w => $word)<span class="w"><span class="text-zest" style="--i: {{ $w + 4 }}">{{ $word }}</span></span> @endforeach
                         </h2>
                         <p class="reveal reveal-1 mt-5 text-white/65 text-lg">
-                            {{ \App\Support\PlanLimits::trialDays() }} hari gratis penuh, tanpa kartu kredit. Setup di bawah satu menit.
+                            {{ \App\Support\PlanLimits::trialDays() }} hari gratis penuh, tanpa kartu kredit.
                         </p>
                         <div class="reveal reveal-2 mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm text-white/75">
-                            @foreach(['Tanpa kartu kredit', 'Setup 1 menit', 'Bisa stop kapan saja'] as $b)
+                            @foreach(['Tanpa kartu kredit', 'Data bisa diunduh', 'Bisa stop kapan saja'] as $b)
                                 <span class="flex items-center gap-2">
                                     <span class="w-[18px] h-[18px] shrink-0 rounded-full bg-zest text-forest-900 flex items-center justify-center">
                                         <svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5">{!! $check !!}</svg>
@@ -1869,13 +1865,10 @@
 
                     <div class="reveal reveal-3 mt-10 md:mt-0 flex flex-col gap-3 shrink-0">
                         <a href="{{ route('register') }}" data-magnetic
-                           class="shine group tap relative overflow-hidden h-14 pl-7 pr-2 rounded-full bg-zest hover:bg-zest-hover text-forest-900 font-semibold gap-5 shadow-xl shadow-zest/20">
+                           class="shine group tap relative overflow-hidden h-14 px-7 rounded-lg bg-zest hover:bg-zest-hover text-forest-900 font-semibold gap-5">
                             Daftar Toko Anda
-                            <span class="w-10 h-10 rounded-full bg-forest-900 text-zest flex items-center justify-center">
-                                <svg class="w-4 h-4 -rotate-45 group-hover:rotate-0 transition-transform duration-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">{!! $arrow !!}</svg>
-                            </span>
                         </a>
-                        <a href="{{ route('login') }}" class="tap h-14 px-7 rounded-full border border-white/15 hover:bg-white/10 text-white font-medium transition">
+                        <a href="{{ route('login') }}" class="tap h-14 px-7 rounded-lg border border-white/15 hover:bg-white/10 text-white font-medium transition">
                             Sudah Punya Akun
                         </a>
                     </div>
@@ -1887,26 +1880,25 @@
     {{-- ===== FOOTER ===== --}}
     <footer class="relative overflow-hidden bg-forest-950 text-white/55 px-5 pt-16 md:pt-20">
         <div aria-hidden="true" class="absolute inset-0 dot-pattern opacity-30"></div>
-        <div aria-hidden="true" class="absolute -top-40 left-1/2 -translate-x-1/2 w-[800px] h-[400px] rounded-full bg-zest/[0.06] blur-3xl"></div>
 
         <div class="relative max-w-6xl mx-auto grid grid-cols-2 md:grid-cols-12 gap-10">
             <div class="col-span-2 md:col-span-5">
                 <a href="/" class="group inline-flex items-center gap-2.5 text-white" aria-label="Tosellba">
-                    <span class="w-10 h-10 rounded-full bg-zest text-forest-900 flex items-center justify-center shadow-lg shadow-zest/20 transition-transform duration-300 group-hover:rotate-[-8deg]">
+                    <span class="w-10 h-10 rounded-full bg-zest text-forest-900 flex items-center justify-center transition-transform duration-300 group-hover:rotate-[-8deg]">
                         <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/></svg>
                     </span>
                     <span class="font-extrabold text-[21px] tracking-[-0.03em]">Tosellba<span class="text-zest">.</span></span>
                 </a>
                 <p class="mt-5 text-sm max-w-sm leading-relaxed">Aplikasi kasir untuk toko kelontong dan warung makan Indonesia. Catat jualan, stok, resep, dan meja dari satu HP.</p>
                 <div class="mt-5 flex flex-wrap gap-2 text-[12px] font-semibold">
-                    <span class="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-white/[0.05] border border-white/10 text-white/70"><x-icon name="lock" class="w-3.5 h-3.5 text-zest" /> Resep & data tetap milik Anda</span>
-                    <span class="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-white/[0.05] border border-white/10 text-white/70"><x-icon name="card" class="w-3.5 h-3.5 text-zest" /> Pembayaran via Midtrans</span>
+                    <span class="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-white/[0.05] border border-white/10 text-white/70"><x-icon name="lock" class="w-3.5 h-3.5 text-zest" /> Resep & data tetap milik Anda</span>
+                    <span class="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-white/[0.05] border border-white/10 text-white/70"><x-icon name="card" class="w-3.5 h-3.5 text-zest" /> {{ $partner ? 'Pembayaran via '.$partner : 'Tanpa perpanjangan otomatis' }}</span>
                 </div>
             </div>
             <div class="md:col-span-2">
                 <div class="text-white text-sm font-semibold mb-4">Produk</div>
                 <ul class="space-y-2.5 text-sm">
-                    @foreach(['untuk-siapa' => 'Untuk Siapa', 'cara-kerja' => 'Cara Kerja', 'fitur' => 'Fitur', 'harga' => 'Harga', 'tanya' => 'Tanya Jawab'] as $id => $label)
+                    @foreach(\Illuminate\Support\Arr::except($navLinks, 'beda') as $id => $label)
                         <li><a href="#{{ $id }}" class="foot-link">{{ $label }}</a></li>
                     @endforeach
                 </ul>
@@ -1924,14 +1916,16 @@
                 </ul>
             </div>
             <div class="col-span-2 md:col-span-3">
+                @if($contactEmail)
                 <div class="text-white text-sm font-semibold mb-4">Hubungi kami</div>
-                <a href="mailto:{{ config('mail.from.address') }}" class="group flex items-center gap-3 rounded-2xl bg-white/[0.05] border border-white/10 p-3 hover:bg-white/[0.08] transition">
+                <a href="mailto:{{ $contactEmail }}" class="group flex items-center gap-3 rounded-2xl bg-white/[0.05] border border-white/10 p-3 hover:bg-white/[0.08] transition">
                     <span class="w-10 h-10 shrink-0 rounded-xl bg-zest text-forest-900 flex items-center justify-center"><x-icon name="mail" class="w-[18px] h-[18px]" /></span>
                     <span class="min-w-0">
                         <span class="block text-[12px] text-white/45">Email</span>
-                        <span class="block text-sm font-semibold text-white truncate">{{ config('mail.from.address') }}</span>
+                        <span class="block text-sm font-semibold text-white truncate">{{ $contactEmail }}</span>
                     </span>
                 </a>
+                @endif
                 <button type="button" onclick="window.scrollTo({ top: 0, behavior: 'smooth' })"
                         class="mt-3 group inline-flex items-center gap-2 text-sm font-semibold text-white/70 hover:text-zest transition">
                     <span class="w-9 h-9 rounded-full border border-white/15 flex items-center justify-center group-hover:border-zest transition">
@@ -1944,11 +1938,10 @@
 
         <div class="relative max-w-6xl mx-auto mt-14 pt-6 border-t border-white/10 flex flex-col sm:flex-row justify-between gap-3 text-xs">
             <span>© {{ date('Y') }} Tosellba. Dibuat di Indonesia.</span>
-            <span>Dirancang untuk toko kecil. Diuji di toko sungguhan.</span>
+            <span>Dirancang untuk toko dan warung kecil.</span>
         </div>
 
         {{-- Wordmark besar, naik saat terlihat --}}
-        <div aria-hidden="true" class="reveal relative max-w-6xl mx-auto mt-6 -mb-[0.22em] select-none text-center font-extrabold tracking-[-0.06em] leading-[0.8] text-[22vw] lg:text-[250px] foot-mark">Tosellba.</div>
     </footer>
 </div>
 

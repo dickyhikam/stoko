@@ -10,10 +10,10 @@ class IngredientPurchaseItem extends Model
 {
     protected $table = 'fnb_ingredient_purchase_items';
 
-    protected $fillable = ['purchase_id', 'ingredient_id', 'ordered_packs', 'packs', 'pack_size', 'pack_price', 'subtotal', 'received_note'];
+    protected $fillable = ['purchase_id', 'ingredient_id', 'ordered_packs', 'packs', 'pack_size', 'pack_price', 'prev_pack_size', 'prev_pack_price', 'subtotal', 'received_note'];
 
     protected $casts = [
-        'ordered_packs' => 'integer', 'packs' => 'integer', 'pack_size' => 'integer', 'pack_price' => 'integer', 'subtotal' => 'integer',
+        'ordered_packs' => 'integer', 'packs' => 'integer', 'pack_size' => 'integer', 'pack_price' => 'integer', 'prev_pack_size' => 'integer', 'prev_pack_price' => 'integer', 'subtotal' => 'integer',
     ];
 
     public function purchase(): BelongsTo
@@ -23,7 +23,7 @@ class IngredientPurchaseItem extends Model
 
     public function ingredient(): BelongsTo
     {
-        return $this->belongsTo(Ingredient::class);
+        return $this->belongsTo(Ingredient::class)->withTrashed();   // riwayat tetap bernama walau bahannya dihapus
     }
 
     /** Jumlah yang masuk stok, dalam satuan bahan. */

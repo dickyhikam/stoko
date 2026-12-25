@@ -1,11 +1,11 @@
 {{-- Katalog menu F&B (tab kategori, grid biasa, prasmanan). Dipakai kasir & halaman pesan dari meja; state di fnbCart. --}}
             {{-- Kategori --}}
             <div class="mt-5 -mx-4 px-4 sm:mx-0 sm:px-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" x-show="menu.categories.length > 1 && search.trim() === ''">
-                <div class="inline-flex sm:flex min-w-full gap-1 p-1 rounded-full bg-white border border-forest-900/5">
+                <div class="inline-flex sm:flex min-w-full gap-1 p-1 rounded-lg bg-white border border-forest-900/5">
                     <template x-for="c in menu.categories" :key="c.id">
                         <button type="button" @click="activeCat = c.id"
-                                class="sm:flex-1 shrink-0 h-11 px-5 rounded-full text-[14px] font-semibold whitespace-nowrap transition-colors flex items-center justify-center gap-1.5"
-                                :class="activeCat === c.id ? 'bg-forest-900 text-white shadow-md shadow-forest-900/15' : 'text-forest-900/55 hover:text-forest-900 hover:bg-canvas'">
+                                class="sm:flex-1 shrink-0 h-11 px-5 rounded-lg text-[14px] font-semibold whitespace-nowrap transition-colors flex items-center justify-center gap-1.5"
+                                :class="activeCat === c.id ? 'bg-forest-900 text-white' : 'text-forest-900/55 hover:text-forest-900 hover:bg-canvas'">
                             <span x-text="c.name"></span>
                             <span x-show="c.mode === 'prasmanan'" class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
                         </button>
@@ -13,13 +13,15 @@
                 </div>
             </div>
 
+            <p x-show="bowlHint" x-cloak x-text="bowlHint" class="mt-4 text-[12px] font-semibold text-amber-700"></p>
+
             {{-- ===== Mode biasa ===== --}}
             <div x-show="!isPrasmanan" class="mt-4 grid grid-cols-[repeat(auto-fill,minmax(124px,1fr))] gap-2.5">
                 <template x-for="p in products" :key="p.id">
                     <button type="button" @click="tap(p)" :disabled="p.out"
-                            class="relative text-left rounded-[20px] bg-white border p-2 transition-all duration-150 active:scale-[.97] disabled:opacity-50"
-                            :class="qtyOf(p) ? 'border-forest-900/80 shadow-lg shadow-forest-900/10' : 'border-forest-900/5 hover:border-forest-900/15'">
-                        <span class="block aspect-[16/10] rounded-[14px] overflow-hidden">
+                            class="relative text-left rounded-2xl bg-white border p-2 transition-all duration-150 active:scale-[.97] disabled:opacity-50"
+                            :class="qtyOf(p) ? 'border-forest-900/80' : 'border-forest-900/5 hover:border-forest-900/15'">
+                        <span class="block aspect-[16/10] rounded-2xl overflow-hidden">
                             <template x-if="p.image">
                                 <img :src="p.image" alt="" loading="lazy" class="w-full h-full object-cover">
                             </template>
@@ -34,11 +36,11 @@
                             <span x-show="p.groups.length" class="text-[10px] font-semibold text-forest-900/45 whitespace-nowrap">+ pilihan</span>
                         </span>
                         <span x-show="qtyOf(p)" x-text="qtyOf(p)"
-                              class="absolute top-1.5 right-1.5 min-w-7 h-7 px-2 rounded-full bg-forest-900 text-zest text-[13px] font-extrabold flex items-center justify-center shadow"></span>
-                        <span x-show="p.out" class="absolute top-3 left-3 px-2 py-0.5 rounded-full bg-forest-900 text-white text-[10px] font-bold">HABIS</span>
+                              class="absolute top-1.5 right-1.5 min-w-7 h-7 px-2 rounded-lg bg-forest-900 text-zest text-[13px] font-extrabold flex items-center justify-center shadow"></span>
+                        <span x-show="p.out" class="absolute top-3 left-3 px-2 py-0.5 rounded-lg bg-forest-900 text-white text-[10px] font-bold">HABIS</span>
                     </button>
                 </template>
-                <div x-show="!products.length" class="col-span-full rounded-[22px] bg-white border border-dashed border-forest-900/15 px-6 py-10 text-center text-sm text-forest-900/50">
+                <div x-show="!products.length" class="col-span-full rounded-2xl bg-white border border-dashed border-forest-900/15 px-6 py-10 text-center text-sm text-forest-900/50">
                     {!! $emptyHtml ?? 'Menu belum tersedia.' !!}
                 </div>
             </div>
@@ -49,11 +51,11 @@
                 <div class="flex items-center gap-2 overflow-x-auto [scrollbar-width:none]">
                     <template x-for="n in bowlCount" :key="n">
                         <button type="button" @click="bowl = n"
-                                class="shrink-0 h-10 px-4 rounded-full text-[13px] font-bold transition"
+                                class="shrink-0 h-10 px-4 rounded-lg text-[13px] font-bold transition"
                                 :class="bowl === n ? 'bg-amber-400 text-forest-900' : 'bg-white border border-forest-900/10 text-forest-900/60'"
                                 x-text="'Mangkuk ' + n"></button>
                     </template>
-                    <button type="button" @click="newBowl()" class="shrink-0 h-10 px-4 rounded-full border border-dashed border-forest-900/25 text-[13px] font-semibold text-forest-900/60 hover:text-forest-900">+ Mangkuk</button>
+                    <button type="button" @click="newBowl()" class="shrink-0 h-10 px-4 rounded-lg border border-dashed border-forest-900/25 text-[13px] font-semibold text-forest-900/60 hover:text-forest-900">+ Mangkuk</button>
                 </div>
 
                 {{-- Racikan dasar (punya pilihan level/kuah) --}}
@@ -64,7 +66,7 @@
                             <span class="w-12 h-12 shrink-0 rounded-xl bg-zest text-forest-900 flex items-center justify-center font-extrabold" x-text="initials(p.name)"></span>
                             <span class="min-w-0 flex-1">
                                 <span class="block font-semibold text-[14px] truncate" x-text="p.name"></span>
-                                <span class="block text-[12px] text-white/55">Pilih level & kuah · <span x-text="rupiah(priceOf(p))"></span></span>
+                                <span class="block text-[12px] text-white/55"><span x-text="pickLabel(p)"></span> · <span x-text="rupiah(priceOf(p))"></span></span>
                             </span>
                             <span x-show="qtyOf(p)" class="text-[12px] font-bold text-zest">✓</span>
                         </button>
@@ -93,7 +95,7 @@
                             <span class="block mt-1.5 text-[12px] font-semibold leading-tight line-clamp-2" x-text="p.name"></span>
                             <span class="block text-[11px] text-forest-900/50" x-text="rupiah(priceOf(p))"></span>
                             <span x-show="qtyOf(p)" x-text="qtyOf(p)"
-                                  class="absolute -top-1.5 -right-1.5 min-w-7 h-7 px-1.5 rounded-full bg-amber-400 text-forest-900 text-[13px] font-extrabold flex items-center justify-center shadow"></span>
+                                  class="absolute -top-1.5 -right-1.5 min-w-7 h-7 px-1.5 rounded-lg bg-amber-400 text-forest-900 text-[13px] font-extrabold flex items-center justify-center shadow"></span>
                         </button>
                     </template>
                 </div>

@@ -72,7 +72,7 @@ class ReportExportTest extends TestCase
     public function test_cetak_laporan_dan_rentang_tanggal_sendiri(): void
     {
         [$owner] = $this->makeUserWithTenant('owner');
-        $this->sale('INV-LAMA', 12000)->forceFill(['created_at' => now()->subDays(10)])->save();
+        $this->sale('INV-LAMA', 12000)->forceFill(['created_at' => now()->subDays(10), 'paid_at' => now()->subDays(10)])->save();
         $this->sale('INV-BARU', 8000);
 
         $this->actingAs($owner)->get(route('reports.print', ['period' => 'custom', 'from' => now()->subDays(12)->toDateString(), 'to' => now()->subDays(8)->toDateString()]))
@@ -93,7 +93,7 @@ class ReportExportTest extends TestCase
 
         TenantContext::set($tenant, 'owner');
         $tenant->update(['subscription_plan' => 'gratis', 'subscription_status' => 'active']);
-        $this->sale('INV-TUA', 5000)->forceFill(['created_at' => now()->subDays(45)])->save();
+        $this->sale('INV-TUA', 5000)->forceFill(['created_at' => now()->subDays(45), 'paid_at' => now()->subDays(45)])->save();
         TenantContext::clear();
 
         $this->actingAs($owner)->get(route('reports.print', ['period' => 'custom', 'from' => now()->subDays(60)->toDateString(), 'to' => now()->toDateString()]))
@@ -106,7 +106,7 @@ class ReportExportTest extends TestCase
     {
         [$owner, $tenant] = $this->makeUserWithTenant('owner');
         $tenant->update(['subscription_plan' => 'gratis', 'subscription_status' => 'active', 'trial_ends_at' => null]);
-        $this->sale('INV-TUA', 5000)->forceFill(['created_at' => now()->subDays(45)])->save();
+        $this->sale('INV-TUA', 5000)->forceFill(['created_at' => now()->subDays(45), 'paid_at' => now()->subDays(45)])->save();
         TenantContext::clear();
 
         // Data mentah milik warung tidak dikunci: layar laporan dibatasi, unduhan tidak
@@ -126,7 +126,7 @@ class ReportExportTest extends TestCase
         TenantUser::create(['tenant_id' => $tenant->id, 'user_id' => $owner->id, 'role' => 'owner']);
         $owner->forceFill(['current_tenant_id' => $tenant->id])->save();
         TenantContext::set($tenant, 'owner');
-        $this->sale('INV-ARSIP', 7000)->forceFill(['created_at' => now()->subDays(200)])->save();
+        $this->sale('INV-ARSIP', 7000)->forceFill(['created_at' => now()->subDays(200), 'paid_at' => now()->subDays(200)])->save();
         $kasir = User::create(['name' => 'Kasir', 'email' => 'kasir-arsip@example.test', 'password' => 'password', 'current_tenant_id' => $tenant->id]);
         TenantUser::create(['tenant_id' => $tenant->id, 'user_id' => $kasir->id, 'role' => 'kasir']);
         TenantContext::clear();

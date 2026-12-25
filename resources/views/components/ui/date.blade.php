@@ -83,14 +83,14 @@
              x-transition:leave="transition ease-in duration-100"
              x-transition:leave-start="opacity-100"
              x-transition:leave-end="opacity-0"
-             class="z-[70] w-[300px] rounded-[22px] bg-white border border-forest-900/10 shadow-2xl shadow-forest-950/15 p-3 font-display text-forest-900 outline-none">
+             class="z-[70] w-[300px] rounded-2xl bg-white border border-forest-900/10 shadow-2xl p-3 font-display text-forest-900 outline-none">
             {{-- Bulan --}}
             <div class="flex items-center justify-between gap-2 px-1">
-                <button type="button" @click="shiftMonth(-1)" aria-label="Bulan sebelumnya" class="w-9 h-9 rounded-full hover:bg-canvas flex items-center justify-center transition">
+                <button type="button" @click="shiftMonth(-1)" aria-label="Bulan sebelumnya" class="w-9 h-9 rounded-lg hover:bg-canvas flex items-center justify-center transition">
                     <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m15 6-6 6 6 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 </button>
                 <div class="text-[14px] font-bold" x-text="months[view.m] + ' ' + view.y"></div>
-                <button type="button" @click="shiftMonth(1)" aria-label="Bulan berikutnya" class="w-9 h-9 rounded-full hover:bg-canvas flex items-center justify-center transition">
+                <button type="button" @click="shiftMonth(1)" aria-label="Bulan berikutnya" class="w-9 h-9 rounded-lg hover:bg-canvas flex items-center justify-center transition">
                     <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m9 6 6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 </button>
             </div>
@@ -115,9 +115,9 @@
             </div>
 
             <div class="mt-2 pt-2 border-t border-forest-900/5 flex items-center justify-between">
-                <button type="button" @click="pick(today)" :disabled="! allowed(today)" class="h-9 px-3 rounded-full text-[12px] font-semibold text-forest-900/70 hover:bg-canvas disabled:opacity-40 transition">Hari ini</button>
+                <button type="button" @click="pick(today)" :disabled="! allowed(today)" class="h-9 px-3 rounded-lg text-[12px] font-semibold text-forest-900/70 hover:bg-canvas disabled:opacity-40 transition">Hari ini</button>
                 @if($clearable)
-                    <button type="button" @click="value = null; close()" class="h-9 px-3 rounded-full text-[12px] font-semibold text-rose-600 hover:bg-rose-50 transition">Hapus</button>
+                    <button type="button" @click="value = null; close()" class="h-9 px-3 rounded-lg text-[12px] font-semibold text-rose-600 hover:bg-rose-50 transition">Hapus</button>
                 @endif
             </div>
         </div>

@@ -37,13 +37,12 @@ new class extends Component
 
 <div>
     @if($total && $done < $total)
-        <section class="rise relative overflow-hidden rounded-[28px] bg-white border border-forest-900/5 p-5 sm:p-6" style="--d:1" aria-labelledby="guide-title" data-tour="home-checklist">
-            <div class="pointer-events-none absolute -top-24 -right-16 w-64 h-64 rounded-full bg-zest/25 blur-3xl"></div>
+        <section class="rise relative overflow-hidden rounded-2xl bg-white border border-forest-900/5 p-5 sm:p-6" style="--d:1" aria-labelledby="guide-title" data-tour="home-checklist">
 
             <div class="relative flex items-start justify-between gap-4">
                 <div class="min-w-0">
-                    <span class="inline-flex items-center gap-1.5 h-7 px-3 rounded-full bg-zest-soft border border-zest text-[12px] font-bold text-forest-800">
-                        <x-icon name="sparkles" class="w-3.5 h-3.5" /> Mulai di sini
+                    <span class="inline-flex items-center gap-1.5 h-7 px-3 rounded-lg bg-zest-soft border border-zest text-[12px] font-bold text-forest-800">
+                        <x-icon name="clipboard" class="w-3.5 h-3.5" /> Mulai di sini
                     </span>
                     <h2 id="guide-title" class="mt-2.5 text-[19px] sm:text-[21px] font-extrabold tracking-[-0.02em] leading-snug">Siapkan {{ $store }} Anda dalam {{ $total }} langkah</h2>
                     <p class="mt-0.5 text-[13px] text-forest-900/55">Langkah tercentang sendiri begitu selesai.</p>
@@ -59,7 +58,7 @@ new class extends Component
                         <span class="absolute inset-0 flex items-center justify-center text-[12px] font-extrabold">{{ $done }}/{{ $total }}</span>
                     </div>
                     <button type="button" wire:click="hide" title="Sembunyikan" aria-label="Sembunyikan daftar"
-                            class="w-9 h-9 rounded-full bg-canvas text-forest-900/50 hover:text-forest-900 flex items-center justify-center"><x-icon name="x" class="w-4 h-4" /></button>
+                            class="w-9 h-9 rounded-lg bg-canvas text-forest-900/50 hover:text-forest-900 flex items-center justify-center"><x-icon name="x" class="w-4 h-4" /></button>
                 </div>
             </div>
 
@@ -68,8 +67,8 @@ new class extends Component
                     @php $isNext = $next && $next['key'] === $s['key']; @endphp
                     <li>
                         <a href="{{ route($s['route']) }}" wire:navigate
-                           class="group h-full flex items-start gap-3 rounded-[20px] p-3.5 border transition-all duration-200
-                                  {{ $isNext ? 'bg-forest-900 border-forest-900 text-white shadow-xl shadow-forest-900/15' : ($s['done'] ? 'bg-canvas/60 border-transparent' : 'bg-white border-forest-900/10 hover:border-forest-900/25 hover:-translate-y-0.5') }}">
+                           class="group h-full flex items-start gap-3 rounded-2xl p-3.5 border transition-all duration-200
+                                  {{ $isNext ? 'bg-forest-900 border-forest-900 text-white shadow-xl' : ($s['done'] ? 'bg-canvas/60 border-transparent' : 'bg-white border-forest-900/10 hover:border-forest-900/25 hover:-translate-y-0.5') }}">
                             <span class="w-9 h-9 shrink-0 rounded-xl flex items-center justify-center
                                          {{ $s['done'] ? 'bg-zest text-forest-900' : ($isNext ? 'bg-zest text-forest-900' : 'bg-canvas text-forest-900/60') }}">
                                 @if($s['done'])

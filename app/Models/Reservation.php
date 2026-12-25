@@ -38,6 +38,18 @@ class Reservation extends Model
         return $this->belongsTo(DiningTable::class, 'dining_table_id');
     }
 
+    /** Batal atau tidak datang karena salah ketuk masih bisa dikembalikan, selama harinya belum lewat. */
+    public function canRestore(): bool
+    {
+        return in_array($this->status, ['cancelled', 'no_show'], true) && $this->reserved_at->gte(today());
+    }
+
+    /** Tamu yang masih akan datang (hari ini yang terlambat ikut), yang paling dekat di atas. */
+    public function scopeUpcoming(Builder $q): Builder
+    {
+        return $q->where('status', 'booked')->where('reserved_at', '>=', today())->orderBy('reserved_at');
+    }
+
     /** Masih memakai/akan memakai meja. */
     public function scopeActive(Builder $q): Builder
     {

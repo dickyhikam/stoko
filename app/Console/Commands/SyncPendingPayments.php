@@ -13,15 +13,18 @@ use Illuminate\Console\Command;
  */
 class SyncPendingPayments extends Command
 {
+    /** Gateway tidak menjawab: tagihan dibiarkan menunggu paling lama sekian jam setelah kedaluwarsa. */
+    private const GIVE_UP_HOURS = 48;
+
     protected $signature = 'payments:sync';
 
     protected $description = 'Cek status pembayaran QiosPay/Midtrans/Duitku yang masih pending';
 
     public function handle(PaymentService $service): int
     {
-        $gateways = array_values(array_filter(['qiospay', 'midtrans', 'duitku'], fn ($g) => config("services.$g.enabled")));
+        $gateways = array_values(array_filter(['qiospay', 'midtrans', 'duitku'], $service->accepts(...)));
         if (! $gateways) {
-            $this->info('QiosPay/Midtrans/Duitku tidak aktif.');
+            $this->info('Belum ada kunci QiosPay/Midtrans/Duitku yang terisi.');
             return self::SUCCESS;
         }
 
@@ -35,7 +38,9 @@ class SyncPendingPayments extends Command
                 }
                 $p = $service->syncStatus($p);
                 // Halaman Snap kedaluwarsa setelah Payment::EXPIRES_HOURS; yang tidak pernah dibayar ditutup
-                if ($p->status === 'pending' && ! $p->expiresAt()->isFuture()) {
+                // (kalau gateway tidak menjawab, dicoba lagi nanti: bisa jadi sebenarnya sudah dibayar)
+                $known = $service->gatewayAnswered || $p->expiresAt()->addHours(self::GIVE_UP_HOURS)->isPast();
+                if ($p->status === 'pending' && ! $p->expiresAt()->isFuture() && $known) {
                     $service->markFailed($p);
                 }
                 $checked++;
@@ -57,7 +62,9 @@ class SyncPendingPayments extends Command
                     return;
                 }
                 $service->syncStatus($p);
-                $p->touch();   // tanda sudah dicek (Duitku tidak dicek lagi)
+                if ($service->gatewayAnswered) {
+                    $p->touch();   // tanda sudah dicek (Duitku tidak dicek lagi)
+                }
                 $checked++;
             });
 

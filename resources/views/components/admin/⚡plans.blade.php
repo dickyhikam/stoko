@@ -116,13 +116,22 @@ class extends Component
             }
             $clean[$key] = [
                 'name'     => trim($in['name']),
-                'desc'     => trim((string) ($in['desc'] ?? '')),
+                // Kosong = pakai deskripsi bawaan (PlanLimits::plans mengabaikan yang kosong)
+                'desc'     => trim((string) ($in['desc'] ?? '')) ?: ($plan['desc'] ?? ''),
                 'limits'   => $limits,
                 'features' => collect(config('plans.features', []))->keys()->mapWithKeys(fn ($fk) => [$fk => (bool) ($in['features'][$fk] ?? false)])->all(),
             ];
         }
 
-        Site::put('plans', ['trial_days' => (int) $data['trial_days'], 'plans' => $clean], 'plans.update');
+        // Hanya yang berbeda dari config/plans.php yang disimpan: sisanya tetap ikut kalau bawaannya diubah di kode
+        $diff = [];
+        foreach (PlanLimits::overrides($clean) as $key => $changed) {
+            foreach ($changed as $field => $default) {
+                $diff[$key][$field] = is_array($default) ? array_intersect_key($clean[$key][$field], $default) : $clean[$key][$field];
+            }
+        }
+        $days = (int) $data['trial_days'];
+        Site::put('plans', ['trial_days' => $days === (int) config('plans.trial_days', 30) ? null : $days, 'plans' => $diff], 'plans.update');
 
         $promo = [
             'normal' => (int) $data['promo']['normal'],
@@ -135,7 +144,9 @@ class extends Component
         $current = $this->currentPromo();
         if ($promo['normal'] !== $current['normal'] || $promo['price'] !== $current['price']
             || $promo['until'] != $current['until'] || $promo['label'] != ($current['label'] ?: null)) {
-            Site::put('promo', $promo, 'plans.price');
+            $c = config('plans.plans.lengkap');
+            $base = ['normal' => (int) $c['price'], 'price' => (int) ($c['promo']['price'] ?? 0), 'until' => $c['promo']['until'] ?? null, 'label' => $c['promo']['label'] ?? null];
+            Site::put('promo', collect($promo)->map(fn ($v, $k) => $v === $base[$k] ? null : $v)->all(), 'plans.price');
         }
 
         $this->editing = false;
@@ -204,7 +215,8 @@ class extends Component
             'features'   => config('plans.features', []),
             'tenantsPer' => Tenant::query()->selectRaw('subscription_plan, count(*) as total')->groupBy('subscription_plan')->pluck('total', 'subscription_plan'),
             'types'      => BusinessType::all(),
-            'customized' => (bool) (Site::get('plans')['plans'] ?? []) || collect(Site::get('promo'))->filter(fn ($v) => $v !== null)->isNotEmpty(),
+            'overrides'  => PlanLimits::overrides(),
+            'customized' => (bool) (Site::get('plans')['plans'] ?? []) || Site::get('plans')['trial_days'] !== null || collect(Site::get('promo'))->filter(fn ($v) => $v !== null)->isNotEmpty(),
             'overLimit'  => $this->overLimit(),
         ];
     }
@@ -252,15 +264,15 @@ class extends Component
     <x-admin.ui.page-header icon="layers" title="Paket & Akses"
         subtitle="Apa yang didapat tiap paket, jenis usaha, dan peran pengguna toko.">
         @if($editing)
-            <button type="button" wire:click="cancel" class="tap h-10 px-4 rounded-full bg-white border border-forest-900/5 text-[13px] font-semibold">Batal</button>
+            <button type="button" wire:click="cancel" class="tap h-10 px-4 rounded-lg bg-white border border-forest-900/5 text-[13px] font-semibold">Batal</button>
             <button type="button" wire:click="save" wire:loading.attr="disabled" wire:target="save"
-                    class="tap h-10 px-4 rounded-full bg-forest-900 text-white text-[13px] font-semibold disabled:opacity-60">Simpan perubahan</button>
+                    class="tap h-10 px-4 rounded-lg bg-forest-900 text-white text-[13px] font-semibold disabled:opacity-60">Simpan perubahan</button>
         @else
             @if($customized)
-                <button type="button" wire:click="resetDefaults" wire:confirm="Kembalikan nama, batas, fitur, lama trial & harga ke bawaan config?"
-                        class="tap h-10 px-4 rounded-full bg-white border border-forest-900/5 text-[13px] font-semibold text-forest-900/60">Kembalikan bawaan</button>
+                <button type="button" wire:key="reset" wire:click="resetDefaults" wire:confirm="Kembalikan nama, batas, fitur, lama trial & harga ke bawaan config?"
+                        class="tap h-10 px-4 rounded-lg bg-white border border-forest-900/5 text-[13px] font-semibold text-forest-900/60">Kembalikan bawaan</button>
             @endif
-            <button type="button" wire:click="edit" class="tap h-10 pl-4 pr-1.5 rounded-full bg-forest-900 text-white text-[13px] font-semibold inline-flex items-center gap-2">
+            <button type="button" wire:key="edit" wire:click="edit" class="tap h-10 pl-4 pr-1.5 rounded-lg bg-forest-900 text-white text-[13px] font-semibold inline-flex items-center gap-2">
                 Ubah paket <span class="w-7 h-7 rounded-full bg-zest text-forest-900 flex items-center justify-center"><x-icon name="notebook" class="w-3.5 h-3.5" stroke="2.2" /></span>
             </button>
         @endif
@@ -270,29 +282,34 @@ class extends Component
         @include('partials.admin.plans-form')
     @else
 
+    @if($overrides)
+        <p class="rounded-2xl bg-white border border-forest-900/5 px-5 py-3.5 text-[13px] text-forest-900/60">Nilai dengan keterangan <span class="font-semibold text-forest-900">bawaan</span> diubah dari panel ini. Yang lain mengikuti <code>config/plans.php</code>.</p>
+    @endif
+
     {{-- Paket --}}
     <div class="grid md:grid-cols-2 xl:grid-cols-3 gap-3">
         @foreach($plans as $key => $plan)
-            @php $price = PlanLimits::pricing($key); $isPaid = array_key_exists($key, PlanLimits::paidPlans()); $isFree = $key === PlanLimits::FREE; @endphp
-            <div class="rounded-[24px] p-5 border {{ $isPaid ? 'bg-forest-900 text-white border-forest-900' : 'bg-white border-forest-900/5' }}">
+            @php $own = $overrides[$key] ?? []; $faint = array_key_exists($key, PlanLimits::paidPlans()) ? 'text-white/45' : 'text-forest-900/45'; $price = PlanLimits::pricing($key); $isPaid = array_key_exists($key, PlanLimits::paidPlans()); $isFree = $key === PlanLimits::FREE; @endphp
+            <div class="rounded-2xl p-5 border {{ $isPaid ? 'bg-forest-900 text-white border-forest-900' : 'bg-white border-forest-900/5' }}">
                 <div class="flex items-start justify-between gap-3">
                     <div>
                         <div class="text-[13px] font-semibold {{ $isPaid ? 'text-zest' : 'text-forest-900/50' }}">{{ $isPaid ? 'Paket berbayar' : ($isFree ? 'Setelah trial habis' : 'Paket awal') }}</div>
                         <div class="mt-1 text-[24px] font-extrabold tracking-tight">{{ $plan['name'] }}</div>
+                        @isset($own['name'])<div class="text-[12px] {{ $faint }}">bawaan: {{ $own['name'] }}</div>@endisset
                         <p class="mt-1 text-[13px] {{ $isPaid ? 'text-white/60' : 'text-forest-900/50' }}">{{ $plan['desc'] ?? '' }}</p>
                     </div>
-                    <span class="shrink-0 h-7 px-2.5 rounded-full text-[12px] font-bold inline-flex items-center {{ $isPaid ? 'bg-white/10 text-white' : 'bg-canvas text-forest-900/70' }}">
+                    <span class="shrink-0 h-7 px-2.5 rounded-lg text-[12px] font-bold inline-flex items-center {{ $isPaid ? 'bg-white/10 text-white' : 'bg-canvas text-forest-900/70' }}">
                         {{ $tenantsPer[$key] ?? 0 }} toko
                     </span>
                 </div>
 
-                <div class="mt-4 flex items-baseline gap-2">
-                    <span class="text-[28px] font-extrabold tracking-tight">{{ $isPaid ? $rp($price['price']) : 'Rp 0' }}</span>
+                <div class="mt-4 flex flex-wrap items-baseline gap-x-2">
+                    <span class="text-[28px] font-extrabold tracking-tight whitespace-nowrap">{{ $isPaid ? $rp($price['price']) : 'Rp 0' }}</span>
                     <span class="text-[13px] {{ $isPaid ? 'text-white/60' : 'text-forest-900/50' }}">
                         {{ $key === 'trial' ? PlanLimits::trialDays().' hari' : ($isFree ? 'selamanya · ada iklan' : '/ bulan per outlet') }}
                     </span>
                     @if($price['discounted'])
-                        <span class="text-[13px] line-through {{ $isPaid ? 'text-white/40' : 'text-forest-900/40' }}">{{ $rp($price['normal']) }}</span>
+                        <span class="text-[13px] line-through whitespace-nowrap {{ $isPaid ? 'text-white/40' : 'text-forest-900/40' }}">{{ $rp($price['normal']) }}</span>
                     @endif
                 </div>
                 @if($price['discounted'] && $price['until'])
@@ -304,7 +321,10 @@ class extends Component
                         @php $v = $plan['limits'][$lk] ?? null; @endphp
                         <div class="flex items-center justify-between text-[13px]">
                             <span class="{{ $isPaid ? 'text-white/70' : 'text-forest-900/60' }}">{{ $ll }}</span>
-                            <span class="font-semibold">{{ $v === null ? 'Tanpa batas' : 'Maks. '.$v }}</span>
+                            <span class="font-semibold text-right">
+                                @if(array_key_exists($lk, $own['limits'] ?? []))<span class="font-normal text-[12px] {{ $faint }}">bawaan {{ $own['limits'][$lk] ?? 'tanpa batas' }} ·</span>@endif
+                                {{ $v === null ? 'Tanpa batas' : 'Maks. '.$v }}
+                            </span>
                         </div>
                     @endforeach
                 </div>
@@ -313,7 +333,7 @@ class extends Component
                     @foreach($features as $fk => $fl)
                         @php $on = (bool) ($plan['features'][$fk] ?? false); @endphp
                         <div class="flex items-center gap-2 text-[13px] {{ $on ? '' : ($isPaid ? 'text-white/35' : 'text-forest-900/35') }}">
-                            {!! $on ? $yes : $no !!} {{ $fl }}
+                            {!! $on ? $yes : $no !!} <span>{{ $fl }}@if(array_key_exists($fk, $own['features'] ?? [])) <span class="text-[12px] {{ $faint }}">(bawaan {{ $own['features'][$fk] ? 'nyala' : 'mati' }})</span>@endif</span>
                         </div>
                     @endforeach
                 </div>
@@ -323,7 +343,7 @@ class extends Component
     @endif
 
     @if($overLimit->isNotEmpty())
-        <div class="rounded-[24px] bg-white border border-amber-200 p-5">
+        <div class="rounded-2xl bg-white border border-amber-200 p-5">
             <x-admin.ui.card-title icon="alert" title="Toko melebihi batas paket">
                 <span class="text-[12px] text-forest-900/45">{{ $overLimit->count() }} toko</span>
             </x-admin.ui.card-title>
@@ -336,7 +356,7 @@ class extends Component
                             <span class="font-normal text-forest-900/50">· {{ $plans[$row['tenant']->subscription_plan ?: 'trial']['name'] ?? '' }}</span></span>
                         <span class="flex flex-wrap gap-1.5">
                             @foreach($row['over'] as $k => [$used, $limit])
-                                <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white text-amber-800">{{ $limitLabels[$k] }} {{ $used }}/{{ $limit }}</span>
+                                <span class="text-[11px] font-semibold px-2 py-0.5 rounded-lg bg-white text-amber-800">{{ $limitLabels[$k] }} {{ $used }}/{{ $limit }}</span>
                             @endforeach
                         </span>
                     </a>
@@ -347,7 +367,7 @@ class extends Component
 
     <div class="grid xl:grid-cols-2 gap-3">
         {{-- Modul per jenis usaha --}}
-        <div class="rounded-[24px] bg-white border border-forest-900/5 p-5 min-w-0">
+        <div class="rounded-2xl bg-white border border-forest-900/5 p-5 min-w-0">
             <x-admin.ui.card-title icon="store" title="Modul per jenis usaha" />
             <p class="mt-1 text-[12px] text-forest-900/45">Berlaku di semua paket, tergantung jenis usaha yang dipilih saat daftar.</p>
             <div class="mt-4 -mx-5 overflow-x-auto">
@@ -371,7 +391,7 @@ class extends Component
         </div>
 
         {{-- Akses per peran --}}
-        <div class="rounded-[24px] bg-white border border-forest-900/5 p-5 min-w-0">
+        <div class="rounded-2xl bg-white border border-forest-900/5 p-5 min-w-0">
             <x-admin.ui.card-title icon="users" title="Akses per peran di toko" />
             <p class="mt-1 text-[12px] text-forest-900/45">Owner menambah admin toko & kasir dari menu Lainnya › Kasir & Admin.</p>
             <div class="mt-4 -mx-5 overflow-x-auto">

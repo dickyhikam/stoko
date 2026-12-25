@@ -14,7 +14,7 @@ class StockMovement extends Model
     public $timestamps = false;
 
     protected $fillable = [
-        'tenant_id', 'product_id', 'type', 'quantity', 'note', 'reference_id', 'user_id',
+        'tenant_id', 'product_id', 'type', 'quantity', 'stock_after', 'note', 'reference_id', 'user_id',
     ];
 
     protected $casts = ['created_at' => 'datetime'];
@@ -23,8 +23,20 @@ class StockMovement extends Model
     {
         static::creating(function ($model) {
             $model->created_at ??= now();
-            $model->user_id ??= Auth::id();   // siapa yang mengubah stok
+            // Siapa yang mengubah stok; null yang ditulis sendiri dibiarkan (pesanan dari meja: tidak ada kasirnya)
+            if (! array_key_exists('user_id', $model->getAttributes())) {
+                $model->user_id = Auth::id();
+            }
         });
+    }
+
+    /**
+     * Baris "Set" lama (sebelum ada stock_after): quantity-nya stok baru, bukan selisih. Opname selalu punya reference_id.
+     * Jenis adjust lainnya: quantity = selisih bertanda, stock_after = stok sesudahnya.
+     */
+    public function isOldSet(): bool
+    {
+        return $this->type === 'adjust' && $this->stock_after === null && $this->reference_id === null;
     }
 
     public function user(): BelongsTo

@@ -5,16 +5,20 @@ use App\Models\Tenant;
 use App\Models\Testimonial;
 use App\Support\ReviewPrompt;
 use App\Support\Site;
+use Illuminate\Database\Eloquent\Builder;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
+use Livewire\WithPagination;
 
 new
 #[Layout('components.layouts.admin')]
 #[Title('Testimoni')]
 class extends Component
 {
-    public string $filter = 'review'; // review | approved | waiting | rejected
+    use WithPagination;
+
+    public string $filter = 'review'; // review | approved | waiting | read | rejected
 
     // Form tulis/ubah
     public bool $showForm = false;
@@ -37,6 +41,11 @@ class extends Component
     public function mount(): void
     {
         $this->prompt = ReviewPrompt::settings();
+    }
+
+    public function updatedFilter(): void
+    {
+        $this->resetPage();
     }
 
     public function savePrompt(): void
@@ -92,6 +101,13 @@ class extends Component
         $this->dispatch('toast', message: 'Testimoni disimpan');
     }
 
+    /** Selalu mulai kosong: pilihan toko dari undangan sebelumnya tidak boleh terbawa ke undangan berikutnya. */
+    public function openInvite(): void
+    {
+        $this->reset(['inviteTenantId', 'tenantSearch', 'inviteUrl']);
+        $this->showInvite = true;
+    }
+
     public function createInvite(): void
     {
         $tenant = $this->inviteTenantId ? Tenant::find($this->inviteTenantId) : null;
@@ -118,6 +134,15 @@ class extends Component
         AdminActivityLog::record('testimonial.reject', $t->name);
     }
 
+    /** Masukan yang tidak boleh tampil: dibaca, bukan ditolak. */
+    public function markRead(int $id): void
+    {
+        $t = Testimonial::where('publishable', false)->findOrFail($id);
+        $t->update(['status' => Testimonial::READ, 'is_active' => false]);
+        AdminActivityLog::record('testimonial.read', $t->name);
+        $this->dispatch('toast', message: 'Masukan ditandai sudah dibaca');
+    }
+
     public function toggle(int $id): void
     {
         $t = Testimonial::findOrFail($id);
@@ -133,27 +158,37 @@ class extends Component
         $this->showForm = false;
     }
 
-    public function with(): array
+    protected function tab(string $tab): Builder
     {
-        $q = Testimonial::query()->with('tenant:id,name')->latest('id');
-        match ($this->filter) {
+        $q = Testimonial::query();
+
+        // Dulu "Tandai sudah dibaca" menyimpan status rejected. Tolak sendiri hanya untuk testimoni yang boleh tampil,
+        // jadi yang tidak boleh tampil dan berstatus rejected pasti masukan yang sudah dibaca
+        return match ($tab) {
             'approved' => $q->where('status', Testimonial::APPROVED),
-            'rejected' => $q->where('status', Testimonial::REJECTED),
+            'rejected' => $q->where('status', Testimonial::REJECTED)->where('publishable', true),
+            'read'     => $q->where('publishable', false)->whereIn('status', [Testimonial::READ, Testimonial::REJECTED]),
             'waiting'  => $q->where('status', Testimonial::PENDING)->whereNull('submitted_at'),
             default    => $q->where('status', Testimonial::PENDING)->whereNotNull('submitted_at'),
         };
+    }
+
+    public function with(): array
+    {
+        $q = $this->tab($this->filter)->with('tenant:id,name')->latest('id');
+        $rows = $q->paginate(20);
+        if ($rows->isEmpty() && $rows->currentPage() > 1) {
+            $this->resetPage();
+            $rows = $q->paginate(20);
+        }
 
         $fromApp = Testimonial::where('source', 'app')->whereNotNull('submitted_at');
 
         return [
             'appStats' => ['count' => (clone $fromApp)->count(), 'avg' => (float) (clone $fromApp)->avg('rating')],
-            'rows'   => $q->get(),
-            'counts' => [
-                'review'   => Testimonial::where('status', Testimonial::PENDING)->whereNotNull('submitted_at')->count(),
-                'approved' => Testimonial::where('status', Testimonial::APPROVED)->count(),
-                'waiting'  => Testimonial::where('status', Testimonial::PENDING)->whereNull('submitted_at')->count(),
-                'rejected' => Testimonial::where('status', Testimonial::REJECTED)->count(),
-            ],
+            'rows'   => $rows,
+            'counts' => collect(['review', 'approved', 'waiting', 'read', 'rejected'])->mapWithKeys(fn ($k) => [$k => $this->tab($k)->count()]),
+            'inviteTenant' => $this->inviteTenantId ? Tenant::find($this->inviteTenantId, ['id', 'name']) : null,
             'tenants' => $this->showInvite
                 ? Tenant::query()->when($this->tenantSearch !== '', fn ($t) => $t->where('name', 'like', '%'.$this->tenantSearch.'%'))->orderBy('name')->limit(8)->get(['id', 'name'])
                 : collect(),
@@ -164,22 +199,22 @@ class extends Component
 
 <div class="space-y-4">
     <x-admin.ui.page-header icon="message" title="Testimoni" subtitle="Testimoni asli dari pemilik toko/warung. Undang lewat link, tinjau, lalu tampilkan.">
-        <button type="button" wire:click="$set('showInvite', true); $set('inviteUrl', null)" class="tap h-10 px-4 rounded-full bg-forest-900 text-white text-[13px] font-semibold">Buat link undangan</button>
-        <button type="button" wire:click="open" class="tap h-10 px-4 rounded-full bg-white border border-forest-900/5 text-[13px] font-semibold">Tulis manual</button>
+        <button type="button" wire:click="openInvite" class="tap h-10 px-4 rounded-lg bg-forest-900 text-white text-[13px] font-semibold">Buat link undangan</button>
+        <button type="button" wire:click="open" class="tap h-10 px-4 rounded-lg bg-white border border-forest-900/5 text-[13px] font-semibold">Tulis manual</button>
     </x-admin.ui.page-header>
 
     {{-- Pengingat penilaian untuk pemilik di dalam aplikasi --}}
-    <form novalidate wire:submit="savePrompt" class="rounded-[24px] bg-white border border-forest-900/5 p-5">
+    <form novalidate wire:submit="savePrompt" class="rounded-2xl bg-white border border-forest-900/5 p-5">
         <div class="flex flex-wrap items-start justify-between gap-3">
             <div class="flex items-start gap-3 min-w-0">
-                <span class="w-10 h-10 shrink-0 rounded-2xl bg-zest-soft text-forest-800 flex items-center justify-center"><x-icon name="sparkles" class="w-5 h-5" /></span>
+                <span class="w-10 h-10 shrink-0 rounded-2xl bg-zest-soft text-forest-800 flex items-center justify-center"><x-icon name="message" class="w-5 h-5" /></span>
                 <div class="min-w-0">
                     <div class="font-semibold">Minta penilaian di aplikasi</div>
                     <p class="text-[12.5px] text-forest-900/55">Muncul di Beranda pemilik usaha sampai mereka benar-benar menilai. "Nanti saja" menunda sampai jeda berikutnya.</p>
                 </div>
             </div>
             <div class="flex items-center gap-2 text-[12.5px]">
-                <span class="h-8 px-3 rounded-full bg-canvas inline-flex items-center gap-1.5 font-semibold">
+                <span class="h-8 px-3 rounded-lg bg-canvas inline-flex items-center gap-1.5 font-semibold">
                     {{ $appStats['count'] }} penilaian
                     @if($appStats['count'])<span class="text-amber-500">★ {{ number_format($appStats['avg'], 1, ',', '.') }}</span>@endif
                 </span>
@@ -201,32 +236,35 @@ class extends Component
                     <span class="pr-4 text-[12.5px] text-forest-900/50">hari</span>
                 </span>
                 @error('prompt.repeat_days')<span data-error="prompt.repeat_days" class="text-rose-600 text-xs">{{ $message }}</span>@enderror</label>
-            <button type="submit" wire:loading.attr="disabled" wire:target="savePrompt" class="tap h-11 px-5 rounded-full bg-forest-900 text-white text-[13px] font-semibold disabled:opacity-60">Simpan</button>
+            <button type="submit" wire:loading.attr="disabled" wire:target="savePrompt" class="tap h-11 px-5 rounded-lg bg-forest-900 text-white text-[13px] font-semibold disabled:opacity-60">Simpan</button>
         </div>
     </form>
 
-    <div class="flex gap-1 overflow-x-auto p-1 rounded-[24px] bg-white border border-forest-900/5 text-sm">
-        @foreach(['review' => 'Perlu ditinjau', 'approved' => 'Disetujui', 'waiting' => 'Menunggu diisi', 'rejected' => 'Ditolak'] as $k => $l)
+    <div class="flex gap-1 overflow-x-auto p-1 rounded-2xl bg-white border border-forest-900/5 text-sm">
+        @foreach(['review' => 'Perlu ditinjau', 'approved' => 'Disetujui', 'waiting' => 'Menunggu diisi', 'read' => 'Sudah dibaca', 'rejected' => 'Ditolak'] as $k => $l)
             <button type="button" wire:click="$set('filter', '{{ $k }}')"
                     class="shrink-0 h-9 px-4 rounded-md font-medium flex items-center gap-1.5 {{ $filter === $k ? 'bg-forest-900 text-white' : 'text-forest-900/50 hover:text-ink' }}">
                 {{ $l }}
-                @if($counts[$k])<span class="text-[10px] px-1.5 rounded-full {{ $filter === $k ? 'bg-white/20' : 'bg-canvas' }}">{{ $counts[$k] }}</span>@endif
+                @if($counts[$k])<span class="text-[10px] px-1.5 rounded-lg {{ $filter === $k ? 'bg-white/20' : 'bg-canvas' }}">{{ $counts[$k] }}</span>@endif
             </button>
         @endforeach
     </div>
 
     <div class="space-y-2">
         @forelse($rows as $t)
-            <div wire:key="t-{{ $t->id }}" class="rounded-[24px] bg-white border border-forest-900/5 p-4 {{ $t->status === 'approved' && ! $t->is_active ? 'opacity-60' : '' }}">
+            <div wire:key="t-{{ $t->id }}" class="rounded-2xl bg-white border border-forest-900/5 p-4 {{ $t->status === 'approved' && ! $t->is_active ? 'opacity-60' : '' }}">
                 @if($t->isAwaitingSubmission())
                     <div class="flex flex-wrap items-center justify-between gap-3 text-sm">
                         <div class="min-w-0">
                             <div class="font-medium">Undangan {{ $t->tenant?->name ? 'untuk '.$t->tenant->name : '' }}</div>
                             <div class="text-xs text-forest-900/50 truncate">{{ Site::url('testimonial.submit', $t->invite_token) }}</div>
+                            <div class="text-xs {{ $t->inviteEndsAt()->isPast() ? 'text-amber-800 font-semibold' : 'text-forest-900/50' }}">{{ $t->inviteEndsAt()->isPast() ? 'Sudah lewat '.Testimonial::INVITE_DAYS.' hari, buat link baru' : 'Berlaku sampai '.$t->inviteEndsAt()->translatedFormat('j M Y') }}</div>
                         </div>
                         <div class="flex gap-2" x-data="{ copied: false }">
-                            <button type="button" @click="navigator.clipboard.writeText(@js(Site::url('testimonial.submit', $t->invite_token))); copied = true; setTimeout(() => copied = false, 1500)"
-                                    class="h-8 px-3 rounded-md bg-canvas text-xs font-semibold" x-text="copied ? 'Tersalin ✓' : 'Salin link'"></button>
+                            @if($t->inviteEndsAt()->isFuture())
+                                <button type="button" @click="navigator.clipboard.writeText(@js(Site::url('testimonial.submit', $t->invite_token))); copied = true; setTimeout(() => copied = false, 1500)"
+                                        class="h-8 px-3 rounded-md bg-canvas text-xs font-semibold" x-text="copied ? 'Tersalin ✓' : 'Salin link'"></button>
+                            @endif
                             <button type="button" wire:click="delete({{ $t->id }})" wire:confirm="Batalkan undangan ini? Link tidak bisa dipakai lagi." class="h-8 px-3 rounded-md text-danger text-xs font-semibold">Batalkan</button>
                         </div>
                     </div>
@@ -237,7 +275,7 @@ class extends Component
                             <div class="text-xs text-forest-900/50">{{ $t->business }}{{ $t->using_since ? ' · '.$t->using_since : '' }}
                                 @if($t->submitted_at) · {{ $t->source === 'app' ? 'dari aplikasi' : 'diisi sendiri' }} {{ $t->submitted_at->translatedFormat('d M Y') }} @else · ditulis admin @endif</div>
                             @unless($t->publishable)
-                                <span class="mt-1 inline-flex text-[11px] font-semibold px-2 py-0.5 rounded-full bg-canvas text-forest-900/60">Masukan saja · tidak boleh tampil di situs</span>
+                                <span class="mt-1 inline-flex text-[11px] font-semibold px-2 py-0.5 rounded-lg bg-canvas text-forest-900/60">Masukan saja · tidak boleh tampil di situs</span>
                             @endunless
                         </div>
                         <div class="flex gap-1.5 shrink-0">
@@ -245,7 +283,7 @@ class extends Component
                                 <button type="button" wire:click="approve({{ $t->id }})" class="h-8 px-3 rounded-md bg-forest-900 text-white text-xs font-semibold">Setujui</button>
                                 <button type="button" wire:click="reject({{ $t->id }})" class="h-8 px-3 rounded-md bg-canvas text-xs font-semibold">Tolak</button>
                             @elseif($t->status === 'pending')
-                                <button type="button" wire:click="reject({{ $t->id }})" class="h-8 px-3 rounded-md bg-canvas text-xs font-semibold">Tandai sudah dibaca</button>
+                                <button type="button" wire:click="markRead({{ $t->id }})" class="h-8 px-3 rounded-md bg-canvas text-xs font-semibold">Tandai sudah dibaca</button>
                             @elseif($t->status === 'approved')
                                 <button type="button" wire:click="toggle({{ $t->id }})" class="h-8 px-3 rounded-md text-xs font-semibold {{ $t->is_active ? 'bg-zest-soft text-forest-800' : 'bg-canvas text-forest-900/50' }}">{{ $t->is_active ? 'Tampil' : 'Sembunyi' }}</button>
                             @endif
@@ -256,13 +294,14 @@ class extends Component
                 @endif
             </div>
         @empty
-            <div class="rounded-[24px] bg-white border border-dashed border-forest-900/15 p-6 text-center text-sm text-forest-900/50">Tidak ada testimoni di sini.</div>
+            <div class="rounded-2xl bg-white border border-dashed border-forest-900/15 p-6 text-center text-sm text-forest-900/50">Tidak ada testimoni di sini.</div>
         @endforelse
     </div>
+    @if($rows->hasPages())<div>{{ $rows->links() }}</div>@endif
 
     {{-- Modal tulis/ubah --}}
     <div x-data x-show="$wire.showForm" x-cloak x-transition.opacity class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40">
-        <form novalidate wire:submit="save" @click.outside="$wire.showForm = false" class="w-full sm:max-w-lg bg-surface rounded-t-xl sm:rounded-xl shadow-soft p-5 space-y-3">
+        <form novalidate wire:submit="save" @click.outside="$wire.showForm = false" class="w-full sm:max-w-lg bg-surface rounded-t-xl sm:rounded-xl p-5 space-y-3">
             <div class="font-semibold text-lg">{{ $editingId ? 'Ubah testimoni' : 'Tulis testimoni' }}</div>
             @unless($editingId)
                 <p class="text-xs text-forest-900/50">Hanya untuk testimoni asli yang sudah disetujui pemiliknya untuk ditampilkan.</p>
@@ -297,24 +336,34 @@ class extends Component
 
     {{-- Modal undangan --}}
     <div x-data x-show="$wire.showInvite" x-cloak x-transition.opacity class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40">
-        <div @click.outside="$wire.showInvite = false" class="w-full sm:max-w-md bg-surface rounded-t-xl sm:rounded-xl shadow-soft p-5 space-y-3">
+        <div @click.outside="$wire.showInvite = false" class="w-full sm:max-w-md bg-surface rounded-t-xl sm:rounded-xl p-5 space-y-3">
             <div class="font-semibold text-lg">Link undangan testimoni</div>
             @if(! $inviteUrl)
-                <p class="text-sm text-forest-900/50">Pelanggan mengisi sendiri lewat link ini (tanpa login). Hasilnya masuk ke "Perlu ditinjau" sebelum tampil.</p>
-                <label class="block"><span class="text-sm font-medium">Untuk toko (opsional)</span>
-                    <input type="text" wire:model.live.debounce.300ms="tenantSearch" placeholder="Cari nama toko…" class="mt-1 block w-full h-11 rounded-md border-forest-900/10 bg-surface text-sm"></label>
-                <div class="max-h-40 overflow-y-auto space-y-1">
-                    @foreach($tenants as $tn)
-                        <button type="button" wire:click="$set('inviteTenantId', {{ $tn->id }})"
-                                class="w-full text-left px-3 py-2 rounded-md text-sm {{ $inviteTenantId === $tn->id ? 'bg-zest-soft text-forest-800 font-semibold' : 'hover:bg-canvas' }}">{{ $tn->name }}</button>
-                    @endforeach
-                </div>
+                <p class="text-sm text-forest-900/50">Pelanggan mengisi sendiri lewat link ini (tanpa login). Hasilnya masuk ke "Perlu ditinjau" sebelum tampil. Link berlaku {{ Testimonial::INVITE_DAYS }} hari.</p>
+                @if($inviteTenant)
+                    <div>
+                        <span class="text-sm font-medium">Untuk toko (opsional)</span>
+                        <div class="mt-1 flex items-center justify-between gap-3 rounded-md bg-zest-soft px-3 h-11 text-sm">
+                            <span class="min-w-0 truncate font-semibold text-forest-800">{{ $inviteTenant->name }}</span>
+                            <button type="button" wire:click="$set('inviteTenantId', null)" class="tap shrink-0 h-11 font-semibold underline underline-offset-4">Kosongkan</button>
+                        </div>
+                    </div>
+                @else
+                    <label class="block"><span class="text-sm font-medium">Untuk toko (opsional)</span>
+                        <input type="text" wire:model.live.debounce.300ms="tenantSearch" placeholder="Cari nama toko…" class="mt-1 block w-full h-11 rounded-md border-forest-900/10 bg-surface text-sm"></label>
+                    <div class="max-h-40 overflow-y-auto space-y-1">
+                        @foreach($tenants as $tn)
+                            <button type="button" wire:key="inv-{{ $tn->id }}" wire:click="$set('inviteTenantId', {{ $tn->id }})"
+                                    class="w-full text-left px-3 py-2 rounded-md text-sm hover:bg-canvas">{{ $tn->name }}</button>
+                        @endforeach
+                    </div>
+                @endif
                 <button type="button" wire:click="createInvite" class="tap w-full h-11 rounded-md bg-forest-900 text-white text-sm font-semibold">Buat link</button>
             @else
                 <div class="rounded-md bg-canvas p-3 text-sm break-all">{{ $inviteUrl }}</div>
                 <div class="grid grid-cols-2 gap-2" x-data="{ copied: false }">
                     <button type="button" @click="navigator.clipboard.writeText(@js($inviteUrl)); copied = true" class="h-11 rounded-md bg-forest-900 text-white text-sm font-semibold" x-text="copied ? 'Tersalin ✓' : 'Salin link'"></button>
-                    <a href="https://wa.me/?text={{ rawurlencode("Halo! Boleh minta waktu 1 menit untuk menulis pengalaman memakai Tosellba? Isi di sini: ".$inviteUrl) }}" target="_blank" rel="noopener"
+                    <a href="https://wa.me/?text={{ rawurlencode("Halo! Boleh minta waktu 1 menit untuk menulis pengalaman memakai Tosellba? Isi di sini (berlaku ".Testimonial::INVITE_DAYS." hari): ".$inviteUrl) }}" target="_blank" rel="noopener"
                        class="h-11 rounded-md border border-forest-900/10 text-sm font-semibold flex items-center justify-center">Kirim via WA</a>
                 </div>
                 <button type="button" wire:click="$set('showInvite', false)" class="w-full h-10 rounded-md text-sm text-forest-900/50">Tutup</button>

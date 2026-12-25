@@ -12,11 +12,11 @@
 @endphp
 
 <button type="button" aria-pressed="{{ $on ? 'true' : 'false' }}"
-        {{ $attributes->merge(['class' => 'btc group relative w-full text-left rounded-[26px] border p-3 transition-all duration-300 '
+        {{ $attributes->merge(['class' => 'btc group relative w-full text-left rounded-2xl border p-3 transition-all duration-300 '
             .($on ? 'bg-forest-900 border-forest-900 text-white shadow-2xl shadow-forest-900/25' : 'bg-white border-forest-900/10 hover:border-forest-900/25 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-forest-900/5')]) }}>
 
     {{-- Cuplikan layar kasir --}}
-    <span class="relative block h-[158px] rounded-[20px] ring-1 overflow-hidden p-3 {{ $panel }}">
+    <span class="relative block h-[158px] rounded-2xl ring-1 overflow-hidden p-3 {{ $panel }}">
         @if($fnb)
             <span class="grid grid-cols-3 gap-1.5">
                 @foreach([['Seblak', '12rb', true], ['Mie Ayam', '12rb', false], ['Es Teh', '4rb', false], ['Geprek', '15rb', false], ['Bakso', '15rb', false], ['Kopi', '5rb', false]] as [$m, $p, $hot])
@@ -28,7 +28,7 @@
             </span>
             <span class="mt-2 flex items-center gap-1">
                 @foreach(['Level 3', '+ Ceker', '+ Telur', 'Kuah kental'] as $i => $c)
-                    <span class="btc-chip px-1.5 py-0.5 rounded-full text-[9px] font-semibold whitespace-nowrap {{ $on ? 'bg-amber-300/90 text-forest-900' : 'bg-amber-100 text-amber-800' }}" style="animation-delay: {{ .15 * $i }}s">{{ $c }}</span>
+                    <span class="btc-chip px-1.5 py-0.5 rounded-lg text-[9px] font-semibold whitespace-nowrap {{ $on ? 'bg-amber-300/90 text-forest-900' : 'bg-amber-100 text-amber-800' }}" style="animation-delay: {{ .15 * $i }}s">{{ $c }}</span>
                 @endforeach
             </span>
         @else
@@ -38,15 +38,15 @@
                         <x-icon name="barcode" class="w-3.5 h-3.5 shrink-0 {{ $muted }}" />
                         <span class="flex-1 min-w-0 text-[10px] font-bold truncate">{{ $n }}</span>
                         <span class="text-[10px] font-semibold">{{ $p }}</span>
-                        <span class="px-1.5 py-0.5 rounded-full text-[9px] font-semibold {{ $low ? 'bg-amber-100 text-amber-800' : ($on ? 'bg-zest/20 text-zest' : 'bg-zest-soft text-forest-800') }}">{{ $s }}</span>
+                        <span class="px-1.5 py-0.5 rounded-lg text-[9px] font-semibold {{ $low ? 'bg-amber-100 text-amber-800' : ($on ? 'bg-zest/20 text-zest' : 'bg-zest-soft text-forest-800') }}">{{ $s }}</span>
                     </span>
                 @endforeach
             </span>
             {{-- Garis pemindai barcode --}}
-            <span class="btc-scan absolute inset-x-3 top-3 h-px bg-rose-500/80 shadow-[0_0_10px_2px_rgba(244,63,94,.45)]"></span>
+            <span class="btc-scan absolute inset-x-3 top-3 h-px bg-rose-500/80"></span>
         @endif
 
-        <span class="absolute right-2.5 bottom-2.5 inline-flex items-center gap-1 px-2 py-1 rounded-full text-[9px] font-bold {{ $on ? 'bg-zest text-forest-900' : 'bg-forest-900 text-zest' }}">
+        <span class="absolute right-2.5 bottom-2.5 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[9px] font-bold {{ $on ? 'bg-zest text-forest-900' : 'bg-forest-900 text-zest' }}">
             <x-icon :name="$fnb ? 'utensils' : 'barcode'" class="w-3 h-3" stroke="2.4" />
             {{ $fnb ? 'Pesanan + topping' : 'Scan & stok' }}
         </span>
@@ -61,7 +61,7 @@
             <span class="mt-1 block text-[12.5px] leading-snug {{ $on ? 'text-white/60' : 'text-forest-900/55' }}">{{ $t['desc'] ?? '' }}</span>
             <span class="mt-2.5 flex flex-wrap gap-1">
                 @foreach($examples as $ex)
-                    <span class="px-2 py-0.5 rounded-full text-[11px] {{ $on ? 'bg-white/10 text-white/75' : 'bg-canvas text-forest-900/55' }}">{{ $ex }}</span>
+                    <span class="px-2 py-0.5 rounded-lg text-[11px] {{ $on ? 'bg-white/10 text-white/75' : 'bg-canvas text-forest-900/55' }}">{{ $ex }}</span>
                 @endforeach
             </span>
         </span>

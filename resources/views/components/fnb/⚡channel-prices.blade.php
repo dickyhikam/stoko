@@ -2,6 +2,7 @@
 
 use App\Models\Product;
 use App\Models\SalesChannel;
+use App\Support\Limits;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -11,6 +12,9 @@ new
 #[Title('Harga Ojol')]
 class extends Component
 {
+    /** Harga pas satu menu di aplikasi ojol. */
+    private const MAX_PRICE = 10_000_000;
+
     /** @var array<string, array{is_active:bool, markup_percent:int|string, round_to:int|string}> */
     public array $form = [];
 
@@ -44,12 +48,22 @@ class extends Component
         abort_unless(array_key_exists($code, SalesChannel::CODES), 404);
         $product = Product::findOrFail($productId); // tenant-scoped
 
+        $field = "price.{$product->id}.{$code}";
+        $this->resetErrorBag($field);
         $price = (int) preg_replace('/\D/', '', (string) $value);
-        if ($price <= 0) {
-            $product->channelPrices()->where('channel', $code)->delete();
+        if ($price > self::MAX_PRICE) {
+            $this->addError($field, 'Paling banyak Rp '.Limits::show(self::MAX_PRICE).'. Belum disimpan.');
             return;
         }
-        $product->channelPrices()->updateOrCreate(['channel' => $code], ['price' => min($price, 10_000_000)]);
+
+        $name = SalesChannel::label($code);
+        if ($price <= 0) {
+            $product->channelPrices()->where('channel', $code)->delete();
+            $this->dispatch('toast', message: "Harga {$name} {$product->name} kembali ikut kenaikan persen");
+            return;
+        }
+        $product->channelPrices()->updateOrCreate(['channel' => $code], ['price' => $price]);
+        $this->dispatch('toast', message: "Harga {$name} {$product->name} disimpan: Rp ".Limits::show($price));
     }
 
     public function with(): array
@@ -86,7 +100,7 @@ class extends Component
         @foreach($channels as $code => $c)
             @php $f = $form[$code]; @endphp
             <form novalidate wire:key="ch-{{ $code }}" wire:submit="saveChannel('{{ $code }}')"
-                  class="rounded-[22px] bg-white border p-4 space-y-3 transition {{ $c->is_active ? 'border-forest-900/20' : 'border-forest-900/5' }}">
+                  class="rounded-2xl bg-white border p-4 space-y-3 transition {{ $c->is_active ? 'border-forest-900/20' : 'border-forest-900/5' }}">
                 <div class="flex items-center justify-between gap-2">
                     <span class="font-bold text-[16px]">{{ $c->name }}</span>
                     <label class="flex items-center gap-2 text-[13px] cursor-pointer">
@@ -123,10 +137,10 @@ class extends Component
     </div>
 
     {{-- ===== Harga per menu ===== --}}
-    <section class="rounded-[22px] bg-white border border-forest-900/5 shadow-[0_1px_2px_rgba(12,38,41,0.04)] overflow-hidden">
+    <section class="rounded-2xl bg-white border border-forest-900/5 shadow-[0_1px_2px_rgba(12,38,41,0.04)] overflow-hidden">
         <div class="px-4 py-3 border-b border-line">
             <div class="font-semibold">Harga per menu</div>
-            <p class="text-xs text-muted mt-0.5">Kosongkan = ikut kenaikan persen (angka abu-abu). Isi angka kalau harga di aplikasi ojol berbeda.</p>
+            <p class="text-xs text-muted mt-0.5">Kosongkan = ikut kenaikan persen (angka abu-abu). Isi angka kalau harga di aplikasi ojol berbeda; tersimpan begitu Anda pindah ke kotak lain.</p>
         </div>
 
         @if($active->isEmpty())
@@ -146,10 +160,12 @@ class extends Component
                                 @foreach($active as $code => $c)
                                     <label class="block sm:w-32">
                                         <span class="text-[10px] font-semibold text-forest-900/50">{{ $c->name }}</span>
-                                        <input type="text" inputmode="numeric" value="{{ $overrides[$code] ?? '' }}"
+                                        <input type="text" inputmode="numeric" value="{{ isset($overrides[$code]) ? number_format($overrides[$code], 0, ',', '.') : '' }}"
+                                               x-on:input="$el.value = $el.value.replace(/\D/g, '').replace(/\B(?=(\d{3})+$)/g, '.')"
                                                placeholder="{{ number_format($c->markup((int) $p->selling_price), 0, ',', '.') }}"
                                                wire:change="setPrice({{ $p->id }}, '{{ $code }}', $event.target.value)"
                                                class="w-full h-10 rounded-xl border-forest-900/10 bg-white placeholder:text-forest-900/35 transition hover:border-forest-900/25 focus:border-forest-900 focus:ring-4 focus:ring-zest/50 text-sm text-right {{ isset($overrides[$code]) ? 'font-semibold' : '' }}">
+                                        @error("price.{$p->id}.{$code}") <span data-error="{{ "price.{$p->id}.{$code}" }}" class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
                                     </label>
                                 @endforeach
                             </div>

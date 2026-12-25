@@ -151,12 +151,13 @@ class DuitkuPaymentTest extends TestCase
         $this->assertSame('failed', $payment->fresh()->status);
     }
 
-    public function test_callback_ditolak_kalau_duitku_tidak_aktif(): void
+    public function test_callback_ditolak_kalau_kunci_duitku_kosong(): void
     {
         [, , $payment] = $this->checkout();
-        config(['services.duitku.enabled' => false]);
+        config(['services.duitku.api_key' => null]);
 
         $this->sendCallback($payment)->assertNotFound();
+        $this->assertSame('pending', $payment->fresh()->status);
     }
 
     public function test_halaman_bayar_membuka_popup_duitku(): void

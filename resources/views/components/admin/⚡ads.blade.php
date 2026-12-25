@@ -2,8 +2,8 @@
 
 use App\Models\Ad;
 use App\Models\AdminActivityLog;
-use App\Models\Tenant;
 use App\Support\Ads;
+use App\Support\Limits;
 use App\Support\PlanLimits;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -60,14 +60,17 @@ class extends Component
             'form.placements'   => ['required', 'array', 'min:1'],
             'form.placements.*' => [Rule::in(array_keys(Ads::PLACEMENTS))],
             'form.audience'     => ['required', Rule::in(array_keys(Ads::AUDIENCES))],
-            'form.starts_at'    => ['nullable', 'date'],
-            'form.ends_at'      => ['nullable', 'date', 'after_or_equal:form.starts_at'],
+            'form.starts_at'    => ['nullable', 'date', ...Limits::DATE],
+            'form.ends_at'      => ['nullable', 'date', ...Limits::DATE, 'after_or_equal:form.starts_at'],
             'form.weight'       => ['required', 'integer', 'min:1', 'max:10'],
             'form.is_active'    => ['boolean'],
             'image'             => ['nullable', 'image', 'max:1024'],
-        ], ['form.placements.required' => 'Pilih minimal satu tempat tayang.'], [
+        ], [
+            'form.placements.required' => 'Pilih minimal satu tempat tayang.',
+            'form.starts_at.after' => Limits::DATE_MESSAGE, 'form.starts_at.before' => Limits::DATE_MESSAGE, 'form.ends_at.after' => Limits::DATE_MESSAGE, 'form.ends_at.before' => Limits::DATE_MESSAGE,
+        ], [
             'form.advertiser' => 'Pengiklan', 'form.title' => 'Judul', 'form.body' => 'Teks', 'form.cta' => 'Tombol',
-            'form.url' => 'Link tujuan', 'form.ends_at' => 'Tanggal selesai', 'form.weight' => 'Bobot', 'image' => 'Gambar',
+            'form.url' => 'Link tujuan', 'form.starts_at' => 'Tanggal mulai', 'form.ends_at' => 'Tanggal selesai', 'form.weight' => 'Bobot', 'image' => 'Gambar',
         ])['form'];
 
         $data['body'] = trim((string) $data['body']) ?: null;
@@ -128,7 +131,8 @@ class extends Component
             'impressions' => (int) $ads->sum('impressions'),
             'clicks'      => (int) $ads->sum('clicks'),
             'liveCount'   => $ads->filter->isLive()->count(),
-            'audience'    => Tenant::where('subscription_plan', PlanLimits::FREE)->whereNotIn('subscription_status', ['expired', Tenant::SUSPENDED])->count(),
+            'audience'    => Ads::audience()->count(),
+            'adPlans'     => implode(' & ', Ads::plans()),
             'adsense'     => collect(array_keys(Ads::PLACEMENTS))->mapWithKeys(fn ($p) => [$p => Ads::adsense($p) !== null]),
             'client'      => config('services.adsense.client'),
         ];
@@ -144,20 +148,20 @@ class extends Component
 @endphp
 
 <div class="space-y-5">
-    <x-admin.ui.page-header icon="zap" title="Iklan" subtitle="Tayang di toko Paket Gratis — Beranda, Laporan, dan menu Lainnya. Tidak pernah di kasir atau struk.">
-        <button type="button" wire:click="open" class="tap h-10 pl-4 pr-1.5 rounded-full bg-forest-900 text-white text-[13px] font-semibold inline-flex items-center gap-2">
+    <x-admin.ui.page-header icon="zap" title="Iklan" :subtitle="$adPlans ? 'Tayang di toko '.$adPlans.': Beranda, Laporan, dan menu Lainnya. Tidak pernah di kasir atau struk.' : 'Tidak tayang di mana pun: semua paket punya fitur Tanpa iklan. Ubah di Paket & Akses.'">
+        <button type="button" wire:click="open" class="tap h-10 pl-4 pr-1.5 rounded-lg bg-forest-900 text-white text-[13px] font-semibold inline-flex items-center gap-2">
             Iklan baru <span class="w-7 h-7 rounded-full bg-zest text-forest-900 flex items-center justify-center"><x-icon name="plus" class="w-3.5 h-3.5" stroke="2.4" /></span>
         </button>
     </x-admin.ui.page-header>
 
     <div class="grid grid-cols-2 xl:grid-cols-4 gap-3">
         @foreach([
-            ['store', 'Toko Paket Gratis', $num($audience), 'yang melihat iklan'],
+            ['store', 'Toko yang melihat iklan', $num($audience), $adPlans ?: 'semua paket bebas iklan'],
             ['zap', 'Iklan tayang', $liveCount.' / '.$ads->count(), 'aktif & dalam jadwal'],
             ['monitor', 'Total tayangan', $num($impressions), 'sejak iklan dibuat'],
             ['arrow-up-right', 'Klik', $num($clicks), $impressions ? 'CTR '.number_format($clicks / $impressions * 100, 2, ',', '.').'%' : 'belum ada tayangan'],
         ] as [$icon, $label, $value, $hint])
-            <div class="rounded-[24px] bg-white border border-forest-900/5 p-5">
+            <div class="rounded-2xl bg-white border border-forest-900/5 p-5">
                 <span class="w-9 h-9 rounded-xl bg-canvas text-forest-900/70 flex items-center justify-center"><x-icon :name="$icon" class="w-[18px] h-[18px]" /></span>
                 <div class="mt-4 text-[26px] font-extrabold tracking-tight leading-none">{{ $value }}</div>
                 <div class="mt-1 text-[13px] font-semibold">{{ $label }}</div>
@@ -168,23 +172,23 @@ class extends Component
 
     <div class="grid xl:grid-cols-[minmax(0,1fr)_320px] gap-3 items-start">
         {{-- Daftar iklan --}}
-        <div class="rounded-[24px] bg-white border border-forest-900/5 overflow-hidden">
+        <div class="rounded-2xl bg-white border border-forest-900/5 overflow-hidden">
             @forelse($ads as $ad)
                 @php $live = $ad->isLive(); @endphp
                 <div wire:key="ad-{{ $ad->id }}" class="flex items-center gap-4 px-5 py-4 border-b border-forest-900/5 last:border-0 {{ $ad->is_active ? '' : 'opacity-55' }}">
                     @if($ad->image_url)
                         <img src="{{ $ad->image_url }}" alt="" class="w-14 h-14 shrink-0 rounded-2xl object-cover bg-canvas">
                     @else
-                        <span class="w-14 h-14 shrink-0 rounded-2xl bg-gradient-to-br from-zest-soft to-canvas text-forest-800 flex items-center justify-center text-[18px] font-extrabold">{{ mb_strtoupper(mb_substr($ad->advertiser, 0, 1)) }}</span>
+                        <span class="w-14 h-14 shrink-0 rounded-2xl bg-zest-soft text-forest-800 flex items-center justify-center text-[18px] font-extrabold">{{ mb_strtoupper(mb_substr($ad->advertiser, 0, 1)) }}</span>
                     @endif
                     <button type="button" wire:click="open({{ $ad->id }})" class="min-w-0 flex-1 text-left">
                         <div class="text-[11px] font-semibold text-forest-900/45 truncate">{{ $ad->advertiser }} · {{ Ads::AUDIENCES[$ad->audience] ?? $ad->audience }}</div>
                         <div class="font-semibold text-[14px] truncate">{{ $ad->title }}</div>
                         <div class="mt-1 flex flex-wrap gap-1">
                             @foreach((array) $ad->placements as $pl)
-                                <span class="px-2 py-0.5 rounded-full bg-canvas text-[11px] text-forest-900/60">{{ \Illuminate\Support\Str::before(Ads::PLACEMENTS[$pl] ?? $pl, ' (') }}</span>
+                                <span class="px-2 py-0.5 rounded-lg bg-canvas text-[11px] text-forest-900/60">{{ \Illuminate\Support\Str::before(Ads::PLACEMENTS[$pl] ?? $pl, ' (') }}</span>
                             @endforeach
-                            @if($ad->ends_at)<span class="px-2 py-0.5 rounded-full text-[11px] {{ $ad->ends_at->isPast() ? 'bg-rose-50 text-rose-600' : 'bg-canvas text-forest-900/60' }}">s.d. {{ $ad->ends_at->translatedFormat('j M') }}</span>@endif
+                            @if($ad->ends_at)<span class="px-2 py-0.5 rounded-lg text-[11px] {{ $ad->ends_at->isPast() ? 'bg-rose-50 text-rose-600' : 'bg-canvas text-forest-900/60' }}">s.d. {{ $ad->ends_at->translatedFormat('j M') }}</span>@endif
                         </div>
                     </button>
                     <div class="hidden sm:block text-right shrink-0 w-28">
@@ -192,7 +196,7 @@ class extends Component
                         <div class="text-[12px] text-forest-900/50">{{ $num($ad->clicks) }} klik{{ $ad->ctr() !== null ? ' · '.number_format($ad->ctr(), 1, ',', '.').'%' : '' }}</div>
                     </div>
                     <button type="button" wire:click="toggle({{ $ad->id }})"
-                            class="tap shrink-0 h-8 px-3 rounded-full text-[12px] font-semibold {{ $live ? 'bg-zest-soft text-forest-800' : ($ad->is_active ? 'bg-amber-50 text-amber-700' : 'bg-canvas text-forest-900/50') }}">
+                            class="tap shrink-0 h-8 px-3 rounded-lg text-[12px] font-semibold {{ $live ? 'bg-zest-soft text-forest-800' : ($ad->is_active ? 'bg-amber-50 text-amber-700' : 'bg-canvas text-forest-900/50') }}">
                         {{ $live ? 'Tayang' : ($ad->is_active ? 'Di luar jadwal' : 'Berhenti') }}
                     </button>
                 </div>
@@ -200,18 +204,18 @@ class extends Component
                 <div class="p-10 text-center">
                     <span class="mx-auto w-12 h-12 rounded-2xl bg-zest-soft text-forest-800 flex items-center justify-center"><x-icon name="zap" class="w-6 h-6" /></span>
                     <div class="mt-3 font-semibold">Belum ada iklan</div>
-                    <p class="mt-1 text-[13px] text-forest-900/50 max-w-sm mx-auto">Selama kosong, slot berisi {{ $client ? 'Google AdSense' : 'promo Paket Lengkap' }}. Tambahkan iklan dari supplier, distributor, atau mitra.</p>
+                    <p class="mt-1 text-[13px] text-forest-900/50 max-w-sm mx-auto">Selama kosong, slot berisi {{ $client ? 'Google AdSense' : 'promo '.PlanLimits::label() }}. Tambahkan iklan dari supplier, distributor, atau mitra.</p>
                 </div>
             @endforelse
         </div>
 
         {{-- Urutan isi slot & AdSense --}}
-        <div class="rounded-[24px] bg-forest-900 text-white p-5">
+        <div class="rounded-2xl bg-forest-900 text-white p-5">
             <div class="font-semibold">Isi slot iklan</div>
             <ol class="mt-3 space-y-2.5 text-[13px]">
                 <li class="flex gap-2.5"><span class="w-5 h-5 shrink-0 rounded-full bg-zest text-forest-900 text-[11px] font-bold flex items-center justify-center">1</span><span>Iklan di halaman ini (acak sesuai bobot & jenis usaha)</span></li>
                 <li class="flex gap-2.5"><span class="w-5 h-5 shrink-0 rounded-full bg-white/15 text-[11px] font-bold flex items-center justify-center">2</span><span>Google AdSense — {{ $client ? 'terpasang ('.$client.')' : 'belum dipasang' }}</span></li>
-                <li class="flex gap-2.5"><span class="w-5 h-5 shrink-0 rounded-full bg-white/15 text-[11px] font-bold flex items-center justify-center">3</span><span>Promo Paket Lengkap</span></li>
+                <li class="flex gap-2.5"><span class="w-5 h-5 shrink-0 rounded-full bg-white/15 text-[11px] font-bold flex items-center justify-center">3</span><span>Promo {{ PlanLimits::label() }}</span></li>
             </ol>
             <div class="mt-4 pt-4 border-t border-white/10 space-y-1.5 text-[12px]">
                 @foreach(Ads::PLACEMENTS as $key => $label)
@@ -226,12 +230,12 @@ class extends Component
     </div>
 
     {{-- Form --}}
-    <div x-data x-show="$wire.showForm" x-cloak x-transition.opacity class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-forest-950/50 backdrop-blur-sm p-0 sm:p-4">
+    <div x-data x-show="$wire.showForm" x-cloak x-transition.opacity class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-forest-950/50 p-0 sm:p-4">
         <form novalidate wire:submit="save" @click.outside="$wire.showForm = false"
-              class="w-full sm:max-w-3xl max-h-[92vh] overflow-y-auto bg-canvas rounded-t-[28px] sm:rounded-[28px] shadow-2xl p-5 sm:p-6">
+              class="w-full sm:max-w-3xl max-h-[92vh] overflow-y-auto bg-canvas rounded-t-2xl sm:rounded-2xl shadow-2xl p-5 sm:p-6">
             <div class="flex items-center justify-between">
                 <div class="text-[18px] font-bold">{{ $editingId ? 'Ubah iklan' : 'Iklan baru' }}</div>
-                <button type="button" wire:click="$set('showForm', false)" class="w-9 h-9 rounded-full bg-white flex items-center justify-center" aria-label="Tutup"><x-icon name="x" class="w-4 h-4" /></button>
+                <button type="button" wire:click="$set('showForm', false)" class="w-9 h-9 rounded-lg bg-white flex items-center justify-center" aria-label="Tutup"><x-icon name="x" class="w-4 h-4" /></button>
             </div>
 
             <div class="mt-4 grid md:grid-cols-[minmax(0,1fr)_280px] gap-5">
@@ -259,7 +263,7 @@ class extends Component
                             @foreach(Ads::PLACEMENTS as $key => $label)
                                 <label class="cursor-pointer">
                                     <input type="checkbox" wire:model="form.placements" value="{{ $key }}" class="peer sr-only">
-                                    <span class="inline-flex h-9 px-3.5 items-center rounded-full border text-[12.5px] font-semibold transition bg-white border-forest-900/10 text-forest-900/60 peer-checked:bg-forest-900 peer-checked:border-forest-900 peer-checked:text-white">{{ \Illuminate\Support\Str::before($label, ' (') }}</span>
+                                    <span class="inline-flex h-9 px-3.5 items-center rounded-lg border text-[12.5px] font-semibold transition bg-white border-forest-900/10 text-forest-900/60 peer-checked:bg-forest-900 peer-checked:border-forest-900 peer-checked:text-white">{{ \Illuminate\Support\Str::before($label, ' (') }}</span>
                                 </label>
                             @endforeach
                         </div>
@@ -273,7 +277,8 @@ class extends Component
                             <input type="number" min="1" max="10" wire:model="form.weight" class="{{ $input }}">
                             @error('form.weight')<span data-error="form.weight" class="text-rose-600 text-xs">{{ $message }}</span>@enderror</label>
                         <label class="block"><span class="text-[13px] font-semibold">Mulai</span>
-                            <x-ui.date wire:model="form.starts_at" placeholder="Langsung tayang" :clearable="true" wrapper="mt-1" /></label>
+                            <x-ui.date wire:model="form.starts_at" placeholder="Langsung tayang" :clearable="true" wrapper="mt-1" />
+                            @error('form.starts_at')<span data-error="form.starts_at" class="text-rose-600 text-xs">{{ $message }}</span>@enderror</label>
                         <label class="block"><span class="text-[13px] font-semibold">Selesai</span>
                             <x-ui.date wire:model="form.ends_at" placeholder="Tanpa batas" :clearable="true" wrapper="mt-1" />
                             @error('form.ends_at')<span data-error="form.ends_at" class="text-rose-600 text-xs">{{ $message }}</span>@enderror</label>
@@ -284,7 +289,7 @@ class extends Component
                 {{-- Pratinjau seperti di Beranda toko --}}
                 <div>
                     <span class="text-[13px] font-semibold">Pratinjau</span>
-                    <div class="mt-1.5 rounded-[22px] bg-white border border-forest-900/5 p-3.5">
+                    <div class="mt-1.5 rounded-2xl bg-white border border-forest-900/5 p-3.5">
                         <div class="flex items-center justify-between mb-2.5 text-[10px] font-bold uppercase tracking-wider text-forest-900/40">
                             <span><span class="px-1.5 py-0.5 rounded bg-canvas">Iklan</span> {{ $form['advertiser'] ?? '' }}</span>
                             <span class="normal-case tracking-normal font-semibold text-[11px]">Hapus iklan</span>
@@ -293,7 +298,7 @@ class extends Component
                             @if($previewImage)
                                 <img src="{{ $previewImage }}" alt="" class="w-16 h-16 shrink-0 rounded-2xl object-cover">
                             @else
-                                <span class="w-16 h-16 shrink-0 rounded-2xl bg-gradient-to-br from-zest-soft to-canvas text-forest-800 flex items-center justify-center text-[20px] font-extrabold">{{ mb_strtoupper(mb_substr($form['advertiser'] ?? '', 0, 1)) ?: '?' }}</span>
+                                <span class="w-16 h-16 shrink-0 rounded-2xl bg-zest-soft text-forest-800 flex items-center justify-center text-[20px] font-extrabold">{{ mb_strtoupper(mb_substr($form['advertiser'] ?? '', 0, 1)) ?: '?' }}</span>
                             @endif
                             <span class="min-w-0">
                                 <span class="block text-[14px] font-bold leading-snug break-words">{{ ($form['title'] ?? '') ?: 'Judul iklan' }}</span>
@@ -316,10 +321,10 @@ class extends Component
 
             <div class="mt-6 flex gap-2">
                 @if($editingId)
-                    <button type="button" wire:click="delete({{ $editingId }})" wire:confirm="Hapus iklan ini beserta statistiknya?" class="tap h-11 px-4 rounded-full border border-rose-200 text-rose-600 text-[13px] font-semibold">Hapus</button>
+                    <button type="button" wire:click="delete({{ $editingId }})" wire:confirm="Hapus iklan ini beserta statistiknya?" class="tap h-11 px-4 rounded-lg border border-rose-200 text-rose-600 text-[13px] font-semibold">Hapus</button>
                 @endif
-                <button type="button" wire:click="$set('showForm', false)" class="tap ml-auto h-11 px-5 rounded-full bg-white text-[13px] font-semibold">Batal</button>
-                <button type="submit" wire:loading.attr="disabled" class="tap h-11 px-6 rounded-full bg-forest-900 text-white text-[13px] font-semibold disabled:opacity-60">Simpan</button>
+                <button type="button" wire:click="$set('showForm', false)" class="tap ml-auto h-11 px-5 rounded-lg bg-white text-[13px] font-semibold">Batal</button>
+                <button type="submit" wire:loading.attr="disabled" class="tap h-11 px-6 rounded-lg bg-forest-900 text-white text-[13px] font-semibold disabled:opacity-60">Simpan</button>
             </div>
         </form>
     </div>

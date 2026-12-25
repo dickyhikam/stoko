@@ -12,6 +12,8 @@ use RuntimeException;
 /** Reservasi meja warung: jadwal tidak boleh bentrok di meja yang sama. */
 class ReservationService
 {
+    private const TABLE_GONE = 'Meja ini sudah tidak dipakai. Pilih meja lain.';
+
     /**
      * Buat atau ubah reservasi.
      *
@@ -25,7 +27,7 @@ class ReservationService
         if ($tableId) {
             // Meja dari form: pastikan milik toko ini (global scope tenant)
             if (! DiningTable::active()->whereKey($tableId)->exists()) {
-                throw new RuntimeException('Meja tidak ditemukan');
+                throw new RuntimeException(self::TABLE_GONE);
             }
             $this->assertFree($tableId, $at, $reservation?->id);
         }
@@ -59,7 +61,7 @@ class ReservationService
             throw new RuntimeException('Pilih meja untuk tamu ini');
         }
         if (! DiningTable::active()->whereKey($tableId)->exists()) {
-            throw new RuntimeException('Meja tidak ditemukan');
+            throw new RuntimeException(self::TABLE_GONE);
         }
         // Meja sedang dipakai tamu lain yang sudah duduk
         if (Reservation::where('status', 'seated')->where('dining_table_id', $tableId)->where('seated_at', '>=', now()->subHours(3))->exists()) {
@@ -76,6 +78,23 @@ class ReservationService
             throw new RuntimeException('Status reservasi tidak bisa diubah');
         }
         $r->forceFill(['status' => $status])->save();
+    }
+
+    /**
+     * Salah ketuk "Batalkan" / "Tidak datang": kembali jadi "Akan datang".
+     *
+     * @return bool  false = mejanya sudah dipesan tamu lain atau tidak dipakai lagi, jadi mejanya dilepas dan perlu dipilih lagi
+     */
+    public function restore(Reservation $r): bool
+    {
+        if (! $r->canRestore()) {
+            throw new RuntimeException('Reservasi ini tidak bisa dikembalikan');
+        }
+        $kept = ! $r->dining_table_id
+            || (DiningTable::active()->whereKey($r->dining_table_id)->exists() && ! $this->clash($r->dining_table_id, $r->reserved_at, $r->id));
+        $r->forceFill(['status' => 'booked'] + ($kept ? [] : ['dining_table_id' => null]))->save();
+
+        return $kept;
     }
 
     /** Pesan konfirmasi untuk tamu lewat WhatsApp. */
@@ -98,7 +117,15 @@ class ReservationService
 
     private function assertFree(int $tableId, Carbon $at, ?int $ignoreId): void
     {
-        $clash = Reservation::active()
+        if ($clash = $this->clash($tableId, $at, $ignoreId)) {
+            throw new RuntimeException('Meja ini sudah dipesan jam '.$clash->reserved_at->format('H:i').' atas nama '.$clash->guest_name);
+        }
+    }
+
+    /** Reservasi lain di meja dan jam yang sama. */
+    private function clash(int $tableId, Carbon $at, ?int $ignoreId): ?Reservation
+    {
+        return Reservation::active()
             ->where('dining_table_id', $tableId)
             ->when($ignoreId, fn ($q) => $q->whereKeyNot($ignoreId))
             ->whereBetween('reserved_at', [
@@ -106,9 +133,5 @@ class ReservationService
                 $at->copy()->addMinutes(Reservation::DURATION_MINUTES - 1),
             ])
             ->first();
-
-        if ($clash) {
-            throw new RuntimeException('Meja ini sudah dipesan jam '.$clash->reserved_at->format('H:i').' atas nama '.$clash->guest_name);
-        }
     }
 }

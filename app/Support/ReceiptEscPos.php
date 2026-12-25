@@ -92,7 +92,7 @@ class ReceiptEscPos
         $this->row('No', $sale->invoice_number);
         $this->row('Tanggal', $sale->created_at->translatedFormat('d/m/Y H:i'));
         if ($receipt['show_cashier'] && $sale->user) $this->row('Kasir', $sale->user->name);
-        if ($receipt['show_customer'] && $sale->customer) $this->row('Pelanggan', $sale->customer->name);
+        if (($receipt['show_customer'] || $sale->owes()) && $sale->customer) $this->row('Pelanggan', $sale->customer->name);
         if ($sale->order_type || $sale->customer_label) $this->row($sale->orderLabel() ?? 'Pesanan', (string) $sale->customer_label);
         if ($sale->isVoid()) $this->align(1)->style(bold: true)->line('*** DIBATALKAN ***')->style()->align(0);
         $this->rule();
@@ -101,7 +101,8 @@ class ReceiptEscPos
         foreach (ReceiptText::groups($sale) as $groupNo => $items) {
             if ($groupNo > 0) $this->style(bold: true)->line('-- Mangkuk '.$groupNo.' --')->style();
             foreach ($items as $item) {
-                $this->wrap($item->product_name);
+                // Nama yang isinya cuma emoji jadi kosong di printer
+                $this->wrap(trim($this->ascii($item->product_name)) !== '' ? $item->product_name : BusinessType::term('product', $tenant));
                 foreach ($item->modifiers as $m) {
                     $this->wrap('  + '.$m->name.($m->quantity > 1 ? ' x'.$m->quantity : ''));
                 }
@@ -123,9 +124,9 @@ class ReceiptEscPos
         // Bayar
         $this->row('Bayar ('.Sale::paymentLabel($sale->payment_method).')', $rp($sale->paid_amount));
         if ($sale->change_amount > 0) $this->row('Kembali', $rp($sale->change_amount));
-        if ($receipt['show_customer'] && $sale->customer) {
-            if ($sale->debt_amount > 0) $this->row('Sisa hutang', $rp($sale->debt_amount));
-            if ($sale->points_earned > 0) $this->row('Poin didapat', '+'.$rp($sale->points_earned));
+        if ($sale->owes()) $this->row('Sisa hutang', $rp($sale->debt_amount));   // selalu dicetak: bukti untuk yang ngebon
+        if ($receipt['show_customer'] && $sale->customer && ! $sale->isVoid() && $sale->points_earned > 0) {
+            $this->row('Poin didapat', '+'.$rp($sale->points_earned));
         }
         $this->rule();
 
@@ -196,7 +197,7 @@ class ReceiptEscPos
         return $this->raw(str_repeat('-', $this->width)."\n");
     }
 
-    /** Kiri & kanan dalam satu baris; kalau tidak muat, kiri di baris sendiri. */
+    /** Kiri & kanan dalam satu baris; kalau tidak muat, kiri di baris sendiri. Kanan yang lebih lebar dari kertas ikut dipecah. */
     private function row(string $left, string $right): self
     {
         $left = $this->ascii($left);
@@ -206,7 +207,12 @@ class ReceiptEscPos
             return $this->raw($left.str_repeat(' ', $space).$right."\n");
         }
 
-        return $this->wrap($left)->raw(str_pad($right, $this->width, ' ', STR_PAD_LEFT)."\n");
+        $this->wrap($left);
+        foreach (explode("\n", wordwrap($right, $this->width, "\n", true)) as $l) {
+            $this->raw(str_pad($l, $this->width, ' ', STR_PAD_LEFT)."\n");
+        }
+
+        return $this;
     }
 
     /** QR bawaan printer (GS ( k), model 2, koreksi galat M. */

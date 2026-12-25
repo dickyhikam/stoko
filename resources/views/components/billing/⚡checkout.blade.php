@@ -11,6 +11,7 @@ use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 new
 #[Layout('components.layouts.guest')]
@@ -35,17 +36,27 @@ class extends Component
     #[Locked]
     public bool $resumed = false;
 
+    /** Gateway sedang tidak bisa membuat tagihan: ditampilkan di sini dengan tombol coba lagi, bukan halaman galat. */
+    #[Locked]
+    public bool $gatewayDown = false;
+
     public function mount(PaymentService $service, VoucherService $vouchers, ?string $plan = null): void
     {
-        $this->plan = $plan ?: (string) request()->query('plan', '');
+        $this->plan = $plan ?: \App\Support\Query::text('plan');
         $this->planConfig = PlanLimits::plan($this->plan);
 
         if (! $this->planConfig || ! array_key_exists($this->plan, PlanLimits::paidPlans())) {
             abort(422, 'Paket tidak valid.');
         }
 
+        // Disuspend: membayar tidak membukanya lagi, jadi jangan tawarkan tagihan
+        if (TenantContext::current()->isSuspended()) {
+            $this->redirectRoute('billing.expired', navigate: false);
+            return;
+        }
+
         // "Lanjut bayar" dari Riwayat Pembayaran: pakai tagihan lama yang masih berlaku, bukan bikin tagihan baru
-        $resume = Payment::with('voucher:id,code')->where('order_id', (string) request()->query('order', ''))->first();
+        $resume = Payment::with('voucher:id,code')->where('order_id', \App\Support\Query::text('order'))->first();
         if ($resume?->isAwaitingPayment() && $resume->plan === $this->plan) {
             $this->payment = $resume;
             $this->voucherId = $resume->voucher_id;
@@ -56,6 +67,10 @@ class extends Component
         // Checkout dibuka lagi (habis transfer, tab lain, tombol kembali): lanjutkan tagihan yang masih berlaku,
         // jangan buat nomor bayar baru. Pemilik yang sudah transfer tidak boleh sampai membayar dua kali.
         if (! request()->filled('voucher') && ($open = $service->resumable(TenantContext::current(), $this->plan))) {
+            if ($open->status === 'paid') {
+                $this->showPaid($open);
+                return;
+            }
             $this->payment = $open->load('voucher:id,code');
             $this->voucherId = $open->voucher_id;
             $this->code = $open->voucher?->code ?? '';
@@ -64,7 +79,7 @@ class extends Component
         }
 
         // Link dari tim (…/billing/checkout?plan=lengkap&voucher=KODE) atau dari halaman Paket: langsung dipasang
-        $this->code = Voucher::normalize((string) request()->query('voucher', ''));
+        $this->code = Voucher::normalize(\App\Support\Query::text('voucher'));
         if ($this->code !== '') {
             try {
                 $this->voucherId = $vouchers->resolve($this->code, TenantContext::current(), $this->plan)->id;
@@ -73,7 +88,26 @@ class extends Component
             }
         }
 
-        $this->prepare($service);
+        $this->prepareOrDropVoucher($service);
+    }
+
+    protected function prepareOrDropVoucher(PaymentService $service): void
+    {
+        try {
+            $this->prepare($service);
+        } catch (ValidationException $e) {
+            // Jatah voucher keburu dipakai orang lain: tampilkan harga biasa beserta alasannya
+            $this->voucherId = null;
+            $this->prepare($service);
+            $this->addError('code', collect($e->errors())->flatten()->first());
+        }
+    }
+
+    /** Tagihan lama ternyata sudah dibayar: tunjukkan "berhasil", jangan tagih lagi. */
+    protected function showPaid(Payment $payment): void
+    {
+        $this->payment = $payment;
+        $this->redirect(route('billing.finish', [$payment->gateway === 'duitku' ? 'merchantOrderId' : 'order_id' => $payment->order_id]));
     }
 
     /**
@@ -86,8 +120,36 @@ class extends Component
         $voucher = $this->voucher();
         $free = $voucher && $voucher->quote(PlanLimits::price($this->plan, $tenant))['amount'] === 0;
 
-        $this->payment = $free || ! $service->available() ? null : $service->createCheckout($tenant, $this->plan, $voucher);
+        $this->gatewayDown = false;
+        $this->payment = $free || ! $service->available() ? null : $this->bill($service, $voucher);
         $this->resumed = false;
+        if ($this->payment?->status === 'paid') {
+            $this->showPaid($this->payment);
+        }
+    }
+
+    /** null = gateway menolak atau tidak menjawab (lihat gatewayDown). */
+    protected function bill(PaymentService $service, ?Voucher $voucher): ?Payment
+    {
+        try {
+            return $service->createCheckout(TenantContext::current(), $this->plan, $voucher);
+        } catch (HttpException $e) {
+            if ($e->getStatusCode() !== 502) {
+                throw $e;
+            }
+            $this->gatewayDown = true;
+
+            return null;
+        }
+    }
+
+    /** Tombol "Coba lagi" setelah gateway gagal membuat tagihan. */
+    public function retryBill(PaymentService $service): void
+    {
+        if (! $this->payment) {
+            $this->resetErrorBag();
+            $this->prepareOrDropVoucher($service);
+        }
     }
 
     protected function voucher(): ?Voucher
@@ -105,9 +167,24 @@ class extends Component
             return;
         }
 
-        $service->cancel($this->payment?->fresh());
+        $old = $this->payment;
+        $previous = $this->voucherId;
         $this->voucherId = $voucher->id;
-        $this->prepare($service);
+        try {
+            $this->prepare($service);
+        } catch (ValidationException $e) {
+            $this->voucherId = $previous;
+            throw $e;
+        }
+        if ($old && $this->gatewayDown) {
+            // Tagihan sebelumnya masih bisa dibayar: jangan sampai hilang karena yang baru gagal dibuat
+            [$this->payment, $this->voucherId, $this->gatewayDown] = [$old, $previous, false];
+            $this->addError('code', 'Voucher belum bisa dipasang. '.PaymentService::UNAVAILABLE);
+            return;
+        }
+        if ($old && ! $old->is($this->payment)) {
+            $service->cancel($old->fresh());
+        }
     }
 
     public function removeVoucher(PaymentService $service): void
@@ -115,11 +192,19 @@ class extends Component
         if (! $this->voucherId) {
             return;
         }
-        $service->cancel($this->payment?->fresh());
+        $old = $this->payment;
+        $previous = [$this->voucherId, $this->code];
         $this->voucherId = null;
         $this->code = '';
         $this->resetErrorBag();
         $this->prepare($service);
+        if ($old && $this->gatewayDown) {
+            [$this->payment, $this->gatewayDown] = [$old, false];
+            [$this->voucherId, $this->code] = $previous;
+            $this->dispatch('toast', message: 'Voucher belum bisa dilepas. '.PaymentService::UNAVAILABLE, type: 'error');
+            return;
+        }
+        $service->cancel($old?->fresh());
     }
 
     /** Voucher menutup seluruh tagihan: paket langsung aktif tanpa pembayaran. */
@@ -130,8 +215,8 @@ class extends Component
         abort_unless($voucher->quote(PlanLimits::price($this->plan, TenantContext::current()))['amount'] === 0 || $service->available(), 503,
             'Pembayaran belum tersedia. Hubungi tim Tosellba.');
 
-        $payment = $service->createCheckout(TenantContext::current(), $this->plan, $voucher);
-        if ($payment->status !== 'paid') {
+        $payment = $this->bill($service, $voucher);
+        if ($payment?->status !== 'paid') {
             // Harga berubah sejak halaman dibuka dan voucher tidak lagi menutup semuanya
             $this->payment = $payment;
             return;
@@ -166,17 +251,25 @@ class extends Component
             ? ['discount' => $this->payment->discount, 'amount' => $this->payment->amount, 'days' => $this->payment->days]
             : ($voucher?->quote($pricing['price']) ?? ['discount' => 0, 'amount' => $pricing['price'], 'days' => 30]);
 
-        return compact('pricing', 'voucher', 'quote');
+        // Tagihan yang sudah lunas: masa aktifnya sudah bertambah, jangan dihitung dua kali
+        $until = $this->payment?->status === 'paid' ? null : TenantContext::current()->paidUntil($quote['days']);
+
+        return compact('pricing', 'voucher', 'quote', 'until');
     }
 };
 ?>
 
 @php $rp = fn ($n) => 'Rp '.number_format((int) $n, 0, ',', '.'); @endphp
 
-<div class="min-h-screen flex items-start sm:items-center justify-center bg-bg px-5 py-10">
+@push('head')
+    @include('partials.font')
+@endpush
+
+<div class="min-h-screen flex items-start sm:items-center justify-center bg-bg font-display px-5 py-10">
     <div class="w-full max-w-md">
         <div class="flex items-center gap-2 mb-5">
-            <a href="{{ url()->previous() }}" class="tap w-10 h-10 rounded-2xl bg-white border border-forest-900/5 hover:border-forest-900/15 transition flex items-center justify-center">
+            {{-- Tujuan tetap: url()->previous() menunjuk ke halaman ini sendiri setelah voucher dipasang --}}
+            <a href="{{ route('more.plan') }}" aria-label="Kembali ke Paket Langganan" class="tap shrink-0 w-10 h-10 rounded-2xl bg-white border border-forest-900/5 hover:border-forest-900/15 transition flex items-center justify-center">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M15 6l-6 6 6 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </a>
             <div class="font-semibold">Bayar Paket</div>
@@ -191,7 +284,7 @@ class extends Component
             </div>
         @endif
 
-        <div class="rounded-[22px] bg-white border border-forest-900/5 shadow-[0_1px_2px_rgba(12,38,41,0.04)] p-5">
+        <div class="rounded-2xl bg-white border border-forest-900/5 shadow-[0_1px_2px_rgba(12,38,41,0.04)] p-5">
             <div class="text-sm text-muted">Paket dipilih</div>
             <div class="mt-1 text-[24px] font-bold tracking-[-0.02em]">{{ $planConfig['name'] }}</div>
             <div class="text-muted text-[13px]">{{ $planConfig['desc'] }}</div>
@@ -228,6 +321,11 @@ class extends Component
                     {{-- Nominal tagihan yang sebenarnya (sudah dikunci di payment) --}}
                     <div class="text-[24px] font-bold tracking-[-0.02em] text-primary">{{ $rp($quote['amount']) }}</div>
                 </div>
+                @if($until)
+                    <p class="text-[12px] text-muted">
+                        Kalau {{ $quote['amount'] === 0 ? 'diaktifkan' : 'dibayar' }} hari ini, paket aktif sampai <span class="font-semibold text-ink">{{ $until->translatedFormat('j F Y') }}</span>{{ $until->gt(now()->addDays($quote['days'] + 1)) ? ', sudah termasuk sisa '.(TenantContext::current()->isOnTrial() ? 'trial' : 'masa aktif').' Anda' : '' }}.
+                    </p>
+                @endif
             </div>
             @if($pricing['discounted'])
                 <div class="mt-2 text-[12px] text-primary">
@@ -250,7 +348,7 @@ class extends Component
                                    class="min-w-0 flex-1 h-11 rounded-2xl border-forest-900/10 bg-canvas px-4 font-mono uppercase tracking-wide text-[14px] placeholder:normal-case placeholder:tracking-normal placeholder:font-sans focus:border-forest-700 focus:ring-4 focus:ring-zest/40
                                           @error('code') border-rose-300 bg-rose-50/50 @enderror">
                             <button type="submit" wire:loading.attr="disabled" wire:target="applyVoucher"
-                                    class="tap shrink-0 h-11 px-5 rounded-full bg-forest-900 text-white text-[13px] font-semibold disabled:opacity-60">
+                                    class="tap shrink-0 h-11 px-5 rounded-lg bg-forest-900 text-white text-[13px] font-semibold disabled:opacity-60">
                                 <span wire:loading.remove wire:target="applyVoucher">Pakai</span>
                                 <span wire:loading wire:target="applyVoucher">Cek…</span>
                             </button>
@@ -277,7 +375,7 @@ class extends Component
             <p class="mt-2 text-center text-[12px] text-muted">Tanpa pembayaran. Masa aktif ditambahkan ke paket Anda sekarang.</p>
         @elseif($payment?->gateway === 'demo' && config('services.payments.demo_enabled'))
             <div class="mt-4 rounded-lg bg-info/10 border border-info/30 p-4 text-[13px] text-info">
-                Mode demo: pembayaran disimulasikan. Di produksi, di sini akan muncul Midtrans Snap / Xendit Checkout.
+                Mode demo: pembayaran hanya disimulasikan, tidak ada uang yang berpindah. Setelah QiosPay, Duitku, atau Midtrans dipasang, tombol bayarnya muncul di sini.
             </div>
             <button wire:click="markPaidDemo"
                     class="tap mt-3 w-full h-12 rounded-md bg-primary hover:bg-primary-hover text-white font-semibold"
@@ -317,6 +415,16 @@ class extends Component
             @else
                 <p class="mt-2 text-center text-[12px] text-muted">QRIS, e-wallet, transfer bank (VA), atau kartu. Diproses oleh {{ $payment->gatewayName() }}.</p>
             @endif
+        @elseif($gatewayDown)
+            <div role="alert" class="mt-4 rounded-lg bg-amber-50 border border-amber-200 p-4 text-[13px] text-amber-900">
+                <div class="font-semibold">Halaman pembayaran belum bisa dibuka</div>
+                <p class="mt-0.5">Layanan pembayaran sedang gangguan. Anda belum membayar apa-apa. Coba lagi beberapa saat.</p>
+            </div>
+            <button type="button" wire:click="retryBill" wire:loading.attr="disabled" wire:target="retryBill"
+                    class="tap mt-3 w-full h-12 rounded-md bg-primary hover:bg-primary-hover text-white font-semibold disabled:opacity-60">
+                <span wire:loading.remove wire:target="retryBill">Coba lagi</span>
+                <span wire:loading wire:target="retryBill">Menghubungi layanan pembayaran…</span>
+            </button>
         @else
             {{-- Gateway belum dipasang (atau order belum punya halaman bayar) --}}
             <div class="mt-4 rounded-lg bg-warning/10 border border-warning/30 p-4 text-[13px] text-warning">

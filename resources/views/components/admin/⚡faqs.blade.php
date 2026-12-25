@@ -103,18 +103,21 @@ class extends Component
 ?>
 
 <div class="space-y-4">
-    <x-admin.ui.page-header icon="help" title="FAQ Landing" subtitle="Bagian &quot;Tanya Jawab&quot; di halaman depan.">
-        <button type="button" wire:click="open" class="tap h-10 px-4 rounded-full bg-forest-900 text-white text-[13px] font-semibold">+ Pertanyaan</button>
+    <x-admin.ui.page-header icon="help" title="FAQ Landing" subtitle="Bagian Tanya Jawab di halaman depan.">
+        <button type="button" wire:click="open" class="tap h-10 px-4 rounded-lg bg-forest-900 text-white text-[13px] font-semibold">+ Pertanyaan</button>
     </x-admin.ui.page-header>
 
     @if($faqs->isEmpty())
-        <div class="rounded-[24px] bg-white border border-dashed border-forest-900/15 p-6 text-center">
+        <div class="rounded-2xl bg-white border border-dashed border-forest-900/15 p-6 text-center">
             <div class="font-medium">Belum ada FAQ di database</div>
             <p class="text-sm text-forest-900/50 mt-1">Landing sedang memakai {{ count(\App\Support\Site::defaultFaqs()) }} FAQ bawaan.</p>
             <button type="button" wire:click="importDefaults" class="tap mt-3 h-10 px-4 rounded-md bg-forest-900 text-white text-sm font-semibold">Salin FAQ bawaan untuk diedit</button>
         </div>
     @else
-        <ul class="rounded-[24px] bg-white border border-forest-900/5 divide-y divide-forest-900/5 overflow-hidden">
+        @if($faqs->where('is_active', true)->isEmpty())
+            <p class="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 text-[13px] text-amber-900">Semua pertanyaan disembunyikan, jadi bagian Tanya Jawab tidak tampil di halaman depan.</p>
+        @endif
+        <ul class="rounded-2xl bg-white border border-forest-900/5 divide-y divide-forest-900/5 overflow-hidden">
             @foreach($faqs as $f)
                 <li wire:key="faq-{{ $f->id }}" class="flex items-start gap-3 px-4 py-3 {{ $f->is_active ? '' : 'opacity-50' }}">
                     <div class="flex flex-col gap-1 shrink-0 pt-0.5">
@@ -125,7 +128,7 @@ class extends Component
                         <div class="font-medium">{{ $f->question }}</div>
                         <div class="text-sm text-forest-900/50 line-clamp-2 mt-0.5">{{ $f->answer }}</div>
                     </button>
-                    <button type="button" wire:click="toggle({{ $f->id }})" class="shrink-0 h-8 px-3 rounded-full text-xs font-semibold {{ $f->is_active ? 'bg-zest-soft text-forest-800' : 'bg-canvas text-forest-900/50' }}">
+                    <button type="button" wire:click="toggle({{ $f->id }})" class="shrink-0 h-8 px-3 rounded-lg text-xs font-semibold {{ $f->is_active ? 'bg-zest-soft text-forest-800' : 'bg-canvas text-forest-900/50' }}">
                         {{ $f->is_active ? 'Tampil' : 'Sembunyi' }}
                     </button>
                 </li>
@@ -134,7 +137,7 @@ class extends Component
     @endif
 
     <div x-data x-show="$wire.showForm" x-cloak x-transition.opacity class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40">
-        <form novalidate wire:submit="save" @click.outside="$wire.showForm = false" class="w-full sm:max-w-lg bg-surface rounded-t-xl sm:rounded-xl shadow-soft p-5 space-y-3">
+        <form novalidate wire:submit="save" @click.outside="$wire.showForm = false" class="w-full sm:max-w-lg bg-surface rounded-t-xl sm:rounded-xl p-5 space-y-3">
             <div class="font-semibold text-lg">{{ $editingId ? 'Ubah FAQ' : 'FAQ baru' }}</div>
             <label class="block"><span class="text-sm font-medium">Pertanyaan<x-ui.req /></span>
                 <input type="text" wire:model="question" class="mt-1 block w-full h-11 rounded-md border-forest-900/10 bg-surface focus:border-forest-700 focus:ring-zest/50 text-sm">

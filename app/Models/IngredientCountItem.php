@@ -15,7 +15,7 @@ class IngredientCountItem extends Model
 
     public function ingredient(): BelongsTo
     {
-        return $this->belongsTo(Ingredient::class);
+        return $this->belongsTo(Ingredient::class)->withTrashed();   // riwayat tetap bernama walau bahannya dihapus
     }
 
     /** Selisih fisik − sistem (negatif = susut/terbuang). */

@@ -14,7 +14,7 @@
         * { box-sizing: border-box; }
         body { margin: 0; background: #f5f6f2; color: #0c2629; font: 13px/1.45 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; }
         .toolbar { position: sticky; top: 0; z-index: 1; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; padding: 12px 16px; background: #0c2629; }
-        .btn { height: 42px; padding: 0 18px; border-radius: 999px; border: 1px solid rgba(255,255,255,.2); background: transparent; color: #fff; font: inherit; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; cursor: pointer; }
+        .btn { height: 42px; padding: 0 18px; border-radius: 10px; border: 1px solid rgba(255,255,255,.2); background: transparent; color: #fff; font: inherit; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; cursor: pointer; }
         .btn-primary { background: #cdf065; border-color: #cdf065; color: #0c2629; }
         .page { max-width: 210mm; margin: 24px auto; padding: 14mm 12mm; background: #fff; border-radius: 16px; box-shadow: 0 10px 40px -12px rgba(12,38,41,.25); }
         h1 { margin: 0; font-size: 22px; letter-spacing: -.01em; }
@@ -32,6 +32,7 @@
         tr.void td { color: rgba(12,38,41,.4); text-decoration: line-through; }
         tfoot td { font-weight: 700; border-bottom: 0; }
         @media (max-width: 640px) { .cards { grid-template-columns: repeat(2, 1fr); } .cols { grid-template-columns: 1fr; } .page { margin: 0; border-radius: 0; padding: 16px; } }
+        @media screen and (max-width: 640px) { table { display: block; overflow-x: auto; } }
         @media print {
             body { background: #fff; }
             .toolbar { display: none; }
@@ -52,14 +53,14 @@
         <h1>Laporan penjualan</h1>
         <div class="muted">{{ $tenant->name }} · {{ $period }} · dibuat {{ now()->translatedFormat('j M Y H:i') }}</div>
         @if($clipped)
-            <div class="note">Paket Gratis: hanya transaksi mulai {{ $historyFrom->translatedFormat('j M Y') }}. Data lebih lama tetap tersimpan dan bisa diunduh lengkap lewat Excel.</div>
+            <div class="note">{{ \App\Support\PlanLimits::label('gratis') }}: hanya transaksi mulai {{ $historyFrom->translatedFormat('j M Y') }}. Data lebih lama tetap tersimpan dan bisa diunduh lengkap lewat Excel.</div>
         @endif
 
         <div class="cards">
             <div class="card"><span class="muted">Total penjualan</span><b>Rp {{ $rp($total) }}</b></div>
             <div class="card"><span class="muted">Transaksi</span><b>{{ $rp($count) }}</b></div>
             <div class="card"><span class="muted">{{ $term }} terjual</span><b>{{ $rp($itemsSold) }}</b></div>
-            <div class="card"><span class="muted">Estimasi untung</span><b>{{ $profit === null ? '–' : 'Rp '.$rp($profit) }}</b></div>
+            <div class="card"><span class="muted">Estimasi untung</span><b>{{ $profit === null ? '–' : ($profit < 0 ? '−' : '').'Rp '.$rp(abs($profit)) }}</b></div>
         </div>
         <div class="muted" style="margin-top: 6px; font-size: 12px;">
             Rata-rata Rp {{ $rp($average) }} per transaksi · diskon Rp {{ $rp($discount) }}@if($voidCount) · {{ $voidCount }} transaksi dibatalkan (tidak dihitung)@endif
@@ -106,20 +107,26 @@
                 @endforelse
             </tbody>
         </table>
+        @if($profit !== null && $discount > 0)
+            <div class="muted" style="margin-top: 4px; font-size: 11px;">Untung per {{ mb_strtolower($term) }} belum dikurangi diskon. Estimasi untung di atas sudah.</div>
+        @endif
         @if($products->count() > 20)
             <div class="muted" style="margin-top: 4px; font-size: 11px;">20 teratas dari {{ $products->count() }}. Daftar lengkap ada di file Excel.</div>
         @endif
 
         <h2>Transaksi</h2>
+        @if(\App\Support\BusinessType::allows('fnb_cashier'))
+            <div class="muted" style="margin-bottom: 4px; font-size: 11px;">{{ \App\Support\SalesReport::RULE }}</div>
+        @endif
         <table>
             <thead><tr><th>Waktu</th><th>No.</th><th>Kasir</th><th>Keterangan</th><th>Bayar</th><th class="n">Total</th></tr></thead>
             <tbody>
                 @forelse($sales as $s)
                     <tr class="{{ $s->isVoid() ? 'void' : '' }}">
-                        <td>{{ $s->created_at->translatedFormat($start->isSameDay($end) ? 'H:i' : 'j M H:i') }}</td>
+                        <td>{{ $s->reportedAt()->translatedFormat($start->isSameDay($end) ? 'H:i' : 'j M H:i') }}</td>
                         <td>{{ $s->invoice_number }}</td>
                         <td>{{ $s->user?->name }}</td>
-                        <td>{{ collect([$s->orderLabel(), $s->diningTable?->name, $s->customer_label, $s->customer?->name, $s->isVoid() ? 'Batal: '.$s->void_reason : null])->filter()->implode(' · ') }}</td>
+                        <td>{{ collect([$s->orderLabel(), $s->diningTable?->name, $s->customer_label, $s->customer?->name, $s->paidAnotherDay() ? 'Dipesan '.$s->created_at->translatedFormat('j M') : null, $s->isVoid() ? 'Batal: '.$s->void_reason : null])->filter()->implode(' · ') }}</td>
                         <td>{{ \App\Models\Sale::paymentLabel($s->payment_method) }}</td>
                         <td class="n">{{ $rp($s->total_amount) }}</td>
                     </tr>

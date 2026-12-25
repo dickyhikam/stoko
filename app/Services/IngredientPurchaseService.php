@@ -8,6 +8,7 @@ use App\Models\IngredientPurchase;
 use App\Models\IngredientPurchaseItem;
 use App\Models\Supplier;
 use App\Support\Storeroom;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -16,7 +17,8 @@ use RuntimeException;
  * Belanja bahan warung.
  * - Pasar/toko (atau barang supplier yang sudah datang): langsung diterima → stok bertambah.
  * - Pesanan supplier: permintaan → dipesan → diterima & dicek per baris (jumlah datang bisa beda).
- * Stok masuk gudang kalau mode gudang & dapur menyala; harga per kemasan terakhir jadi dasar HPP menu.
+ * Stok masuk gudang kalau mode gudang & dapur menyala; harga dari tanggal belanja terbaru jadi dasar HPP menu.
+ * Tanggal belanja pesanan supplier = tanggal barangnya datang; tanggal pesannya tetap ada di ordered_at.
  */
 class IngredientPurchaseService
 {
@@ -70,7 +72,7 @@ class IngredientPurchaseService
             // Total sementara = perkiraan dari harga terakhir; dihitung ulang saat barang diterima
             $purchase->forceFill([
                 'total' => (int) $purchase->items()->get()->sum(fn ($i) => $i->ordered_packs * $i->pack_price),
-                'ordered_at' => $send ? now() : null,
+                'ordered_at' => $send ? $purchase->purchased_on->copy()->setTimeFrom(now()) : null,
             ])->save();
 
             return $purchase;
@@ -100,6 +102,8 @@ class IngredientPurchaseService
         $ingredients = Ingredient::whereIn('id', $purchase->items()->pluck('ingredient_id'))->get()->keyBy('id');
 
         DB::transaction(function () use ($purchase, $received, $ingredients) {
+            $purchase->purchased_on = today();
+            $total = 0;
             foreach ($purchase->items as $item) {
                 $r = $received[$item->id] ?? null;
                 $packs = max(0, (int) ($r['packs'] ?? 0));
@@ -110,6 +114,10 @@ class IngredientPurchaseService
                     'received_note' => trim((string) ($r['note'] ?? '')) ?: null,
                 ]);
                 $item->subtotal = $item->packs * $item->pack_price;
+                $this->ensureTotal($total += $item->subtotal);
+                if (isset($ingredients[$item->ingredient_id])) {
+                    RecipeService::ensureFits($ingredients[$item->ingredient_id], $item->quantity(), Storeroom::enabled());
+                }
                 $item->save();
 
                 if ($packs > 0 && isset($ingredients[$item->ingredient_id])) {
@@ -141,25 +149,38 @@ class IngredientPurchaseService
 
         $touched = DB::transaction(function () use ($purchase) {
             $purchase->forceFill(['voided_at' => now()])->save();
-            $column = $purchase->to_storeroom ? 'storeroom_stock' : 'stock';
 
             $touched = [];
-            foreach ($purchase->items as $item) {
+            // Dari baris terakhir: bahan yang ditulis dua kali kembali ke harga sebelum baris pertamanya
+            foreach ($purchase->items->sortByDesc('id') as $item) {
                 $ing = Ingredient::lockForUpdate()->find($item->ingredient_id);
                 if (! $ing || $item->quantity() === 0) {
                     continue;
                 }
-                $ing->decrement($column, $item->quantity());
-                $this->move($ing, 'out', -$item->quantity(), 'Batal belanja di '.$purchase->place, $purchase->to_storeroom);
-
-                // Harga dasar HPP = belanja aktif terakhir untuk bahan ini (kalau ada)
-                $last = IngredientPurchaseItem::where('ingredient_id', $ing->id)
-                    ->where('pack_price', '>', 0)->where('packs', '>', 0)
-                    ->whereHas('purchase', fn ($q) => $q->whereNull('voided_at')->where('status', 'received'))
-                    ->latest('id')->first();
-                if ($last) {
-                    $ing->forceFill(['pack_size' => $last->pack_size, 'pack_price' => $last->pack_price])->save();
+                // Dari gudang sebanyak yang masih ada di sana; yang sudah dikeluarkan (atau digabung) ke dapur diambil dari dapur
+                $fromStoreroom = $purchase->to_storeroom ? min($item->quantity(), max(0, $ing->storeroom_stock)) : 0;
+                $fromKitchen = $item->quantity() - $fromStoreroom;
+                $ing->forceFill(['storeroom_stock' => $ing->storeroom_stock - $fromStoreroom, 'stock' => $ing->stock - $fromKitchen])->save();
+                foreach ([[$fromStoreroom, true], [$fromKitchen, false]] as [$qty, $storeroom]) {
+                    if ($qty > 0) {
+                        $this->move($ing, 'out', -$qty, 'Batal belanja di '.$purchase->place, $storeroom);
+                    }
                 }
+
+                // Harga yang sekarang dipakai memang dari belanja ini: kembali ke belanja aktif terbaru, atau ke harga sebelumnya.
+                // Kalau bukan (ada belanja yang lebih baru, atau sudah diubah sendiri), harganya dibiarkan.
+                if ([$ing->pack_size, $ing->pack_price] === [$item->pack_size, $item->pack_price]) {
+                    if ($last = $this->priced($ing)->first()) {
+                        $ing->forceFill(['pack_size' => $last->pack_size, 'pack_price' => $last->pack_price])->save();
+                        // Belanja bertanggal mundur belum punya harga sebelumnya, padahal sekarang harganya yang dipakai
+                        if (! $last->prev_pack_size && $item->prev_pack_size) {
+                            $last->forceFill(['prev_pack_size' => $item->prev_pack_size, 'prev_pack_price' => $item->prev_pack_price])->save();
+                        }
+                    } elseif ($item->prev_pack_size) {
+                        $ing->forceFill(['pack_size' => $item->prev_pack_size, 'pack_price' => $item->prev_pack_price])->save();
+                    }
+                }
+                $this->unlinkPrice($item);
                 $touched[] = $ing;
             }
 
@@ -167,6 +188,33 @@ class IngredientPurchaseService
         });
 
         $this->syncCosts(collect($touched));
+    }
+
+    /**
+     * Belanja aktif bahan ini yang harganya terisi, dari tanggal belanja terbaru.
+     *
+     * @return Builder<IngredientPurchaseItem>
+     */
+    private function priced(Ingredient $ing): Builder
+    {
+        return IngredientPurchaseItem::query()->select('fnb_ingredient_purchase_items.*')
+            ->join('fnb_ingredient_purchases as p', 'p.id', '=', 'fnb_ingredient_purchase_items.purchase_id')
+            ->where('ingredient_id', $ing->id)->where('pack_price', '>', 0)->where('packs', '>', 0)
+            ->whereNull('p.voided_at')->where('p.status', 'received')
+            ->orderByDesc('p.purchased_on')->orderByDesc('p.received_at')->orderByDesc('fnb_ingredient_purchase_items.id');
+    }
+
+    /** Belanja berikutnya jangan sampai kembali ke harga dari belanja yang sudah dibatalkan ini. */
+    private function unlinkPrice(IngredientPurchaseItem $item): void
+    {
+        if (! $item->prev_pack_size) {
+            return;
+        }
+        IngredientPurchaseItem::where('ingredient_id', $item->ingredient_id)->where('id', '!=', $item->id)
+            ->where('prev_pack_size', $item->pack_size)->where('prev_pack_price', $item->pack_price)
+            ->whereHas('purchase', fn ($q) => $q->whereNull('voided_at')->where('status', 'received')
+                ->where('received_at', '>=', $item->purchase->received_at))
+            ->update(['prev_pack_size' => $item->prev_pack_size, 'prev_pack_price' => $item->prev_pack_price]);
     }
 
     /** Teks pesanan untuk dikirim ke supplier lewat WhatsApp. */
@@ -208,8 +256,19 @@ class IngredientPurchaseService
         if ($ingredients->count() !== count(array_unique(array_column($lines, 'ingredient_id')))) {
             throw new RuntimeException('Bahan tidak ditemukan');
         }
+        foreach ($lines as $l) {
+            RecipeService::ensureFits($ingredients[(int) $l['ingredient_id']], (int) $l['packs'] * max(1, (int) $l['pack_size']), Storeroom::enabled());
+        }
+        $this->ensureTotal(array_sum(array_map(fn ($l) => (int) $l['packs'] * (int) $l['pack_price'], $lines)));
 
         return [$lines, $ingredients];
+    }
+
+    private function ensureTotal(int|float $total): void
+    {
+        if ($total > SaleService::MAX_AMOUNT) {
+            throw new RuntimeException('Total belanja terlalu besar. Cek lagi jumlah dan harganya.');
+        }
     }
 
     private function createHeader(array $meta, string $status): IngredientPurchase
@@ -247,8 +306,10 @@ class IngredientPurchaseService
     {
         $toStoreroom = Storeroom::enabled();
         $ing->increment($toStoreroom ? 'storeroom_stock' : 'stock', $item->quantity());
-        // Harga kemasan terakhir = dasar HPP (bahan gratis/bonus tidak menimpa harga)
-        if ($item->pack_price > 0) {
+        // Harga dari tanggal belanja terbaru = dasar HPP. Bahan gratis/bonus dan belanja lama yang baru dicatat tidak menimpa harga
+        if ($item->pack_price > 0 && ! $this->priced($ing)->whereDate('p.purchased_on', '>', $purchase->purchased_on)->exists()) {
+            // Harga sebelum belanja ini, dikembalikan kalau belanjanya dibatalkan
+            $item->forceFill(['prev_pack_size' => $ing->pack_size, 'prev_pack_price' => $ing->pack_price])->save();
             $ing->forceFill(['pack_size' => $item->pack_size, 'pack_price' => $item->pack_price])->save();
         }
         $this->move($ing, 'in', $item->quantity(), 'Belanja di '.$purchase->place, $toStoreroom);

@@ -1,6 +1,6 @@
 {{-- Rail kiri (desktop): semua usaha & cabang akun ini sebagai ikon, + tambah usaha baru. Variabel dari layouts.app --}}
-<aside class="hidden lg:flex sticky top-3 mr-3 h-[calc(100vh-1.5rem)] w-[60px] shrink-0 flex-col items-center rounded-[24px] bg-white border border-forest-900/5 shadow-sm py-4">
-    <a href="{{ route('dashboard') }}" wire:navigate class="w-10 h-10 rounded-full bg-forest-900 text-zest flex items-center justify-center" aria-label="Tosellba">
+<aside class="hidden lg:flex sticky top-3 mr-3 h-[calc(100vh-1.5rem)] w-[60px] shrink-0 flex-col items-center rounded-2xl bg-white border border-forest-900/5 shadow-sm py-4">
+    <a href="{{ route('dashboard') }}" wire:navigate class="w-10 h-10 rounded-lg bg-forest-900 text-zest flex items-center justify-center" aria-label="Tosellba">
         <x-icon name="package" class="w-[18px] h-[18px]" stroke="2.2" />
     </a>
 

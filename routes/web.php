@@ -3,6 +3,10 @@
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
+// Alamat dengan id bukan angka (salah ketik, tautan terpotong) = tidak ditemukan, bukan galat server.
+// 18 digit: lebih panjang dari itu tidak muat di bilangan bulat PHP.
+Route::pattern('id', '[0-9]{1,18}');
+
 // Landing
 Route::view('/', 'welcome')->name('welcome');
 
@@ -37,6 +41,7 @@ $adminRoutes = function () {
         Route::livewire('/bantuan',        'admin.support')->name('support');
 
         Route::post('/keluar', function () {
+            \App\Models\AdminActivityLog::record('admin.logout', Auth::guard('admin')->user()->email);
             Auth::guard('admin')->logout();
             request()->session()->invalidate();
             request()->session()->regenerateToken();
@@ -55,6 +60,15 @@ if ($adminDomain = config('app.admin_domain')) {
 // Legal (PSE): syarat layanan & kebijakan privasi
 Route::view('/syarat-ketentuan', 'legal.page', ['title' => 'Syarat & Ketentuan', 'since' => '1 November 2026', 'content' => 'legal.terms'])->name('legal.terms');
 Route::view('/kebijakan-privasi', 'legal.page', ['title' => 'Kebijakan Privasi', 'since' => '1 November 2026', 'content' => 'legal.privacy'])->name('legal.privacy');
+
+// Peta situs untuk mesin pencari: hanya halaman publik yang boleh diindeks (lihat layouts/base: sisanya noindex)
+Route::get('/sitemap.xml', function () {
+    $urls = array_map(fn (string $name) => route($name), ['welcome', 'register', 'login', 'legal.terms', 'legal.privacy']);
+    $xml = '<?xml version="1.0" encoding="UTF-8"?>'."\n".'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'."\n"
+        .implode('', array_map(fn (string $u) => '  <url><loc>'.e($u).'</loc></url>'."\n", $urls)).'</urlset>'."\n";
+
+    return response($xml, 200, ['Content-Type' => 'application/xml; charset=UTF-8']);
+})->name('sitemap');
 
 // Testimoni dari pelanggan lewat link undangan (tanpa login, dibatasi token + throttle)
 Route::livewire('/testimoni/{token}', 'testimonial-submit')->name('testimonial.submit')->middleware('throttle:20,1');
@@ -93,7 +107,13 @@ Route::middleware('auth')->group(function () {
     Route::post('/panduan/ulang', function () {
         \App\Support\Guide::reset(auth()->user());
 
-        return back()->with('toast', ['message' => 'Panduan akan muncul lagi di Beranda, layar kasir & halaman barang', 'type' => 'success']);
+        // Kasir tidak punya halaman barang/menu, jadi tidak disebut untuknya
+        $manage = in_array(\App\Support\TenantContext::role(), ['owner', 'admin'], true);
+        $where = $manage
+            ? 'Beranda, layar kasir, dan halaman '.mb_strtolower(\App\Support\BusinessType::term('product'))
+            : 'Beranda dan layar kasir';
+
+        return back()->with('toast', ['message' => 'Panduan akan muncul lagi di '.$where, 'type' => 'success']);
     })->name('guide.reset');
     // Halaman Panduan: putar ulang satu tur lalu buka halamannya
     Route::post('/panduan/{tour}/putar', function (string $tour) {
@@ -102,7 +122,7 @@ Route::middleware('auth')->group(function () {
         \App\Support\Guide::replay(auth()->user(), $tour);
 
         return redirect()->route($route);
-    })->whereIn('tour', \App\Support\Guide::TOURS)->name('guide.replay')->middleware('throttle:30,1');
+    })->whereIn('tour', \App\Support\Guide::TOURS)->name('guide.replay')->middleware(['tenant', 'throttle:30,1']);
 
     // Peta alamat (OpenStreetMap): hanya untuk pengguna login, dibatasi per menit
     Route::middleware('throttle:30,1')->group(function () {
@@ -115,6 +135,8 @@ Route::middleware('auth')->group(function () {
         Route::livewire('/paket-habis',           'billing.expired')->name('billing.expired');
         // Laporkan masalah: semua peran, juga saat paket habis
         Route::livewire('/bantuan',               'support.index')->name('support');
+        // Akun sendiri (nama, email, kata sandi): semua peran
+        Route::livewire('/akun',                  'account.index')->name('account');
 
         // Bayar & riwayat pembayaran: owner saja (admin toko & kasir cukup lihat paket-habis)
         Route::middleware('role:owner')->group(function () {
@@ -146,6 +168,10 @@ Route::middleware('auth')->group(function () {
         Route::livewire('/meja',            'fnb.tables')->name('fnb.tables')->middleware('module:tables');
         Route::livewire('/reservasi',       'fnb.reservations')->name('fnb.reservations')->middleware(['module:tables', 'feature:reservations']);
         Route::livewire('/pesanan',         'fnb.orders')->name('fnb.orders')->middleware('module:order_board');
+        // Pesanan baru dari meja: ditanyakan halaman warung yang sedang terbuka (resources/js/order-alert.js)
+        Route::get('/pesanan/baru', fn (\Illuminate\Http\Request $request) => response()->json(
+            ['tenant' => \App\Support\TenantContext::id()] + \App\Support\SelfOrder::pulse($request->integer('sejak'))
+        )->header('Cache-Control', 'no-store'))->name('fnb.orders.pulse')->middleware('module:order_board');
 
         // Shift kasir (semua peran; owner/admin melihat semua shift)
         Route::livewire('/shift',           'shifts.index')->name('shifts');
@@ -162,6 +188,7 @@ Route::middleware('auth')->group(function () {
         // Admin toko + owner: kelola operasional selain transaksi kasir
         Route::middleware('role:owner,admin')->group(function () {
             Route::livewire('/barang',          'products.index')->name('products');
+            Route::livewire('/barang/kategori', 'products.categories')->name('products.categories');
             Route::livewire('/barang/import',   'products.import')->name('products.import');
             Route::livewire('/barang/baru',     'products.form')->name('products.create');
             Route::livewire('/barang/{id}/ubah', 'products.form')->name('products.edit');
@@ -200,6 +227,7 @@ Route::middleware('auth')->group(function () {
                 Route::livewire('/pembelian',       'purchases.index')->name('purchases');
                 Route::livewire('/pembelian/baru',  'purchases.create')->name('purchases.create');
                 Route::livewire('/pembelian/{id}',  'purchases.show')->name('purchases.show');
+                Route::livewire('/pembelian/{id}/ubah', 'purchases.create')->name('purchases.edit');
             });
 
             // Stok Opname
@@ -207,6 +235,7 @@ Route::middleware('auth')->group(function () {
                 Route::livewire('/opname',          'opname.index')->name('opname');
                 Route::livewire('/opname/baru',     'opname.create')->name('opname.create');
                 Route::livewire('/opname/{id}',     'opname.show')->name('opname.show');
+                Route::livewire('/opname/{id}/ubah', 'opname.create')->name('opname.edit');
             });
 
             // Laporan

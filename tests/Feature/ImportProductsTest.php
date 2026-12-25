@@ -41,7 +41,7 @@ class ImportProductsTest extends TestCase
         Livewire::actingAs($user)
             ->test('products.import')
             ->set('file', $this->fakeUpload($csv))
-            ->call('commit')
+            ->call('importRows')
             ->assertRedirect(route('products'));
 
         $this->assertSame(2, Product::count());
@@ -101,7 +101,7 @@ class ImportProductsTest extends TestCase
         Livewire::actingAs($user)
             ->test('products.import')
             ->set('file', $this->fakeUpload($csv))
-            ->call('commit')
+            ->call('importRows')
             ->assertDispatched('toast');
 
         $this->assertSame(499, Product::count());
@@ -128,21 +128,23 @@ class ImportProductsTest extends TestCase
             [$user, $tenant] = $this->makeUserWithTenant('owner');
             $tenant->update(['business_type' => $type]);
             $c = Livewire::actingAs($user)->test('products.import');
-            $csv = base64_decode($c->call('downloadTemplate')->effects['download']['content']);
-            $this->assertStringStartsWith('Nama,', $csv);
+            $download = $c->call('downloadTemplate')->effects['download'];
+            $this->assertStringEndsWith('.xlsx', $download['name']);
 
-            $c->set('file', $this->fakeUpload($csv))->assertSet('errors_list', [])->call('commit')->assertRedirect(route('products'));
+            $c->set('file', $this->fakeUpload(base64_decode($download['content']), 'contoh.xlsx'))->assertHasNoErrors()->assertSet('errors_list', [])->call('importRows')->assertRedirect(route('products'));
             $first = Product::orderBy('id')->first();
             $this->assertSame([$count, $stock, $tracked], [Product::count(), $first->stock, $first->track_stock]);   // menu warung tidak langsung "habis"
         }
     }
 
-    public function test_kolom_wajib_yang_hilang_disebutkan_dan_file_bukan_csv_diberi_petunjuk(): void
+    public function test_kolom_wajib_yang_hilang_disebutkan_dan_file_yang_tidak_terbaca_diberi_petunjuk(): void
     {
         [$user] = $this->makeUserWithTenant('owner');
         Livewire::actingAs($user)->test('products.import')
             ->set('file', $this->fakeUpload("Nama,Harga jual\nBeras,70000\n"))->assertSee('"Harga beli", "Stok"')
             ->set('file', \Illuminate\Http\UploadedFile::fake()->create('daftar.xlsx', 20, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'))
-            ->assertHasErrors('file')->assertSee('Simpan sebagai');
+            ->assertHasErrors('file')->assertSee('tidak bisa dibuka')
+            ->set('file', $this->fakeUpload('lama', 'daftar.xls'))->assertHasErrors('file')->assertSee('Simpan sebagai')
+            ->set('file', $this->fakeUpload('x', 'daftar.pdf'))->assertHasErrors('file')->assertSee('File harus Excel (.xlsx) atau CSV');
     }
 }

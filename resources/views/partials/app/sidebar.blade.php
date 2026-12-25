@@ -1,5 +1,5 @@
 {{-- Sidebar gelap: cari menu (⌘K), menu bertingkat, pusat & cabang, kartu paket. Drawer di HP, menempel di desktop. Variabel dari layouts.app --}}
-<div x-show="drawer" x-cloak x-transition.opacity @click="drawer = false" class="lg:hidden fixed inset-0 z-40 bg-forest-950/50 backdrop-blur-sm"></div>
+<div x-show="drawer" x-cloak x-transition.opacity @click="drawer = false" class="lg:hidden fixed inset-0 z-40 bg-forest-950/50"></div>
 
 {{-- Tertutup secara bawaan (juga sebelum Alpine siap); `!translate-x-0` membukanya --}}
 <aside class="fixed inset-y-0 left-0 z-50 w-[272px] max-w-[86vw] p-3 -translate-x-full transition-transform duration-300 ease-out-soft
@@ -8,9 +8,8 @@
        x-data="{ q: '', match(label) { return this.q === '' || label.toLowerCase().includes(this.q.toLowerCase()) } }"
        @keydown.window.meta.k.prevent="$refs.search.focus()" @keydown.window.ctrl.k.prevent="$refs.search.focus()">
     {{-- Desktop: latar gelap dari bidang di layout (sidebar transparan); HP: drawer punya latar sendiri --}}
-    <div class="h-full lg:sticky lg:top-5 lg:h-[calc(100vh-2.5rem)] flex flex-col rounded-[26px] bg-forest-950 text-white overflow-hidden relative ring-1 ring-white/5
+    <div class="h-full lg:sticky lg:top-5 lg:h-[calc(100vh-2.5rem)] flex flex-col rounded-2xl bg-forest-950 text-white overflow-hidden relative ring-1 ring-white/5
                 lg:rounded-none lg:bg-transparent lg:ring-0 lg:overflow-visible">
-        <div class="lg:hidden pointer-events-none absolute -top-28 -right-24 w-72 h-72 rounded-full bg-zest/10 blur-3xl"></div>
 
         {{-- Kepala --}}
         <div class="relative px-3 pt-2.5 flex items-center gap-2.5">
@@ -23,8 +22,8 @@
                 <div class="text-[10px] text-white/40 truncate">{{ $tenant?->name }} · {{ $tenant?->isBranch() ? 'Cabang' : 'Pusat' }}</div>
             </div>
             @if($isOwner)
-                <a href="{{ route('more.settings') }}" wire:navigate title="Profil toko"
-                   class="w-8 h-8 shrink-0 rounded-full border border-white/15 hover:bg-white/10 flex items-center justify-center text-white/70 hover:text-white">
+                <a href="{{ route('more.settings') }}" wire:navigate title="Pengaturan {{ strtolower(\App\Support\BusinessType::term('store')) }}"
+                   class="w-8 h-8 shrink-0 rounded-lg border border-white/15 hover:bg-white/10 flex items-center justify-center text-white/70 hover:text-white">
                     <x-icon name="settings" class="w-4 h-4" />
                 </a>
             @endif
@@ -63,6 +62,10 @@
                                     class="w-full flex items-center gap-2.5 h-10 px-3 rounded-xl text-[13px] font-semibold transition {{ $pill }}">
                                 <x-icon :name="$g['icon']" class="w-[18px] h-[18px]" />
                                 <span class="flex-1 text-left">{{ $g['title'] }}</span>
+                                {{-- Grup terlipat: pesanan baru dari meja tetap terlihat --}}
+                                @if(collect($g['items'])->contains(fn ($it) => ! ($it['locked'] ?? false) && ($live[$it['route']] ?? null) === 'waiting'))
+                                    <span data-live="waiting" x-show="! open" @if($isActiveGroup) x-cloak @endif title="Pesanan baru dari meja" class="empty:hidden h-5 min-w-5 px-1.5 rounded-md bg-amber-400 text-forest-900 text-[10px] font-bold flex items-center justify-center">{{ $pulse['waiting'] ?: '' }}</span>
+                                @endif
                                 <span class="transition-transform" :class="open ? 'rotate-180' : ''"><x-icon name="chevron-down" class="w-4 h-4" /></span>
                             </button>
                             <ul x-show="open" x-collapse class="relative ml-5 mt-1 mb-1 space-y-0.5">
@@ -76,7 +79,10 @@
                                                   {{ $on ? 'bg-white/10 text-white font-semibold ring-1 ring-white/10' : 'text-white/55 hover:text-white hover:bg-white/5' }}">
                                             <span class="flex-1 truncate">{{ $it['label'] }}</span>
                                             @if($it['locked'] ?? false)
-                                                <span title="Ada di Paket Lengkap" class="w-5 h-5 rounded-md bg-zest/15 text-zest flex items-center justify-center"><x-icon name="lock" class="w-3 h-3" stroke="2.4" /></span>
+                                                <span title="Ada di {{ \App\Support\PlanLimits::label() }}" class="w-5 h-5 rounded-md bg-zest/15 text-zest flex items-center justify-center"><x-icon name="lock" class="w-3 h-3" stroke="2.4" /></span>
+                                            @elseif($key = $live[$it['route']] ?? null)
+                                                <span data-live="{{ $key }}" class="peer empty:hidden h-5 min-w-5 px-1.5 rounded-md text-[10px] font-semibold flex items-center justify-center {{ $on ? 'bg-zest text-forest-900' : 'bg-white/10 text-white/70' }}">{{ $pulse[$key] ?: '' }}</span>
+                                                <x-icon name="chevron-right" class="hidden peer-empty:block w-4 h-4 {{ $on ? 'text-zest' : 'text-white/25' }}" />
                                             @elseif($it['badge'] !== null)
                                                 <span class="h-5 min-w-5 px-1.5 rounded-md text-[10px] font-semibold flex items-center justify-center {{ $on ? 'bg-zest text-forest-900' : 'bg-white/10 text-white/70' }}">{{ $it['badge'] }}</span>
                                             @else
@@ -153,11 +159,10 @@
 
         {{-- Kartu paket --}}
         <div class="relative p-2.5 pt-1.5">
-            <div class="relative rounded-[18px] bg-gradient-to-br from-forest-700 via-forest-800 to-forest-900 border border-white/10 p-3.5 overflow-hidden">
-                <div class="pointer-events-none absolute -right-8 -top-8 w-28 h-28 rounded-full bg-zest/25 blur-2xl"></div>
+            <div class="relative rounded-xl bg-white/[0.06] border border-white/10 p-3.5">
                 <div class="relative flex items-start justify-between">
-                    <span class="w-9 h-9 rounded-xl bg-zest text-forest-900 flex items-center justify-center shadow-lg shadow-zest/20 -rotate-6"><x-icon name="sparkles" class="w-4 h-4" stroke="2" /></span>
-                    <span class="text-[11px] font-semibold px-2 py-1 rounded-full bg-white/10 text-white/80">{{ $plan['name'] ?? '—' }}</span>
+                    <span class="text-[11px] font-medium text-white/55">Paket Anda</span>
+                    <span class="text-[11px] font-semibold px-2 py-1 rounded-lg bg-white/10 text-white/80">{{ $plan['name'] ?? '—' }}</span>
                 </div>
                 @if($trialDays !== null)
                     <div class="relative mt-2.5 text-[14px] font-bold">{{ $trialDays > 0 ? 'Trial segera berakhir' : 'Trial berakhir hari ini' }}</div>
@@ -168,16 +173,16 @@
                     @if($isOwner)
                         <a href="{{ route('more.plan') }}" wire:navigate @click="drawer = false"
                            class="relative mt-2.5 h-9 rounded-xl bg-white/10 hover:bg-zest hover:text-forest-900 border border-white/10 text-[13px] font-semibold flex items-center justify-center gap-1.5 transition">
-                            <x-icon name="sparkles" class="w-4 h-4" /> Naikkan paket
+                            Naikkan paket
                         </a>
                     @endif
                 @elseif($tenant?->isFree())
-                    <div class="relative mt-2.5 text-[14px] font-bold">Paket Gratis</div>
+                    <div class="relative mt-2.5 text-[14px] font-bold">{{ \App\Support\PlanLimits::label('gratis') }}</div>
                     <div class="relative mt-0.5 text-[11px] text-white/60">1 pengguna · {{ $productLimit ?? '∞' }} {{ mb_strtolower(\App\Support\BusinessType::term('product')) }} · ada iklan</div>
                     @if($isOwner)
                         <a href="{{ route('more.plan') }}" wire:navigate @click="drawer = false"
                            class="relative mt-2.5 h-9 rounded-xl bg-zest text-forest-900 text-[13px] font-semibold flex items-center justify-center gap-1.5 transition hover:brightness-95">
-                            <x-icon name="sparkles" class="w-4 h-4" /> Buka semua fitur
+                            Buka semua fitur
                         </a>
                     @endif
                 @elseif($renewSoon)
@@ -189,7 +194,7 @@
                     @if($isOwner)
                         <a href="{{ route('more.plan') }}" wire:navigate @click="drawer = false"
                            class="relative mt-2.5 h-9 rounded-xl bg-zest text-forest-900 text-[13px] font-semibold flex items-center justify-center gap-1.5 transition hover:brightness-95">
-                            <x-icon name="sparkles" class="w-4 h-4" /> Perpanjang paket
+                            Perpanjang paket
                         </a>
                     @endif
                 @else

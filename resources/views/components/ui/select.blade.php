@@ -81,11 +81,11 @@
              x-transition:leave="transition ease-in duration-100"
              x-transition:leave-start="opacity-100"
              x-transition:leave-end="opacity-0"
-             class="z-[70] rounded-2xl bg-white border border-forest-900/10 shadow-2xl shadow-forest-950/15 p-1.5 font-display text-forest-900">
+             class="z-[70] rounded-2xl bg-white border border-forest-900/10 shadow-2xl p-1.5 font-display text-forest-900">
             <template x-if="searchable">
                 <div class="relative mb-1">
                     <svg class="w-4 h-4 text-forest-900/35 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5" stroke-linecap="round"/></svg>
-                    <input x-ref="search" type="text" x-model="q" @input="active = 0" placeholder="Cari…" autocomplete="off"
+                    <input aria-label="Cari pilihan" x-ref="search" type="text" x-model="q" @input="active = 0" placeholder="Cari…" autocomplete="off"
                            class="w-full h-10 pl-9 pr-3 rounded-xl border-0 bg-canvas text-[14px] placeholder:text-forest-900/35 focus:ring-2 focus:ring-zest/60">
                 </div>
             </template>

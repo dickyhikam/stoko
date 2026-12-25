@@ -21,7 +21,7 @@ class ReviewPromptTest extends TestCase
         [$user, $tenant] = $this->makeUserWithTenant('owner');
         $tenant->forceFill(['created_at' => now()->subDays($daysAgo)])->save();
         $user->forceFill(['guide' => ['tours' => ['home' => now()->subDays(2)->toIso8601String()]]])->save();
-        $this->actingAs($user);
+        $this->actingAs($user, 'web');   // tanpa 'web', pengguna ini masuk ke guard admin kalau tes sudah actingAs admin
 
         return [$user, $tenant];
     }
@@ -94,7 +94,7 @@ class ReviewPromptTest extends TestCase
 
         Livewire::test('admin.testimonials')
             ->set('prompt.first_after_days', 14)->set('prompt.repeat_days', 3)->call('savePrompt')->assertHasNoErrors();
-        $this->assertSame(['enabled' => true, 'first_after_days' => 14, 'repeat_days' => 3], ReviewPrompt::settings());
+        $this->assertEquals(['enabled' => true, 'first_after_days' => 14, 'repeat_days' => 3], ReviewPrompt::settings());   // MySQL mengurutkan ulang kunci JSON
 
         [$user] = $this->owner(15);
         $this->assertTrue(ReviewPrompt::shouldShow($user, 'owner'));

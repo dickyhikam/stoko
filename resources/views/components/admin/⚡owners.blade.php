@@ -78,7 +78,7 @@ class extends Component
         subtitle="Siapa yang mendaftar, toko yang dibuat, dan jumlah karyawannya.">
         <div class="relative w-full sm:w-72">
             <x-icon name="search" class="w-4 h-4 text-forest-900/35 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input type="search" wire:model.live.debounce.300ms="search" placeholder="Nama, email, HP, atau toko…"
+            <input aria-label="Cari pendaftar" type="search" wire:model.live.debounce.300ms="search" placeholder="Nama, email, HP, atau toko…"
                    class="w-full h-10 pl-10 pr-4 rounded-full border border-forest-900/5 bg-white text-[13px] focus:border-forest-700 focus:ring-zest/50">
         </div>
     </x-admin.ui.page-header>
@@ -86,14 +86,14 @@ class extends Component
     <div class="flex gap-2 overflow-x-auto pb-1">
         @foreach([['all', 'Semua'], ['owner', 'Punya toko'], ['no_store', 'Belum buat toko'], ['suspended', 'Ditangguhkan']] as [$k, $l])
             <button type="button" wire:click="$set('filter', '{{ $k }}')"
-                    class="tap shrink-0 h-9 px-3.5 rounded-full text-[13px] font-medium inline-flex items-center gap-1.5 transition
+                    class="tap shrink-0 h-9 px-3.5 rounded-lg text-[13px] font-medium inline-flex items-center gap-1.5 transition
                            {{ $filter === $k ? 'bg-forest-900 text-white' : 'bg-white border border-forest-900/5 text-forest-900/60 hover:text-forest-900' }}">
                 {{ $l }} <span class="text-[11px] {{ $filter === $k ? 'text-zest' : 'text-forest-900/40' }}">{{ $counts[$k] }}</span>
             </button>
         @endforeach
     </div>
 
-    <div class="rounded-[24px] bg-white border border-forest-900/5 overflow-hidden">
+    <div class="rounded-2xl bg-white border border-forest-900/5 overflow-hidden">
         <div class="overflow-x-auto">
             <table class="w-full text-[13px] min-w-[760px]">
                 <thead>
@@ -114,7 +114,7 @@ class extends Component
                                     <span class="w-9 h-9 shrink-0 rounded-full bg-zest text-forest-900 font-bold flex items-center justify-center">{{ mb_strtoupper(mb_substr($u->name, 0, 1)) }}</span>
                                     <span class="min-w-0">
                                         <span class="block font-semibold group-hover:underline truncate">{{ $u->name }}
-                                            @if($u->isSuspended())<span class="ml-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-rose-50 text-rose-600 no-underline">Ditangguhkan</span>@endif
+                                            @if($u->isSuspended())<span class="ml-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-lg bg-rose-50 text-rose-600 no-underline">Ditangguhkan</span>@endif
                                         </span>
                                         <span class="block text-[12px] text-forest-900/50 truncate">{{ $u->email }}</span>
                                     </span>
@@ -123,7 +123,7 @@ class extends Component
                             <td class="py-3 text-forest-900/60 whitespace-nowrap">{{ $u->phone ?: '—' }}</td>
                             <td class="py-3">
                                 @if($u->ownedTenants->isEmpty())
-                                    <span class="text-[12px] text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full font-semibold">Belum buat toko</span>
+                                    <span class="text-[12px] text-amber-700 bg-amber-50 px-2 py-0.5 rounded-lg font-semibold">Belum buat toko</span>
                                 @else
                                     <div class="flex flex-wrap gap-1.5">
                                         @foreach($u->ownedTenants->take(3) as $t)
@@ -135,7 +135,7 @@ class extends Component
                                             </a>
                                         @endforeach
                                         @if($u->ownedTenants->count() > 3)
-                                            <span class="h-7 px-2.5 rounded-full bg-canvas text-[12px] text-forest-900/50 inline-flex items-center">+{{ $u->ownedTenants->count() - 3 }}</span>
+                                            <span class="h-7 px-2.5 rounded-lg bg-canvas text-[12px] text-forest-900/50 inline-flex items-center">+{{ $u->ownedTenants->count() - 3 }}</span>
                                         @endif
                                     </div>
                                 @endif

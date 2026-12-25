@@ -155,6 +155,10 @@ class SuperAdminTest extends TestCase
         $t1->update(['subscription_plan' => 'lengkap', 'subscription_status' => 'active', 'subscription_ends_at' => now()->addDay()]);
         [$o2, $t2] = $this->makeUserWithTenant('owner');
         $t2->update(['subscription_plan' => 'lengkap', 'subscription_status' => 'active', 'subscription_ends_at' => now()->addDay()]);
+        foreach ([$t1, $t2] as $t) {
+            \App\Models\Payment::create(['tenant_id' => $t->id, 'order_id' => 'T-'.$t->id, 'plan' => 'lengkap', 'amount' => 35000, 'days' => 30,
+                'status' => 'paid', 'gateway' => 'demo', 'paid_at' => now()]);
+        }
         // expired tidak masuk MRR
         [$o3, $t3] = $this->makeUserWithTenant('owner');
         $t3->update(['subscription_plan' => 'lengkap', 'subscription_status' => 'expired']);

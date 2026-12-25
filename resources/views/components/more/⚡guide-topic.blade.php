@@ -48,7 +48,7 @@ class extends Component
 <div class="max-w-4xl mx-auto space-y-5">
 @if($t)
     <header class="enter-fade">
-        <a href="{{ route('guide') }}" wire:navigate class="tap -ml-1 h-9 pl-1 pr-3 rounded-full hover:bg-forest-900/[0.05] text-[13.5px] font-semibold text-forest-900/65 hover:text-forest-900 transition gap-1">
+        <a href="{{ route('guide') }}" wire:navigate class="tap -ml-1 h-9 pl-1 pr-3 rounded-lg hover:bg-forest-900/[0.05] text-[13.5px] font-semibold text-forest-900/65 hover:text-forest-900 transition gap-1">
             <x-icon name="chevron-right" class="w-4 h-4 rotate-180" stroke="2.2" /> Semua panduan
         </a>
         <div class="mt-2 flex items-start gap-3.5">
@@ -64,20 +64,20 @@ class extends Component
                 <x-icon name="lock" class="w-[18px] h-[18px] shrink-0 text-forest-800" stroke="2" />
                 <span class="flex-1">Fitur ini ada di paket berbayar.{{ $isOwner ? '' : ' Minta pemilik untuk naik paket.' }}</span>
                 @if($isOwner)
-                    <a href="{{ route('more.plan') }}" wire:navigate class="tap h-9 px-4 rounded-full bg-forest-900 text-white text-[13px] font-semibold">Lihat paket</a>
+                    <a href="{{ route('more.plan') }}" wire:navigate class="tap h-9 px-4 rounded-lg bg-forest-900 text-white text-[13px] font-semibold">Lihat paket</a>
                 @endif
             </div>
         @elseif($t['link'] || $t['tour'])
             <div class="mt-4 flex flex-wrap gap-2">
                 @if($t['link'])
-                    <a href="{{ route($t['link']['route']) }}" wire:navigate class="tap h-11 px-5 rounded-full bg-forest-900 hover:bg-forest-800 text-white text-[14px] font-semibold gap-1.5 transition">
+                    <a href="{{ route($t['link']['route']) }}" wire:navigate class="tap h-11 px-5 rounded-lg bg-forest-900 hover:bg-forest-800 text-white text-[14px] font-semibold gap-1.5 transition">
                         {{ $t['link']['label'] }} <x-icon name="chevron-right" class="w-4 h-4" stroke="2.2" />
                     </a>
                 @endif
                 @if($t['tour'])
                     <form method="post" action="{{ route('guide.replay', $t['tour']) }}">@csrf
-                        <button type="submit" class="tap h-11 px-5 rounded-full bg-white border border-forest-900/15 hover:border-forest-900/30 text-[14px] font-semibold gap-1.5 transition">
-                            <x-icon name="sparkles" class="w-4 h-4" /> Tunjukkan di layar
+                        <button type="submit" class="tap h-11 px-5 rounded-lg bg-white border border-forest-900/15 hover:border-forest-900/30 text-[14px] font-semibold gap-1.5 transition">
+                            <x-icon name="compass" class="w-4 h-4" /> Tunjukkan di layar
                         </button>
                     </form>
                 @endif
@@ -90,7 +90,7 @@ class extends Component
         <ol class="contents">
         @foreach($t['steps'] as $step)
             @php $image = GuideTopics::image($step['shot'], $tenant); @endphp
-            <li class="rounded-[22px] bg-white border border-forest-900/10 overflow-hidden">
+            <li class="rounded-2xl bg-white border border-forest-900/10 overflow-hidden">
                 @if($image)
                     <img src="{{ $image }}" alt="Contoh layar langkah {{ $loop->iteration }}" width="{{ GuideTopics::SHOT_W }}" height="{{ GuideTopics::SHOT_H }}"
                          loading="{{ $loop->index < 2 ? 'eager' : 'lazy' }}" decoding="async" class="block w-full h-auto bg-canvas border-b border-forest-900/10">
@@ -112,8 +112,8 @@ class extends Component
 
         @if($t['tips'])
             {{-- Jumlah langkah ganjil: tips mengisi kotak yang kosong di sebelahnya --}}
-            <aside class="{{ count($t['steps']) % 2 === 0 ? 'sm:col-span-2' : 'sm:self-start' }} rounded-[22px] bg-zest-soft p-4 lg:p-5">
-                <div class="flex items-center gap-2 text-[15px] font-bold"><x-icon name="sparkles" class="w-[18px] h-[18px]" /> Tips</div>
+            <aside class="{{ count($t['steps']) % 2 === 0 ? 'sm:col-span-2' : 'sm:self-start' }} rounded-2xl bg-zest-soft p-4 lg:p-5">
+                <div class="flex items-center gap-2 text-[15px] font-bold"><x-icon name="notebook" class="w-[18px] h-[18px]" /> Tips</div>
                 <ul class="mt-2 space-y-2.5">
                     @foreach($t['tips'] as $tip)
                         <li class="text-[14px] leading-relaxed text-forest-900/80">{{ GuideTopics::html($tip) }}</li>
@@ -128,7 +128,7 @@ class extends Component
         @foreach(['next' => 'Selanjutnya', 'prev' => 'Sebelumnya'] as $dir => $label)
             @if($o = $t[$dir])
                 <a href="{{ route('guide.topic', $o['key']) }}" wire:navigate rel="{{ $dir }}"
-                   class="tap flex items-center gap-3 rounded-[22px] bg-white border border-forest-900/10 hover:border-forest-900/25 p-4 transition {{ $dir === 'next' ? 'sm:order-2' : 'sm:order-1 sm:flex-row-reverse sm:text-right' }}">
+                   class="tap flex items-center gap-3 rounded-2xl bg-white border border-forest-900/10 hover:border-forest-900/25 p-4 transition {{ $dir === 'next' ? 'sm:order-2' : 'sm:order-1 sm:flex-row-reverse sm:text-right' }}">
                     <span class="flex-1 min-w-0">
                         <span class="block text-[12.5px] text-forest-900/55">{{ $label }}</span>
                         <span class="block font-semibold text-[15px] leading-snug">{{ $o['title'] }}</span>

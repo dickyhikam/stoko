@@ -16,7 +16,7 @@ return [
     */
     'features' => [
         'discount'       => 'Diskon transaksi',
-        'print_receipt'  => 'Cetak struk',
+        'print_receipt'  => 'Cetak struk & invoice',
         'customer_debt'  => 'Hutang pelanggan',
         'multi_outlet'   => 'Multi outlet',
         'stock_tools'    => 'Supplier, pembelian & opname',

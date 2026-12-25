@@ -1,6 +1,6 @@
 <section id="layanan">
     <h2>1. Tentang layanan ini</h2>
-    <p>Tosellba adalah aplikasi kasir berbasis web untuk toko kelontong serta warung makan & minuman. Syarat ini mengatur hubungan antara Tosellba ("kami") dan pemilik usaha yang mendaftar ("Anda"). Dengan membuat akun atau memakai Tosellba, Anda menyetujui Syarat ini dan <a href="{{ route('legal.privacy') }}">Kebijakan Privasi</a>.</p>
+    <p>Tosellba adalah aplikasi kasir berbasis web untuk toko kelontong serta warung makan & minuman{{ ($company = \App\Support\Site::get('contact')['company']) ? ', diselenggarakan oleh '.$company : '' }}. Syarat ini mengatur hubungan antara Tosellba ("kami") dan pemilik usaha yang mendaftar ("Anda"). Dengan membuat akun atau memakai Tosellba, Anda menyetujui Syarat ini dan <a href="{{ route('legal.privacy') }}">Kebijakan Privasi</a>.</p>
     <h3>Istilah yang dipakai</h3>
     <ul>
         <li><b>Usaha / outlet:</b> toko atau warung yang Anda daftarkan. Satu akun pemilik dapat mengelola beberapa outlet.</li>
@@ -59,8 +59,8 @@
 <section id="paket">
     <h2>5. Paket & pembayaran</h2>
     <ul>
-        <li>Usaha baru mendapat masa coba gratis dengan semua fitur. Setelah habis, usaha pertama turun ke Paket Gratis dengan batasan; usaha berikutnya perlu berlangganan.</li>
-        <li>Paket berbayar ditagih per 30 hari di muka melalui mitra pembayaran (Midtrans). Harga yang berlaku adalah harga yang tampil saat Anda membayar. Harga perkenalan berlaku sesuai keterangan di halaman harga.</li>
+        <li>Usaha baru mendapat masa coba gratis dengan fitur paket berbayar untuk satu outlet, dengan paling banyak {{ config('plans.plans.trial.limits.kasir') }} akun kasir dan {{ config('plans.plans.trial.limits.admin') }} akun admin. Menambah outlet perlu berlangganan. Setelah habis, usaha pertama turun ke Paket Gratis dengan batasan; usaha berikutnya perlu berlangganan.</li>
+        <li>Paket berbayar ditagih per 30 hari di muka melalui mitra pembayaran{{ ($partner = app(\App\Services\PaymentService::class)->partnerName()) ? ' ('.$partner.')' : '' }}. Harga yang berlaku adalah harga yang tampil saat Anda membayar. Harga perkenalan berlaku sesuai keterangan di halaman harga.</li>
         <li>Kode voucher dari kami memberi potongan harga atau masa langganan gratis sesuai ketentuan pada voucher tersebut (paket, masa berlaku, dan kuota). Satu voucher hanya dapat dipakai satu kali per akun pemilik untuk semua outletnya, tidak dapat diuangkan, dan tidak dapat digabung dengan voucher lain. Voucher dianggap terpakai saat pembayarannya berhasil.</li>
         <li>Tidak ada perpanjangan otomatis. Pembayaran yang sudah berhasil tidak dapat dikembalikan, kecuali terjadi tagihan ganda karena kesalahan sistem.</li>
         <li>Saat paket berakhir, data Anda tidak dihapus. Fitur berbayar atau akses outlet tambahan terkunci sampai Anda memperpanjang.</li>
@@ -134,5 +134,6 @@
 
 <section id="kontak">
     <h2>15. Kontak</h2>
-    <p>Pertanyaan tentang Syarat ini dapat dikirim ke <a href="mailto:{{ config('mail.from.address') }}">{{ config('mail.from.address') }}</a>.</p>
+    <p>Pertanyaan tentang Syarat ini dapat dikirim @include('partials.contact-link').</p>
+    @if($operator = \App\Support\Site::operator())<p>Penyelenggara: {{ $operator }}.</p>@endif
 </section>

@@ -23,18 +23,19 @@ class MovedToFreePlan extends Notification
 
     public function toMail(object $notifiable): MailMessage
     {
+        $gratis = \App\Support\PlanLimits::label(\App\Support\PlanLimits::FREE);
         return $this->brandMail(
             $notifiable,
-            subject: "{$this->tenant->name} sekarang memakai Paket Gratis",
-            heading: 'Toko Anda pindah ke Paket Gratis',
+            subject: "{$this->tenant->name} sekarang memakai {$gratis}",
+            heading: "Toko Anda pindah ke {$gratis}",
             lines: [
-                "Masa aktif **{$this->tenant->name}** sudah habis, jadi toko pindah ke Paket Gratis. Kasir tetap bisa dipakai dan semua data aman.",
+                "Masa aktif **{$this->tenant->name}** sudah habis, jadi toko pindah ke {$gratis}. Kasir tetap bisa dipakai dan semua data aman.",
             ],
             actionText: 'Buka Lagi Semua Fitur',
             actionUrl: route('more.plan'),
             callout: [
                 'icon' => '&#8505;&#65039;',
-                'text' => 'Di Paket Gratis: '.$this->freePlanLimits().'.',
+                'text' => 'Di '.$gratis.': '.$this->freePlanLimits().'.',
             ],
             footnote: 'Butuh bantuan? Balas email ini atau buka menu Bantuan di aplikasi.',
             showLinkFallback: false,

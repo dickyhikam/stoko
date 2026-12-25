@@ -3,7 +3,7 @@
     $input = 'w-full h-10 px-3.5 rounded-xl border border-forest-900/10 bg-white text-[13px] focus:border-forest-700 focus:ring-zest/50';
 @endphp
 
-<div class="rounded-[24px] bg-amber-50 border border-amber-200/70 px-5 py-4 text-[13px] text-amber-900 flex gap-3">
+<div class="rounded-2xl bg-amber-50 border border-amber-200/70 px-5 py-4 text-[13px] text-amber-900 flex gap-3">
     <x-icon name="alert" class="w-5 h-5 shrink-0 mt-0.5" />
     <div>
         Perubahan langsung berlaku untuk <b>semua toko</b> di paket tersebut. Menurunkan batas tidak menghapus data yang sudah ada —
@@ -11,14 +11,14 @@
     </div>
 </div>
 
-<div class="rounded-[24px] bg-white border border-forest-900/5 p-5 flex flex-wrap items-center justify-between gap-3">
+<div class="rounded-2xl bg-white border border-forest-900/5 p-5 flex flex-wrap items-center justify-between gap-3">
     <div>
         <div class="font-semibold">Lama trial toko baru<x-ui.req /></div>
         <div class="text-[12px] text-forest-900/50">Berlaku untuk toko yang mendaftar setelah disimpan.</div>
     </div>
     <div>
         <div class="flex items-center gap-2">
-            <input type="number" min="1" max="90" wire:model="form.trial_days" class="{{ $input }} w-24 text-right">
+            <input aria-label="Lama masa coba (hari)" type="number" min="1" max="90" wire:model="form.trial_days" class="{{ $input }} w-24 text-right">
             <span class="text-[13px] text-forest-900/60">hari</span>
         </div>
         @error('form.trial_days')<div data-error="form.trial_days" class="mt-1 text-[12px] text-rose-600">{{ $message }}</div>@enderror
@@ -27,7 +27,7 @@
 
 <div class="grid md:grid-cols-2 xl:grid-cols-3 gap-3">
     @foreach($plans as $key => $plan)
-        <div class="rounded-[24px] bg-white border border-forest-900/5 p-5 space-y-4" wire:key="plan-form-{{ $key }}">
+        <div class="rounded-2xl bg-white border border-forest-900/5 p-5 space-y-4" wire:key="plan-form-{{ $key }}">
             <div class="flex items-center justify-between">
                 <span class="text-[12px] font-semibold uppercase tracking-wide text-forest-900/40">{{ $key === 'trial' ? 'Paket awal' : ($key === \App\Support\PlanLimits::FREE ? 'Setelah trial' : 'Paket berbayar') }} · {{ $key }}</span>
                 <span class="text-[12px] text-forest-900/50">{{ $tenantsPer[$key] ?? 0 }} toko</span>
@@ -74,7 +74,7 @@
                             <div class="flex items-center justify-between gap-3">
                                 <span class="text-[13px]">{{ $ll }}</span>
                                 <div class="flex items-center gap-3">
-                                    <input type="number" min="0" max="100000" x-show="! unlimited" x-cloak
+                                    <input aria-label="Batas {{ $ll }}" type="number" min="0" max="100000" x-show="! unlimited" x-cloak
                                            wire:model="form.plans.{{ $key }}.limits.{{ $lk }}.value"
                                            class="w-24 h-9 px-3 rounded-lg border border-forest-900/10 bg-white text-[13px] text-right focus:border-forest-700 focus:ring-zest/50">
                                     <label class="flex items-center gap-1.5 text-[12px] text-forest-900/70 cursor-pointer select-none">

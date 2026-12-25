@@ -6,6 +6,7 @@ use App\Models\Customer;
 use App\Models\CustomerPointLog;
 use App\Models\LoyaltyProgram;
 use App\Models\Sale;
+use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 /**
@@ -57,11 +58,11 @@ class LoyaltyService
         $this->earn($sale, $customer);
     }
 
-    /** Poin dari belanja — hanya untuk transaksi yang sudah dibayar (bukan tagihan terbuka). */
+    /** Poin dari belanja — hanya untuk transaksi yang sudah lunas (bukan tagihan terbuka; hutang dapat poin saat dilunasi). */
     public function earn(Sale $sale, ?Customer $customer = null): void
     {
         $program = LoyaltyProgram::active();
-        if (! $program || ! $sale->customer_id || $sale->status !== Sale::STATUS_COMPLETED || $sale->points_earned > 0) {
+        if (! $program || ! $sale->customer_id || $sale->status !== Sale::STATUS_COMPLETED || ! $sale->is_paid_off || $sale->points_earned > 0) {
             return;
         }
         $points = $program->pointsFor((int) $sale->total_amount);
@@ -84,16 +85,30 @@ class LoyaltyService
         if (! $customer) {
             return;
         }
-        $delta = (int) $sale->points_redeemed - (int) $sale->points_earned;
         // Poin hasil transaksi ini mungkin sudah terpakai: saldo tidak dibuat minus
-        $customer->forceFill(['points' => max(0, $customer->points + $delta)])->save();
-        $this->log($customer, $sale, $delta, 'reverse', 'Batal '.$sale->invoice_number);
+        $this->change($customer, $sale, (int) $sale->points_redeemed - (int) $sale->points_earned, 'reverse', 'Batal '.$sale->invoice_number);
     }
 
-    public function adjust(Customer $customer, int $points, string $note): void
+    /** @return int poin yang benar-benar ditambah/dikurangi */
+    public function adjust(Customer $customer, int $points, string $note): int
     {
-        $customer->forceFill(['points' => max(0, $customer->points + $points)])->save();
-        $this->log($customer, null, $points, 'adjust', $note);
+        return DB::transaction(function () use ($customer, $points, $note) {
+            $customer = Customer::whereKey($customer->id)->lockForUpdate()->firstOrFail();   // poin bisa baru berubah dari kasir
+
+            return $this->change($customer, null, $points, 'adjust', $note);
+        });
+    }
+
+    /** Saldo berhenti di 0, dan riwayatnya mencatat yang benar-benar berubah: jumlah riwayat selalu sama dengan saldo. */
+    private function change(Customer $customer, ?Sale $sale, int $points, string $type, string $note): int
+    {
+        $points = max(-(int) $customer->points, $points);
+        if ($points !== 0) {
+            $customer->forceFill(['points' => $customer->points + $points])->save();
+            $this->log($customer, $sale, $points, $type, $note);
+        }
+
+        return $points;
     }
 
     private function log(Customer $customer, ?Sale $sale, int $points, string $type, string $note): void

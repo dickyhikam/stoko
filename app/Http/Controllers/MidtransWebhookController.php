@@ -14,7 +14,8 @@ class MidtransWebhookController extends Controller
 {
     public function __invoke(Request $request, PaymentService $payments): JsonResponse
     {
-        abort_unless(config('services.midtrans.enabled'), 404);
+        // Bukan flag enabled: tagihan lama tetap diterima setelah gateway diganti, selama kuncinya masih terisi
+        abort_unless($payments->accepts('midtrans'), 404);
 
         $payment = $payments->handleNotification($request->all());
 

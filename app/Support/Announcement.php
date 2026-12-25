@@ -17,6 +17,9 @@ class Announcement
     /** Pilihan lama tampil (tanpa kalender bawaan browser). */
     public const DURATIONS = ['1h' => '1 jam', '3h' => '3 jam', 'today' => 'Sampai akhir hari ini', 'forever' => 'Sampai dihapus'];
 
+    /** Ubah isi pengumuman yang sedang tampil tanpa mengubah sampai kapan tampilnya. */
+    public const KEEP = 'keep';
+
     private const CACHE_KEY = 'site.announcement';
 
     /** @return array{text: string, level: string, until: ?string}|null  null = tidak ada pengumuman aktif */
@@ -39,6 +42,7 @@ class Announcement
             '1h'    => now()->addHour(),
             '3h'    => now()->addHours(3),
             'today' => now()->endOfDay(),
+            self::KEEP => ($now = self::current()) && $now['until'] ? Carbon::parse($now['until']) : null,
             default => null,
         };
         SiteSetting::updateOrCreate(['key' => 'announcement'], [

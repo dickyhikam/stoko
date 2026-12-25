@@ -84,7 +84,7 @@ class DashboardTest extends TestCase
         [$user] = $this->makeUserWithTenant('owner');
         $sell = function (string $no, int $total, \Illuminate\Support\Carbon $at) {
             $sale = Sale::create(['invoice_number' => $no, 'total_amount' => $total, 'paid_amount' => $total, 'change_amount' => 0, 'payment_method' => 'tunai']);
-            $sale->forceFill(['created_at' => $at])->save();
+            $sale->forceFill(['created_at' => $at, 'paid_at' => $at])->save();
         };
         $sell('K-1', 100000, now()->subDay()->setTime(9, 0));
         $sell('K-2', 900000, now()->subDay()->setTime(19, 0));   // sore kemarin belum boleh dihitung
@@ -99,11 +99,11 @@ class DashboardTest extends TestCase
         [$user] = $this->makeUserWithTenant('owner');
         foreach ([0 => 120000, 2 => 450000, 5 => 80000] as $daysAgo => $total) {
             $sale = Sale::create(['invoice_number' => 'G-'.$daysAgo, 'total_amount' => $total, 'paid_amount' => $total, 'change_amount' => 0, 'payment_method' => 'tunai']);
-            $sale->forceFill(['created_at' => now()->subDays($daysAgo)])->save();
+            $sale->forceFill(['created_at' => now()->subDays($daysAgo), 'paid_at' => now()->subDays($daysAgo)])->save();
         }
 
         $html = Livewire::actingAs($user)->test('dashboard.index')->html();
-        $this->assertSame(7, substr_count($html, 'class="grow-bar'), 'satu batang per hari');
-        $this->assertSame(1, preg_match_all('/class="grow-bar[^"]*bg-zest/', $html), 'hanya hari ini yang disorot');
+        $this->assertSame(7, substr_count($html, 'class="day-bar'), 'satu batang per hari');
+        $this->assertSame(1, preg_match_all('/class="day-bar[^"]*bg-zest/', $html), 'hanya hari ini yang disorot');
     }
 }

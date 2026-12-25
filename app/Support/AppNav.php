@@ -34,7 +34,7 @@ class AppNav
                 BusinessType::allows('tables') ? $item('fnb.tables', 'Meja & tagihan', ['fnb.tables', 'fnb.tables.manage']) : null,
                 BusinessType::allows('tables') ? $item('fnb.reservations', 'Reservasi', [], 'reservations') : null,
                 $item('shifts', 'Shift kasir'),
-                $manage ? $item('more.payments', 'Metode bayar') : null,
+                $manage ? $item('more.payments', 'Metode pembayaran') : null,
             ])],
         ];
 
@@ -48,7 +48,7 @@ class AppNav
 
             $groups[] = ['key' => 'catalog', 'title' => 'Katalog', 'icon' => 'package', 'route' => null, 'items' => $only([
                 $item('products', BusinessType::term('product'), ['products', 'products.import', 'products.create', 'products.edit']),
-                BusinessType::allows('menu_options') ? $item('menu.options', 'Pilihan menu') : null,
+                BusinessType::allows('menu_options') ? $item('menu.options', 'Pilihan menu') : $item('products.categories', 'Kategori'),
                 BusinessType::allows('channel_prices') ? $item('menu.channels', 'Harga ojol') : null,
                 $item('customers', 'Pelanggan', ['customers', 'customers.detail']),
             ])];
@@ -72,8 +72,8 @@ class AppNav
 
         if ($owner) {
             $groups[] = ['key' => 'settings', 'title' => 'Pengaturan', 'icon' => 'settings', 'route' => null, 'items' => [
-                $item('more.settings', 'Profil '.strtolower(BusinessType::term('store'))),
-                $item('more.receipt', 'Struk & invoice', [], 'custom_receipt'),
+                $item('more.settings', 'Pengaturan '.strtolower(BusinessType::term('store'))),
+                $item('more.receipt', 'Tampilan struk & invoice', [], 'custom_receipt'),
                 $item('more.users', 'Kasir & admin'),
                 $item('more.plan', 'Paket langganan'),
                 $item('billing.history', 'Riwayat pembayaran'),

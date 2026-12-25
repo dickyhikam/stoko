@@ -7,7 +7,7 @@
             <span class="mt-1.5 w-2 h-2 shrink-0 rounded-full {{ str_contains(\App\Models\AdminActivityLog::tone($log->action), 'rose') ? 'bg-rose-500' : 'bg-forest-900' }}"></span>
             <div class="min-w-0 flex-1">
                 <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
-                    <span class="inline-flex text-[11px] font-semibold px-2 py-0.5 rounded-full {{ \App\Models\AdminActivityLog::tone($log->action) }}">{{ $log->label() }}</span>
+                    <span class="inline-flex text-[11px] font-semibold px-2 py-0.5 rounded-lg {{ \App\Models\AdminActivityLog::tone($log->action) }}">{{ $log->label() }}</span>
                     <span class="font-medium truncate">{{ $log->subject }}</span>
                 </div>
                 @if($log->changes)

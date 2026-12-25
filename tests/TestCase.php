@@ -12,6 +12,24 @@ use Illuminate\Support\Str;
 
 abstract class TestCase extends BaseTestCase
 {
+    /**
+     * RefreshDatabase mengosongkan database yang sedang dipakai. `php artisan test --env=…` membuat .env menang atas
+     * phpunit.xml, jadi tes menolak berjalan di selain SQLite di memori atau database yang namanya jelas untuk tes.
+     */
+    public function createApplication()
+    {
+        $app = parent::createApplication();
+        $db = $app['config']->get('database.connections.'.$app['config']->get('database.default'));
+        $name = (string) ($db['database'] ?? '');
+
+        if ($name !== ':memory:' && ! preg_match('/(^|_)(test|testing|tmp)\d*$/', $name)) {
+            fwrite(STDERR, "\nTes dihentikan: database \"{$name}\" bukan database tes dan akan dikosongkan. Jalankan `php artisan test` tanpa --env.\n");
+            exit(1);
+        }
+
+        return $app;
+    }
+
     protected function tearDown(): void
     {
         TenantContext::clear();

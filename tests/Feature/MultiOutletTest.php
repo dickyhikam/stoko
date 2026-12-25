@@ -82,10 +82,11 @@ class MultiOutletTest extends TestCase
     {
         [$user] = $this->makeUserWithTenant('owner');
 
-        // 1 toko → switcher tidak menampilkan dropdown (no "Ketuk untuk ganti")
+        // 1 toko → hanya usaha yang sedang dibuka, tanpa tombol pindah
         Livewire::actingAs($user)
             ->test('layout.tenant-switcher')
-            ->assertDontSee('Ketuk untuk ganti');
+            ->assertSee('Aktif')
+            ->assertSeeHtml('wire:click="switchTo('.$user->current_tenant_id.')" type="button" disabled');
 
         // Tambah tenant kedua
         $second = Tenant::create([
@@ -97,7 +98,8 @@ class MultiOutletTest extends TestCase
 
         Livewire::actingAs($user)
             ->test('layout.tenant-switcher')
-            ->assertSee('Ketuk untuk ganti')
+            ->assertSeeHtml('wire:click="switchTo('.$second->id.')"')
+            ->assertDontSeeHtml('wire:click="switchTo('.$second->id.')" type="button" disabled')
             ->assertSee('Toko Lain');
     }
 
@@ -263,7 +265,7 @@ class MultiOutletTest extends TestCase
         TenantUser::create(['tenant_id' => $cabang->id, 'user_id' => $owner->id, 'role' => 'owner']);
         \App\Support\TenantContext::set($cabang, 'owner');
 
-        Livewire::actingAs($owner)->test('more.users')->assertSee('Karyawan di cabang lain')->assertSee('Rina')
+        Livewire::actingAs($owner)->test('more.users')->assertSee('Karyawan di cabang')->assertSee('Rina')
             ->call('addExisting', $kasir->id, 'kasir');
 
         $this->assertTrue(TenantUser::where('tenant_id', $cabang->id)->where('user_id', $kasir->id)->where('role', 'kasir')->exists());

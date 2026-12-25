@@ -1,0 +1,114 @@
+PERSONA:
+  owner  tenant#1 Toko Berkah                  type=retail plan=lengkap  status=active
+  admin  tenant#1 Toko Berkah                  type=retail plan=lengkap  status=active
+  kasir  tenant#1 Toko Berkah                  type=retail plan=lengkap  status=active
+  owner  tenant#2 Toko Berkah Rungkut          type=retail plan=lengkap  status=active
+  kasir  tenant#2 Toko Berkah Rungkut          type=retail plan=lengkap  status=active
+  owner  tenant#3 Kedai Kopi Berkah            type=fnb    plan=lengkap  status=active
+  kasir  tenant#3 Kedai Kopi Berkah            type=fnb    plan=lengkap  status=active
+  owner  tenant#4 Warung Bu Sri                type=fnb    plan=lengkap  status=active
+  kasir  tenant#4 Warung Bu Sri                type=fnb    plan=lengkap  status=active
+  owner  tenant#5 Toko Sumber Rejeki           type=retail plan=lengkap  status=active
+  kasir  tenant#5 Toko Sumber Rejeki           type=retail plan=lengkap  status=active
+  owner  tenant#6 Warung Seblak Teh Nia        type=fnb    plan=lengkap  status=active
+  kasir  tenant#6 Warung Seblak Teh Nia        type=fnb    plan=lengkap  status=active
+  owner  tenant#7 Toko Madura Barokah          type=retail plan=lengkap  status=active
+  kasir  tenant#7 Toko Madura Barokah          type=retail plan=lengkap  status=active
+  owner  tenant#8 Toko Sembako Pak Joko        type=retail plan=trial    status=trial
+  owner  tenant#9 Mie Ayam Cak Ri              type=fnb    plan=trial    status=trial
+  owner  tenant#10 Toko Kelontong Bu Endang     type=retail plan=gratis   status=active
+  owner  tenant#11 Kopi Senja                   type=fnb    plan=gratis   status=active
+  owner  tenant#12 Toko Abadi Jaya              type=retail plan=trial    status=suspended
+  owner  tenant#13 Toko Lancar Jaya             type=retail plan=trial    status=trial
+
+MATRIKS STATUS (kolom = persona sesuai urutan di atas, lalu ADMIN):
+  welcome                    200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  302  200  
+  login                      302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  
+  register                   302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  
+  password.request           302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  
+  password.reset             302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  
+  legal.terms                200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  302  200  
+  legal.privacy              200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  302  200  
+  testimonial.submit         200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  302  200  
+  self-order                 200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  302  200  
+  verification.verify        302  302  302  429  302  429  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  
+  onboarding.create          302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  
+  ads.click                  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  
+  geo.search                 302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  
+  geo.reverse                302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  
+  billing.expired            302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  302  
+  support                    200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  302  200  
+  billing.checkout           422  403  403  422  403  422  403  422  403  422  403  422  403  422  403  422  422  422  422  302  422  
+  billing.finish             404  403  403  404  403  404  403  404  403  404  403  404  403  404  403  404  404  404  404  302  404  
+  billing.history            200  403  403  200  403  200  403  200  403  200  403  200  403  200  403  200  200  200  200  302  200  
+  billing.export             200  403  403  200  403  200  403  200  403  200  403  200  403  200  403  200  200  200  200  302  200  
+  dashboard                  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  302  200  
+  pos                        200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  302  200  
+  fnb.cashier                404  404  404  404  404  200  200  200  200  404  404  200  200  404  404  404  200  404  200  302  404  
+  pos.catalog                200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  302  200  
+  sales.detail               200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  n/a  n/a  
+  sales.receipt              200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  n/a  n/a  
+  sales.receipt.image        200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  n/a  n/a  
+  sales.invoice              200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  n/a  n/a  
+  fnb.tables                 404  404  404  404  404  200  200  200  200  404  404  200  200  404  404  404  200  404  200  302  404  
+  fnb.reservations           404  404  404  404  404  200  200  200  200  404  404  200  200  404  404  404  200  404  302  302  404  
+  fnb.orders                 404  404  404  404  404  200  200  200  200  404  404  200  200  404  404  404  200  404  200  302  404  
+  shifts                     200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  302  200  
+  products                   200  200  403  200  403  200  403  200  403  200  403  200  403  200  403  200  200  200  200  302  200  
+  products.import            200  200  403  200  403  200  403  200  403  200  403  200  403  200  403  200  200  200  200  302  200  
+  products.create            200  200  403  200  403  200  403  200  403  200  403  200  403  200  403  200  200  200  200  302  200  
+  products.edit              200  200  403  200  403  200  403  200  403  200  403  200  403  200  403  200  200  200  200  302  n/a  
+  customers                  200  200  403  200  403  200  403  200  403  200  403  200  403  200  403  200  200  200  200  302  200  
+  customers.detail           200  200  403  200  403  n/a  n/a  200  403  200  403  n/a  n/a  200  403  200  n/a  200  n/a  n/a  n/a  
+  menu.options               404  404  403  404  403  200  403  200  403  404  403  200  403  404  403  404  200  404  200  302  404  
+  fnb.ingredients            404  404  403  404  403  200  403  200  403  404  403  200  403  404  403  404  200  404  200  302  404  
+  fnb.purchases              404  404  403  404  403  200  403  200  403  404  403  200  403  404  403  404  200  404  302  302  404  
+  fnb.purchases.create       404  404  403  404  403  200  403  200  403  404  403  200  403  404  403  404  200  404  302  302  404  
+  fnb.purchases.receive      n/a  n/a  n/a  n/a  n/a  n/a  n/a  n/a  n/a  n/a  n/a  n/a  n/a  n/a  n/a  n/a  n/a  n/a  n/a  n/a  n/a  
+  fnb.storeroom              404  404  403  404  403  200  403  200  403  404  403  200  403  404  403  404  200  404  302  302  404  
+  fnb.counts                 404  404  403  404  403  200  403  200  403  404  403  200  403  404  403  404  200  404  302  302  404  
+  fnb.counts.create          404  404  403  404  403  200  403  200  403  404  403  200  403  404  403  404  200  404  302  302  404  
+  menu.channels              404  404  403  404  403  200  403  200  403  404  403  200  403  404  403  404  200  404  200  302  404  
+  fnb.tables.manage          404  404  403  404  403  200  403  200  403  404  403  200  403  404  403  404  200  404  200  302  404  
+  fnb.tables.qr              404  404  403  404  403  404  403  200  403  404  403  404  403  404  403  404  404  404  302  302  404  
+  suppliers                  200  200  403  200  403  200  403  200  403  200  403  200  403  200  403  200  200  302  302  302  200  
+  purchases                  200  200  403  200  403  404  403  404  403  200  403  404  403  200  403  200  404  302  404  302  200  
+  purchases.create           200  200  403  200  403  404  403  404  403  200  403  404  403  200  403  200  404  302  404  302  200  
+  purchases.show             200  200  403  200  403  n/a  n/a  n/a  n/a  200  403  n/a  n/a  200  403  200  n/a  302  n/a  n/a  n/a  
+  opname                     200  200  403  200  403  404  403  404  403  200  403  404  403  200  403  200  404  302  404  302  200  
+  opname.create              200  200  403  200  403  404  403  404  403  200  403  404  403  200  403  200  404  302  404  302  200  
+  opname.show                200  200  403  200  403  n/a  n/a  n/a  n/a  n/a  n/a  n/a  n/a  n/a  n/a  n/a  n/a  n/a  n/a  n/a  n/a  
+  reports                    200  200  403  200  403  200  403  200  403  200  403  200  403  200  403  200  200  200  200  302  200  
+  reports.excel              200  200  403  200  403  200  403  200  403  200  403  200  403  200  403  200  200  200  200  302  200  
+  reports.print              200  200  403  200  403  200  403  200  403  200  403  200  403  200  403  200  200  200  200  302  200  
+  more.payments              200  200  403  200  403  200  403  200  403  200  403  200  403  200  403  200  200  200  200  302  200  
+  reports.stock              200  200  403  200  403  404  403  404  403  200  403  404  403  200  403  200  404  200  404  302  200  
+  reports.activity           200  200  403  200  403  200  403  200  403  200  403  200  403  200  403  200  200  200  200  302  200  
+  more                       200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  302  200  
+  whats-new                  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  302  200  
+  guide                      200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  302  200  
+  guide.topic                200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  200  302  200  
+  more.settings              200  403  403  200  403  200  403  200  403  200  403  200  403  200  403  200  200  200  200  302  200  
+  more.receipt               200  403  403  200  403  200  403  200  403  200  403  200  403  200  403  200  200  200  200  302  200  
+  more.users                 200  403  403  200  403  200  403  200  403  200  403  200  403  200  403  200  200  200  200  302  200  
+  more.plan                  200  403  403  200  403  200  403  200  403  200  403  200  403  200  403  200  200  200  200  302  200  
+  outlets.create             200  403  403  200  403  200  403  200  403  200  403  200  403  200  403  403  403  403  403  302  403  
+  businesses.create          200  403  403  200  403  200  403  200  403  200  403  200  403  200  403  403  403  403  403  302  403  
+  reports.branches           200  403  403  200  403  200  403  200  403  200  403  200  403  200  403  200  200  200  200  302  200  
+  reports.analysis           200  403  403  200  403  200  403  200  403  200  403  200  403  200  403  200  200  302  302  302  200  
+  admin.login                -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    302
+  admin.dashboard            -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    200
+  admin.tenants              -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    200
+  admin.tenant.detail        -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    200
+  admin.landing              -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    200
+  admin.faqs                 -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    200
+  admin.testimonials         -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    200
+  admin.activity             -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    200
+  admin.owners               -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    200
+  admin.owner.detail         -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    200
+  admin.plans                -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    200
+  admin.ads                  -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    200
+  admin.vouchers             -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    200
+  admin.support              -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    -    200
+
+ERROR 5xx: 0

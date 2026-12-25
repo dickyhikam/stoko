@@ -78,7 +78,7 @@ class CustomerDebtTest extends TestCase
         $this->assertSame(10000, $customer->fresh()->debt_balance);
     }
 
-    public function test_pos_bayar_sebagian_otomatis_jadi_hutang_jika_ada_pelanggan(): void
+    public function test_pos_bayar_sebagian_jadi_hutang_kalau_bayar_nanti_dinyalakan(): void
     {
         [$user, $tenant] = $this->makeProOwner();
         $customer = Customer::create(['name' => 'Pak Budi']);
@@ -89,6 +89,7 @@ class CustomerDebtTest extends TestCase
             ->call('addToCart', $product->id)
             ->call('selectCustomer', $customer->id)
             ->set('paid', 3000)
+            ->set('payAsDebt', true)
             ->call('save');
 
         $sale = Sale::first();

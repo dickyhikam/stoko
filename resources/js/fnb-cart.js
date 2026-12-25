@@ -3,6 +3,8 @@
 // saat transaksi disimpan (POST /kasir/sync), dan di sana harga dihitung ulang.
 // Kalau tidak terkirim (offline), transaksi disimpan di HP lewat offline-queue.js.
 
+import { customerPicker } from './customer-picker'
+import { quickCash, cashLabel } from './quick-cash'
 import { offlineScope, newUuid, sendSales, SendError } from './offline-queue'
 
 const rupiah = (n) => 'Rp ' + new Intl.NumberFormat('id-ID').format(Math.max(0, Math.round(n || 0)))
@@ -29,17 +31,14 @@ const initials = (name) => {
     return (letters || name.trim().slice(0, 2)).toUpperCase()
 }
 
+let lineSeq = 0   // kunci baris keranjang
+
 export function fnbCart(menu, opts = {}) {
     return {
         menu,
-        qrisUrl: opts.qrisUrl ?? null,
         loyalty: opts.loyalty ?? null,   // { point_value, min_redeem } kalau poin member aktif
-        member: null,                    // { id, name, phone, points }
+        ...customerPicker(),             // member: { id, name, phone, points, debt }
         usePoints: false,
-        memberOpen: false,
-        memberQuery: '',
-        memberResults: [],
-        memberHint: '',
         activeCat: menu.categories[0]?.id ?? null,
         search: '',
         lines: [],
@@ -59,13 +58,18 @@ export function fnbCart(menu, opts = {}) {
         sheet: null,      // { product, picked: {groupId: [modifierId]}, qty, note, groupNo }
         cartOpen: false,  // panel cart di HP
         cashOpen: false,
-        qrisOpen: false,  // tampilkan QRIS ke pembeli, kasir konfirmasi setelah dibayar
+        confirmMethod: null,   // qris | transfer | kartu: tunjukkan tujuan bayar, kasir konfirmasi setelah uang masuk
+        methodLabels: opts.methodLabels ?? {},
+        debtOpen: false,
+        debtInput: '',    // uang muka hutang
         cashInput: '',
         saving: false,
         error: '',
         success: null,
 
         rupiah,
+        quickCash,
+        cashLabel,
         tone,
         initials,
 
@@ -80,6 +84,18 @@ export function fnbCart(menu, opts = {}) {
             const q = this.search.trim().toLowerCase()
             if (q !== '') return this.menu.products.filter((p) => p.name.toLowerCase().includes(q))
             return this.menu.products.filter((p) => this.activeCat === null || p.category_id === this.activeCat)
+        },
+        // Mangkuk untuk menu ini: yang sedang aktif kalau kategorinya prasmanan (juga saat ditemukan lewat pencarian), selain itu null
+        bowlFor(p) {
+            return this.menu.categories.find((c) => c.id === p.category_id)?.mode === 'prasmanan' ? this.bowl : null
+        },
+        get bowlHint() {
+            return this.search.trim() !== '' && this.products.some((p) => this.bowlFor(p)) ? 'Isian prasmanan masuk ke Mangkuk ' + this.bowl : ''
+        },
+        // "Pilih Level & Kuah": nama grup pilihannya sendiri
+        pickLabel(p) {
+            const names = p.groups.map((g) => g.name)
+            return 'Pilih ' + (names.length > 2 ? names.slice(0, 2).join(', ') + ', dll.' : names.join(' & '))
         },
         // Di kategori prasmanan: menu dengan pilihan (level/kuah) = racikan dasar, sisanya topping
         get baseProducts() {
@@ -107,6 +123,12 @@ export function fnbCart(menu, opts = {}) {
         // Ganti ke/dari ojol: harga item yang sudah di cart ikut dihitung ulang
         setChannel(code) {
             this.channel = code
+            // Pelanggan & poin tidak berlaku untuk ojol dan bloknya disembunyikan: lepas, jangan ikut terbawa diam-diam
+            if (code && this.member) {
+                this.$store.toast.push(this.member.name + ' dilepas dari pesanan ini. Pesanan ojol tidak memakai pelanggan.', 'info')
+                this.member = null
+                this.usePoints = false
+            }
             if (code) this.tableId = 0
             this.lines.forEach((l) => {
                 const p = this.menu.products.find((x) => x.id === l.product_id)
@@ -117,13 +139,13 @@ export function fnbCart(menu, opts = {}) {
         // ---------- tambah ke cart ----------
         tap(p) {
             if (p.groups.length > 0) return this.openSheet(p)
-            this.addLine(p, {}, 1, '', this.isPrasmanan ? this.bowl : null)
+            this.addLine(p, {}, 1, '', this.bowlFor(p))
         },
 
         openSheet(p) {
             const picked = {}
             p.groups.forEach((g) => (picked[g.id] = []))
-            this.sheet = { product: p, picked, qty: 1, note: '', groupNo: this.isPrasmanan ? this.bowl : null }
+            this.sheet = { product: p, picked, qty: 1, note: '', groupNo: this.bowlFor(p) }
         },
 
         togglePick(g, m) {
@@ -163,14 +185,15 @@ export function fnbCart(menu, opts = {}) {
         },
 
         addLine(p, modifiers, qty, note, groupNo) {
-            const modIds = Object.keys(modifiers).sort().join(',')
-            const key = [p.id, modIds, note, groupNo ?? ''].join('|')
-            const existing = this.lines.find((l) => l.key === key)
+            // Catatan bisa diketik belakangan di keranjang, jadi yang dibandingkan catatan baris saat ini
+            const modIds = (m) => Object.keys(m).sort().join(',')
+            const existing = this.lines.find((l) => l.product_id === p.id && modIds(l.modifiers) === modIds(modifiers)
+                && (l.note ?? '').trim() === note && (l.group_no ?? null) === (groupNo ?? null))
             if (existing) return (existing.qty += qty)
 
             const mods = this.pickedModifiers(p, Object.fromEntries(p.groups.map((g) => [g.id, Object.keys(modifiers).map(Number)])))
             this.lines.push({
-                key,
+                key: ++lineSeq,
                 product_id: p.id,
                 name: p.name,
                 image: p.image,
@@ -184,9 +207,9 @@ export function fnbCart(menu, opts = {}) {
         },
 
         qtyOf(p) {
-            const groupNo = this.isPrasmanan ? this.bowl : null
+            const bowl = this.bowlFor(p)   // prasmanan: hanya isi mangkuk yang aktif
             return this.lines
-                .filter((l) => l.product_id === p.id && (!this.isPrasmanan || l.group_no === groupNo))
+                .filter((l) => l.product_id === p.id && (!bowl || l.group_no === bowl))
                 .reduce((s, l) => s + l.qty, 0)
         },
 
@@ -229,7 +252,15 @@ export function fnbCart(menu, opts = {}) {
         get redeemPoints() {
             if (!this.usePoints || !this.member || !this.loyalty || this.channel) return 0
             if (this.member.points < this.loyalty.min_redeem) return 0
-            return Math.min(this.member.points, Math.floor(this.subtotal / this.loyalty.point_value))
+            const points = Math.min(this.member.points, Math.floor(this.subtotal / this.loyalty.point_value))
+            return points < this.loyalty.min_redeem ? 0 : points   // belanjanya terlalu kecil untuk minimal tukar
+        },
+        get redeemHint() {
+            const l = this.loyalty
+            if (!l || !this.member) return ''
+            if (this.member.points < l.min_redeem) return 'Minimal ' + l.min_redeem + ' poin untuk ditukar'
+            if (this.usePoints && !this.pointsDiscount) return 'Belanja minimal ' + this.rupiah(l.min_redeem * l.point_value) + ' untuk menukar poin'
+            return 'Pakai poin' + (this.pointsDiscount ? ' · potong ' + this.rupiah(this.pointsDiscount) : '')
         },
         get pointsDiscount() {
             return this.redeemPoints * (this.loyalty?.point_value ?? 0)
@@ -239,6 +270,9 @@ export function fnbCart(menu, opts = {}) {
         },
         get cashValue() {
             return parseInt(String(this.cashInput).replace(/\D/g, ''), 10) || 0
+        },
+        get debtPaid() {
+            return parseInt(String(this.debtInput).replace(/\D/g, ''), 10) || 0
         },
 
         clear() {
@@ -253,29 +287,11 @@ export function fnbCart(menu, opts = {}) {
             this.orderNote = ''
             this.tableId = 0
             this.cashInput = ''
+            this.debtInput = ''
             // Pesanan berikutnya kembali harga biasa, supaya pembeli langsung tidak kena harga ojol
             this.setChannel(null)
             this.member = null
             this.usePoints = false
-        },
-
-        // ---------- member (satu request cari; tap di cart tetap tanpa server) ----------
-        async searchMembers() {
-            const q = this.memberQuery.trim()
-            this.memberHint = ''
-            if (q.length < 2) return (this.memberResults = [])
-            if (!navigator.onLine) {
-                this.memberResults = []
-                this.memberHint = 'Cari member butuh internet'
-                return
-            }
-            this.memberResults = await this.$wire.searchMembers(q)
-        },
-        pickMember(m) {
-            this.member = m
-            this.memberOpen = false
-            this.memberQuery = ''
-            this.memberResults = []
         },
 
         // Pesanan ojol diantar kurir aplikasi, makan di sini tidak dikirim: jadwal kirim tidak berlaku
@@ -300,18 +316,34 @@ export function fnbCart(menu, opts = {}) {
                 this.error = 'Pilih meja atau isi nama dulu'
                 return
             }
+            // Poin baru bisa ditukar saat dibayar: totalnya ditunjukkan dulu, jangan sampai pembeli terlanjur diberi tahu harga yang salah
+            if (this.redeemPoints) {
+                this.usePoints = false
+                this.error = 'Poin hanya bisa ditukar kalau dibayar sekarang, jadi "Pakai poin" dimatikan. Totalnya ' + this.rupiah(this.total) + '. Ketuk lagi untuk menyimpan.'
+                return
+            }
             this.pay('tunai', 0, true)
+        },
+
+        // Sisanya jadi hutang pelanggan yang dipilih; uang mukanya tunai
+        payDebt() {
+            if (!this.member) {
+                this.error = 'Pilih pelanggan dulu'
+                return
+            }
+            this.pay('tunai', this.debtPaid, false, true)
         },
 
         // ---------- simpan (satu-satunya request ke server) ----------
         // Tidak terkirim (offline, sinyal lemah, sesi habis): disimpan di HP, dikirim otomatis nanti.
         // Ditolak server (stok habis, pilihan wajib kosong, ...): pesan ditampilkan, cart tetap.
-        async pay(method, paid, later = false) {
+        async pay(method, paid, later = false, debt = false) {
             if (!this.lines.length || this.saving) return
             if (this.isDelivery && (!this.deliveryDate || !this.deliveryTime)) {
                 this.error = 'Isi tanggal dan jam kirim dulu'
                 this.cashOpen = false
-                this.qrisOpen = false
+                this.confirmMethod = null
+                this.debtOpen = false
                 this.cartOpen = true
                 return
             }
@@ -331,6 +363,7 @@ export function fnbCart(menu, opts = {}) {
                 label: this.customerLabel.trim() || null,
                 table_id: Number(this.tableId) || null,
                 later,
+                debt,
                 channel: this.channel,
                 customer_id: this.member?.id ?? null,
                 redeem_points: this.redeemPoints,
@@ -343,6 +376,7 @@ export function fnbCart(menu, opts = {}) {
                     items: this.itemCount,
                     label: this.customerLabel.trim() || null,
                     channel: this.activeChannel?.name ?? null,
+                    debt: debt ? Math.max(0, this.total - paid) : 0,
                 },
             }
 
@@ -380,7 +414,8 @@ export function fnbCart(menu, opts = {}) {
                 invoice: 'Belum terkirim',
                 total: d.total,
                 change: entry.later || entry.channel ? 0 : Math.max(0, entry.paid - d.total),
-                method: entry.method,
+                method: d.debt ? 'hutang' : entry.method,
+                debt: d.debt,
                 open: entry.later,
                 points: 0,
                 channel: d.channel,
@@ -390,7 +425,8 @@ export function fnbCart(menu, opts = {}) {
         done(sale) {
             this.success = sale
             this.cashOpen = false
-            this.qrisOpen = false
+            this.confirmMethod = null
+            this.debtOpen = false
             this.cartOpen = false
             this.clear()
         },
@@ -405,13 +441,50 @@ export function selfOrderCart(menu, opts = {}) {
     return Object.defineProperties(cart, Object.getOwnPropertyDescriptors({
         customerName: '',
         confirmOpen: false,
+        orderUuid: null,   // ID pesanan ini; tetap sama saat dikirim ulang karena jawaban server tidak sampai
+        hasOrders: opts.hasOrders ?? false,   // sudah pernah memesan di meja ini: tombol "Pesanan saya" tampil
+
+        // Keranjang disimpan di tab ini: tidak hilang saat halaman dimuat ulang (tidak sengaja, atau karena terlalu lama terbuka)
+        init() {
+            this.recall()
+            ;['lines', 'bowlCount', 'customerName', 'orderUuid'].forEach((key) => this.$watch(key, () => this.keep()))
+        },
+        keep() {
+            try {
+                if (!this.lines.length) return sessionStorage.removeItem(opts.key)
+                sessionStorage.setItem(opts.key, JSON.stringify({
+                    at: Date.now(), items: this.payload(), bowl: this.bowl, bowlCount: this.bowlCount, name: this.customerName, uuid: this.orderUuid,
+                }))
+            } catch (e) { /* mode privat: keranjang cukup di layar */ }
+        },
+        recall() {
+            let saved = null
+            try { saved = JSON.parse(sessionStorage.getItem(opts.key)) } catch (e) { /* rusak atau mode privat */ }
+            if (!saved?.items?.length || Date.now() - saved.at > 24 * 3600 * 1000) return
+            // Menu bisa berubah selama halaman terbuka: yang sudah tidak ada atau habis dilewati, harganya memakai yang sekarang
+            const items = saved.items.filter((i) => {
+                const p = this.menu.products.find((x) => x.id === i.product_id && !x.out)
+                const options = p?.groups.flatMap((g) => g.options.map((o) => o.id)) ?? []
+                return p && Object.keys(i.modifiers ?? {}).every((id) => options.includes(Number(id)))
+            })
+            items.forEach((i) => this.addLine(this.menu.products.find((x) => x.id === i.product_id), i.modifiers ?? {}, i.qty, i.note ?? '', i.group_no))
+            this.bowlCount = Math.max(1, saved.bowlCount || 1)
+            this.bowl = Math.min(this.bowlCount, saved.bowl || 1)
+            this.customerName = saved.name ?? ''
+            // Isinya masih sama: ID-nya juga, supaya pesanan yang sebenarnya sudah masuk tidak tersimpan dua kali
+            if (items.length === saved.items.length) this.orderUuid = saved.uuid ?? null
+            else this.error = 'Sebagian menu sudah tidak tersedia. Cek lagi pesanannya.'
+        },
 
         async submit() {
             if (!this.lines.length || this.saving) return
             this.saving = true
             this.error = ''
             try {
-                const res = await this.$wire.placeOrder(this.payload(), this.customerName.trim() || null)
+                this.orderUuid ??= newUuid()
+                const res = await this.$wire.placeOrder(this.payload(), this.customerName.trim() || null, this.orderUuid)
+                if (res?.ok || res?.renew) this.orderUuid = null
+                if (res?.ok || res?.sent) this.hasOrders = true
                 if (!res?.ok) {
                     this.error = res?.message || 'Pesanan gagal dikirim'
                     return
@@ -421,7 +494,7 @@ export function selfOrderCart(menu, opts = {}) {
                 this.cartOpen = false
                 document.getElementById('pesanan-saya')?.scrollIntoView({ behavior: 'smooth' })
             } catch (e) {
-                this.error = 'Koneksi bermasalah. Coba lagi.'
+                this.error = 'Koneksi bermasalah. Tekan kirim lagi, pesanan tidak akan masuk dua kali.'
             } finally {
                 this.saving = false
             }

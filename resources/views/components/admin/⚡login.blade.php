@@ -1,5 +1,7 @@
 <?php
 
+use App\Models\Admin;
+use App\Models\AdminActivityLog;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
@@ -27,15 +29,20 @@ class extends Component
 
         $key = 'admin-login|'.Str::lower($this->email).'|'.request()->ip();
 
-        if (RateLimiter::tooManyAttempts($key, 5)) {
-            $seconds = RateLimiter::availableIn($key);
+        // Batas kedua per alamat IP: menebak dengan banyak email berbeda dari satu tempat juga berhenti
+        $ipKey = 'admin-login-ip|'.request()->ip();
+
+        if (RateLimiter::tooManyAttempts($key, 5) || RateLimiter::tooManyAttempts($ipKey, 20)) {
+            $seconds = max(RateLimiter::availableIn($key), RateLimiter::availableIn($ipKey));
             $this->addError('email', "Terlalu banyak percobaan masuk. Coba lagi dalam {$seconds} detik.");
             return;
         }
 
-        // Tanpa "ingat saya": session admin selalu berakhir saat browser ditutup
+        // Tanpa "ingat saya": sesi berakhir setelah SESSION_LIFETIME menit tidak dipakai (bawaan 8 jam), bukan saat browser ditutup
         if (! Auth::guard('admin')->attempt($data)) {
             RateLimiter::hit($key, 300);
+            RateLimiter::hit($ipKey, 300);
+            AdminActivityLog::record('admin.login_failed', $this->email);
             $this->addError('email', 'Email atau kata sandi salah.');
             return;
         }
@@ -45,6 +52,9 @@ class extends Component
         if (request()->hasSession()) {
             request()->session()->regenerate();
         }
+        // Sesi ini berakhir begitu kata sandinya diganti (lihat EnsureSuperAdmin)
+        session([Admin::SESSION_KEY => Auth::guard('admin')->user()->sessionStamp()]);
+        AdminActivityLog::record('admin.login', $this->email);
 
         // Tanpa navigate: panel bisa di subdomain lain (ADMIN_DOMAIN)
         return $this->redirectRoute('admin.dashboard');
@@ -56,7 +66,7 @@ class extends Component
     <x-slot:topAction><span></span></x-slot:topAction>
 
     <div class="auth-anim auth-anim-1">
-        <span class="inline-flex items-center gap-2 text-[12px] font-semibold text-forest-800 bg-zest-soft border border-zest px-3 py-1 rounded-full">
+        <span class="inline-flex items-center gap-2 text-[12px] font-semibold text-forest-800 bg-zest-soft border border-zest px-3 py-1 rounded-lg">
             <span class="w-1.5 h-1.5 rounded-full bg-forest-700"></span>
             Super Admin Tosellba
         </span>
@@ -85,7 +95,7 @@ class extends Component
         </label>
 
         <button type="submit"
-                class="auth-anim auth-anim-4 group tap relative w-full h-[52px] rounded-full bg-forest-900 hover:bg-forest-800 text-white font-semibold text-[15px] shadow-xl shadow-forest-900/15 transition disabled:opacity-70"
+                class="auth-anim auth-anim-4 group tap relative w-full h-[52px] rounded-lg bg-forest-900 hover:bg-forest-800 text-white font-semibold text-[15px] shadow-xl transition disabled:opacity-70"
                 wire:loading.attr="disabled" wire:target="submit">
             {{-- Satu pembungkus: wire:loading menimpa display elemen yang ditandai, jadi jangan taruh di elemen flex --}}
             <span wire:loading.remove wire:target="submit">
@@ -109,7 +119,7 @@ class extends Component
 
     <x-slot:aside>
         <div class="auth-anim auth-anim-2">
-            <span class="inline-flex items-center gap-2 text-[12px] font-medium text-zest bg-zest/10 border border-zest/25 px-3.5 py-1.5 rounded-full">
+            <span class="inline-flex items-center gap-2 text-[12px] font-medium text-zest bg-zest/10 border border-zest/25 px-3.5 py-1.5 rounded-lg">
                 <x-icon name="lock" class="w-3.5 h-3.5" stroke="2.2" />
                 Panel internal
             </span>

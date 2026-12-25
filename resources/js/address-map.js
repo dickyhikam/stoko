@@ -1,12 +1,11 @@
 // Peta alamat gratis: Leaflet + OpenStreetMap. Cari & alamat-dari-titik lewat server
 // (/alamat/cari, /alamat/titik) supaya sesuai aturan Nominatim (identitas + cache + throttle).
-// Leaflet dimuat hanya saat peta pertama kali tampil, dengan SRI supaya file CDN tidak bisa ditukar.
+// Leaflet 1.9.4 disimpan di aplikasi sendiri (public/vendor/leaflet) dan dimuat hanya saat peta pertama
+// kali tampil. Yang masih dari luar hanya gambar petanya (tile OpenStreetMap), karena memang layanan luar.
 
 const LEAFLET = {
-    css: 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
-    cssSri: 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=',
-    js: 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
-    jsSri: 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=',
+    css: '/vendor/leaflet/leaflet.css',
+    js: '/vendor/leaflet/leaflet.js',
 };
 const INDONESIA = { lat: -2.5, lng: 118, zoom: 5 };
 
@@ -17,11 +16,11 @@ function loadLeaflet() {
 
     leafletPromise = new Promise((resolve, reject) => {
         const css = document.createElement('link');
-        Object.assign(css, { rel: 'stylesheet', href: LEAFLET.css, integrity: LEAFLET.cssSri, crossOrigin: '' });
+        Object.assign(css, { rel: 'stylesheet', href: LEAFLET.css });
         document.head.appendChild(css);
 
         const js = document.createElement('script');
-        Object.assign(js, { src: LEAFLET.js, integrity: LEAFLET.jsSri, crossOrigin: '' });
+        Object.assign(js, { src: LEAFLET.js });
         js.onload = () => resolve(window.L);
         js.onerror = () => { leafletPromise = null; reject(new Error('Peta gagal dimuat')); };
         document.head.appendChild(js);

@@ -6,7 +6,7 @@ use App\Models\BusinessCost;
 use App\Models\Customer;
 use App\Models\CustomerPayment;
 use App\Models\Ingredient;
-use App\Models\IngredientCountItem;
+use App\Models\IngredientCount;
 use App\Models\IngredientMovement;
 use App\Models\IngredientPurchase;
 use App\Models\Product;
@@ -45,8 +45,10 @@ final class BusinessAnalysis
     /** Menu & jam ramai bulan berjalan dilihat dari 30 hari terakhir, supaya awal bulan tidak kosong. */
     public const WINDOW = 30;
 
-    /** Penjualan sebelum jam 5 pagi dianggap lanjutan buka semalam. */
+    /** Penjualan sebelum jam 5 pagi dianggap lanjutan buka semalam, asal semalam memang masih jualan (jam 18 ke atas). */
     public const NIGHT_ENDS = 5;
+
+    public const EVENING = 18;
 
     /**
      * Modal satu satuan: harga modal saat terjual. Dua pengecualian memakai harga modal sekarang:
@@ -112,13 +114,13 @@ final class BusinessAnalysis
         return SaleItem::query()->join('sales', 'sales.id', '=', 'sale_items.sale_id')
             ->leftJoin('products', 'products.id', '=', 'sale_items.product_id')
             ->where('sales.tenant_id', TenantContext::id())->where('sales.status', Sale::STATUS_COMPLETED)
-            ->whereBetween('sales.created_at', [$from->copy()->startOfDay(), $to->copy()->endOfDay()])->toBase();
+            ->whereBetween('sales.paid_at', [$from->copy()->startOfDay(), $to->copy()->endOfDay()])->toBase();
     }
 
     /** Baca penjualan & modal per hari sejak penjualan pertama. */
     private function load(): bool
     {
-        $first = Sale::completed()->min('created_at');
+        $first = Sale::completed()->min('paid_at');
         if (! $first) {
             return false;
         }
@@ -129,22 +131,24 @@ final class BusinessAnalysis
             [$this->first, $this->clipped] = [$limit->copy()->startOfDay(), true];
         }
         // Hari ini baru dihitung setelah ada penjualannya: pagi sebelum buka tidak dianggap hari tanpa pembeli
-        $this->last = Sale::completed()->where('created_at', '>=', today())->exists() ? today() : today()->subDay();
+        $this->last = Sale::completed()->where('paid_at', '>=', today())->exists() ? today() : today()->subDay();
         $range = [$this->first, $this->last->copy()->endOfDay()];
 
         $this->costLists = BusinessCost::all()->keyBy('month');
         $this->channels = BusinessType::allows('channel_prices', $this->tenant) ? SalesChannel::all()->keyBy('code') : collect();
         $bag = $this->bagCost();
 
-        foreach (Sale::completed()->whereBetween('created_at', $range)
-            ->selectRaw("SUBSTR(created_at, 1, 10) as d, channel, COUNT(*) as trx, MAX(SUBSTR(created_at, 12, 2)) as hour, SUM(total_amount) as total, SUM(discount_amount) as discount, SUM(CASE WHEN order_type = 'takeaway' THEN 1 ELSE 0 END) as bags")
+        $latest = [];   // jam penjualan terakhir tiap tanggal
+        foreach (Sale::completed()->paidBetween(...$range)
+            ->selectRaw("SUBSTR(paid_at, 1, 10) as d, channel, COUNT(*) as trx, MAX(SUBSTR(paid_at, 12, 2)) as hour, SUM(total_amount) as total, SUM(discount_amount) as discount, SUM(CASE WHEN order_type = 'takeaway' THEN 1 ELSE 0 END) as bags")
             ->groupBy('d', 'channel')->orderBy('d')->toBase()->get() as $r) {
             $m = substr($r->d, 0, 7);
             $day = $this->days[$m][$r->d] ?? ['open' => 0, 'sales' => 0, 'discount' => 0, 'trx' => 0, 'fee' => 0.0, 'hpp' => 0.0, 'items' => 0, 'known' => 0];
             $fee = $r->channel ? (int) $r->total * ($this->channels[$r->channel]->commission_percent ?? 20) / 100 : 0;
-            // Warung malam: pembeli lewat tengah malam masih bagian dari buka kemarin, bukan hari buka baru
+            $latest[$r->d] = max($latest[$r->d] ?? 0, (int) $r->hour);
+            // Warung malam: pembeli lewat tengah malam masih bagian dari buka kemarin, bukan hari buka baru. Lapak subuh tetap hari baru.
             $before = Carbon::parse($r->d)->subDay()->toDateString();
-            $tail = (int) $r->hour < self::NIGHT_ENDS && isset($this->days[substr($before, 0, 7)][$before]);
+            $tail = (int) $r->hour < self::NIGHT_ENDS && ($latest[$before] ?? 0) >= self::EVENING;
             $day['open'] = max($day['open'], $tail ? 0 : 1);
             $day['sales'] += (int) $r->total;
             $day['discount'] += (int) $r->discount;
@@ -161,7 +165,7 @@ final class BusinessAnalysis
             return false;   // semua penjualannya lebih lama dari batas riwayat paket
         }
         foreach (self::sold($this->first, $this->last)
-            ->selectRaw('SUBSTR(sales.created_at, 1, 10) as d, SUM(sale_items.quantity * '.self::COST.') as hpp, SUM(sale_items.subtotal) as items, SUM(CASE WHEN '.self::KNOWN.' THEN sale_items.subtotal ELSE 0 END) as known')
+            ->selectRaw('SUBSTR(sales.paid_at, 1, 10) as d, SUM(sale_items.quantity * '.self::COST.') as hpp, SUM(sale_items.subtotal) as items, SUM(CASE WHEN '.self::KNOWN.' THEN sale_items.subtotal ELSE 0 END) as known')
             ->groupBy('d')->get() as $r) {
             $day = &$this->days[substr($r->d, 0, 7)][$r->d];
             $day = ['hpp' => $day['hpp'] + (int) $r->hpp, 'items' => (int) $r->items, 'known' => (int) $r->known] + $day;
@@ -189,13 +193,7 @@ final class BusinessAnalysis
      */
     private function lostIngredients(array $range): array
     {
-        $net = [];
-        foreach (IngredientCountItem::query()->join('fnb_ingredient_counts', 'fnb_ingredient_counts.id', '=', 'fnb_ingredient_count_items.count_id')
-            ->where('fnb_ingredient_counts.tenant_id', $this->tenant->id)->whereBetween('fnb_ingredient_counts.created_at', $range)
-            ->selectRaw('SUBSTR(fnb_ingredient_counts.created_at, 1, 7) as m, ingredient_id, SUM((counted - expected) * unit_cost) as v')
-            ->groupBy('m', 'ingredient_id')->toBase()->get() as $r) {
-            $net[$r->m][$r->ingredient_id] = (float) $r->v;
-        }
+        $net = IngredientCount::netByMonth($this->tenant->id, $range);
         $recounts = IngredientMovement::where('type', 'adjust')->where('note', RecipeService::RECOUNT)->whereBetween('created_at', $range)
             ->selectRaw('SUBSTR(created_at, 1, 7) as m, ingredient_id, SUM(quantity) as q')->groupBy('m', 'ingredient_id')->toBase()->get();
         $costs = $recounts->isEmpty() ? collect() : Ingredient::whereIn('id', $recounts->pluck('ingredient_id'))->get()->keyBy('id')->map->unitCost();
@@ -206,12 +204,12 @@ final class BusinessAnalysis
             return [];
         }
         // Ada menu yang modalnya diketik sendiri: bahan yang tidak ada di resep mana pun sudah termasuk di situ, jangan dihitung dua kali
-        if (Product::active()->where('purchase_price', '>', 0)->whereDoesntHave('recipeItems', fn ($q) => $q->where('takeaway_only', false))->exists()) {
+        if (Product::active()->where('purchase_price', '>', 0)->whereDoesntHave('recipeItems', fn ($q) => $q->food())->exists()) {
             $inRecipes = RecipeItem::whereIn('product_id', Product::select('id'))->distinct()->pluck('ingredient_id')->flip()->all() + RecipeService::orderPackaging($this->tenant);
             $net = array_map(fn ($rows) => array_intersect_key($rows, $inRecipes), $net);
         }
 
-        return array_map(fn ($rows) => (int) round(-array_sum(array_filter($rows, fn ($v) => $v < 0))), $net);
+        return array_map(IngredientCount::shortage(...), $net);
     }
 
     /**
@@ -447,8 +445,8 @@ final class BusinessAnalysis
             return null;
         }
         // Sisa hutang di nota berkurang tiap dicicil, jadi hutang barunya = sisa sekarang + cicilan untuk nota itu
-        $credit = (int) Sale::completed()->whereBetween('created_at', $range)->sum('debt_amount')
-            + (int) CustomerPayment::whereHas('sale', fn ($q) => $q->completed()->whereBetween('created_at', $range))->sum('amount');
+        $credit = (int) Sale::completed()->paidBetween(...$range)->sum('debt_amount')
+            + (int) CustomerPayment::whereHas('sale', fn ($q) => $q->completed()->paidBetween(...$range))->sum('amount');
         $debt = $credit - (int) CustomerPayment::whereBetween('created_at', $range)->sum('amount');
         $stock = $bought - $s['hpp'] - $s['shrink'];
 
@@ -478,7 +476,7 @@ final class BusinessAnalysis
             // Harga dasar Rp 0 = harganya memang di pilihan ukuran, dan modalnya sudah dihitung
             ->whereRaw('NOT (COALESCE(products.selling_price, 0) = 0 AND COALESCE(products.purchase_price, 0) > 0)')
             ->where('sales.tenant_id', $this->tenant->id)->where('sales.status', Sale::STATUS_COMPLETED)
-            ->whereBetween('sales.created_at', [$s['from'], $s['to']->copy()->endOfDay()])
+            ->whereBetween('sales.paid_at', [$s['from'], $s['to']->copy()->endOfDay()])
             ->selectRaw('SUM(sale_item_modifiers.price * sale_item_modifiers.quantity * sale_items.quantity) as v')->toBase()->value('v');
     }
 

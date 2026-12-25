@@ -13,12 +13,13 @@ use App\Models\StockMovement;
  * (layar admin, kasir, sinkron offline) tanpa harus ingat memanggil logger di tiap tempat.
  *
  * Sengaja TIDAK dicatat: stok berkurang/kembali karena penjualan & void (sudah ada di riwayat stok,
- * dan akan membanjiri catatan), serta harga modal yang dihitung ulang otomatis dari resep.
+ * dan akan membanjiri catatan), serta harga modal yang dihitung ulang
+ * otomatis dari resep (RecipeService::syncCost menyimpannya tanpa event).
  */
 class ActivityObserver
 {
     /** Kolom menu/barang yang perubahannya dicatat. */
-    private const PRODUCT_FIELDS = ['name', 'selling_price', 'is_active'];
+    private const PRODUCT_FIELDS = ['name', 'selling_price', 'purchase_price', 'is_active'];
 
     public function productUpdated(Product $product): void
     {
@@ -53,14 +54,16 @@ class ActivityObserver
 
     public function stockMovementCreated(StockMovement $m): void
     {
-        // Gerakan karena penjualan/void dibuat SaleService dengan catatan ini
-        if (preg_match('/^(Penjualan|Void) /', (string) $m->note)) {
+        // Gerakan karena penjualan/void dibuat SaleService: selalu menunjuk transaksinya. Catatan yang diketik
+        // sendiri ("Penjualan grosir ke Bu Ani") tidak punya rujukan, jadi tetap dicatat.
+        if ($m->reference_id && preg_match('/^(Penjualan|Void) /', (string) $m->note)) {
             return;
         }
         $product = $m->product;
         if ($product) {
             ActivityLog::record('stock.changed', $product, $product->name,
-                ['type' => $m->type, 'quantity' => (int) $m->quantity, 'unit' => $product->unit], $m->note, $m->user_id);
+                ['type' => $m->type, 'quantity' => (int) $m->quantity, 'unit' => $product->unit]
+                    + ($m->stock_after === null ? [] : ['stock_after' => (int) $m->stock_after]), $m->note, $m->user_id);
         }
     }
 
@@ -72,14 +75,15 @@ class ActivityObserver
         $ingredient = $m->ingredient;
         if ($ingredient) {
             ActivityLog::record('stock.changed', $ingredient, $ingredient->name,
-                ['type' => $m->type, 'quantity' => (int) $m->quantity, 'unit' => $ingredient->unit], $m->note, $m->user_id);
+                ['type' => $m->type, 'quantity' => (int) $m->quantity, 'unit' => $ingredient->unit],
+                $m->location === 'storeroom' ? trim($m->note.' (gudang)') : $m->note, $m->user_id);
         }
     }
 
     private function cast(string $field, mixed $value): mixed
     {
         return match ($field) {
-            'selling_price' => (int) $value,
+            'selling_price', 'purchase_price' => (int) $value,
             'is_active' => $value === null ? true : (bool) $value,   // belum diisi = default kolom (aktif)
             default => $value,
         };

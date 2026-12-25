@@ -18,6 +18,7 @@ class StockOpname extends Model
 
     protected $casts = [
         'posted_at' => 'datetime',
+        'canceled_at' => 'datetime',
     ];
 
     public function items(): HasMany

@@ -24,8 +24,9 @@
                              {{ $done ? 'w-full step-fill ease-linear' : ($active ? 'w-1/2 step-fill ease-out delay-[180ms]' : 'w-0') }}"
                       style="--d: {{ 200 + $i * 360 }}ms; --dur: {{ $active ? 180 : 360 }}ms; --ease: {{ $active ? 'cubic-bezier(0.22, 1, 0.36, 1)' : 'linear' }}"></span>
             </div>
-            <div class="mt-2 flex items-center gap-1 text-[12px] truncate transition-colors duration-300
-                        {{ $active ? 'font-semibold text-forest-900' : ($done ? 'text-forest-900/55' : 'text-forest-900/35') }}">
+            <div class="mt-2 flex items-center gap-1 text-[12px] transition-colors duration-300
+                        {{ $active ? 'font-semibold text-forest-900 whitespace-nowrap sm:truncate' : 'max-sm:invisible truncate' }}
+                        {{ $active ? '' : ($done ? 'text-forest-900/55' : 'text-forest-900/35') }}">
                 @if($done)
                     <svg class="w-3.5 h-3.5 shrink-0 text-forest-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l4 4L19 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 @else

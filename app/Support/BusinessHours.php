@@ -23,14 +23,15 @@ final class BusinessHours
     {
         // Hari ini belum selesai: kalau ikut, pagi hari terlihat lebih ramai dan hari ini terlihat sepi
         $to = $to->isToday() ? $to->copy()->subDay() : $to;
+        // Jam pesan, bukan jam bayar: yang dicari kapan pembelinya datang
         $rows = Sale::completed()->whereBetween('created_at', [$from->copy()->startOfDay(), $to->copy()->endOfDay()])
             ->selectRaw('SUBSTR(created_at, 1, 10) as d, SUBSTR(created_at, 12, 2) as h, COUNT(*) as trx, SUM(total_amount) as total')
             ->groupBy('d', 'h')->toBase()->get();
         // Warung malam: pembeli lewat tengah malam dihitung ke hari kemarin, supaya hari libur tidak terlihat buka
-        $dates = $rows->pluck('d')->flip();
-        $rows->each(function ($r) use ($dates) {
+        $latest = $rows->groupBy('d')->map(fn ($g) => (int) $g->max('h'));
+        $rows->each(function ($r) use ($latest) {
             $before = Carbon::parse($r->d)->subDay()->toDateString();
-            if ((int) $r->h < BusinessAnalysis::NIGHT_ENDS && isset($dates[$before])) {
+            if ((int) $r->h < BusinessAnalysis::NIGHT_ENDS && ($latest[$before] ?? 0) >= BusinessAnalysis::EVENING) {
                 $r->d = $before;
             }
         });

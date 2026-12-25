@@ -17,6 +17,11 @@ class Testimonial extends Model
     public const PENDING = 'pending';
     public const APPROVED = 'approved';
     public const REJECTED = 'rejected';
+    /** Masukan yang tidak boleh tampil di situs dan sudah dibaca tim. */
+    public const READ = 'read';
+
+    /** Link undangan berlaku sekian hari sejak dibuat. */
+    public const INVITE_DAYS = 30;
 
     protected $fillable = [
         'name', 'business', 'quote', 'rating', 'using_since',
@@ -63,6 +68,17 @@ class Testimonial extends Model
     public function isAwaitingSubmission(): bool
     {
         return $this->status === self::PENDING && $this->submitted_at === null;
+    }
+
+    public function inviteEndsAt(): \Illuminate\Support\Carbon
+    {
+        return $this->created_at->copy()->addDays(self::INVITE_DAYS);
+    }
+
+    /** Undangan yang masih bisa diisi. */
+    public function scopeOpenInvite(Builder $q): Builder
+    {
+        return $q->where('status', self::PENDING)->whereNull('submitted_at')->where('created_at', '>', now()->subDays(self::INVITE_DAYS));
     }
 
     public function initial(): string

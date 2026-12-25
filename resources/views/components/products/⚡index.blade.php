@@ -5,8 +5,10 @@ use App\Models\Product;
 use App\Models\ProductVisual;
 use App\Services\VisualMatcher;
 use App\Models\StockMovement;
+use App\Support\Limits;
 use App\Support\PlanLimits;
 use App\Support\TenantContext;
+use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -29,7 +31,7 @@ class extends Component
     // Quick stock modal
     public bool $showStock = false;
     public ?int $stockProductId = null;
-    public int $stockQty = 0;
+    public ?int $stockQty = null;
     public string $stockType = 'in';
     public string $stockNote = '';
 
@@ -58,28 +60,53 @@ class extends Component
     {
         $this->validate([
             'stockType' => ['required', 'in:in,out,adjust'],
-            'stockQty'  => ['required', 'integer', 'min:1'],
+            // "Set" boleh 0 (stok habis); masuk/keluar minimal 1
+            'stockQty'  => ['required', 'integer', 'min:'.($this->stockType === 'adjust' ? 0 : 1), 'max:'.Limits::STOCK],
+            'stockNote' => ['nullable', 'string', 'max:200'],
         ], [], [
-            'stockQty' => 'Jumlah',
+            'stockQty' => 'Jumlah', 'stockNote' => 'Catatan',
         ]);
 
-        $p = Product::findOrFail($this->stockProductId);
+        $short = null;
 
-        if ($this->stockType === 'in') {
-            $p->stock += $this->stockQty;
-        } elseif ($this->stockType === 'out') {
-            $p->stock = max(0, $p->stock - $this->stockQty);
-        } else {
-            $p->stock = $this->stockQty;
+        DB::transaction(function () use (&$short) {
+            // Dikunci: penjualan yang masuk bersamaan tidak tertimpa, dan selisih "Set" dihitung dari stok terbaru
+            $p = Product::lockForUpdate()->findOrFail($this->stockProductId);
+            $before = (int) $p->stock;
+            // Keluar melebihi stok: dulu stoknya jadi 0 tapi riwayat mencatat jumlah penuh
+            if ($this->stockType === 'out' && $this->stockQty > $before) {
+                $short = 'Stok '.$p->name.' hanya '.number_format($before, 0, ',', '.').' '.$p->unit.'.';
+                return;
+            }
+            if ($this->stockType === 'in' && $before + $this->stockQty > Limits::STOCK) {
+                $short = 'Stok '.$p->name.' tidak boleh lebih dari '.Limits::show(Limits::STOCK).' '.$p->unit.'.';
+                return;
+            }
+            $p->stock = match ($this->stockType) {
+                'in'    => $before + $this->stockQty,
+                'out'   => $before - $this->stockQty,
+                default => $this->stockQty,
+            };
+            $set = $this->stockType === 'adjust';
+            if ($set && $p->stock === $before) {
+                return;   // sudah sama, tidak ada yang berubah
+            }
+            $p->save();
+
+            StockMovement::create([
+                'product_id'  => $p->id,
+                'type'        => $this->stockType,
+                // Masuk/keluar: jumlahnya. Set: selisih bertanda, sama dengan opname
+                'quantity'    => $set ? $p->stock - $before : $this->stockQty,
+                'stock_after' => $p->stock,
+                'note'        => $this->stockNote ?: null,
+            ]);
+        });
+
+        if ($short) {
+            $this->addError('stockQty', $short);
+            return;
         }
-        $p->save();
-
-        StockMovement::create([
-            'product_id' => $p->id,
-            'type'       => $this->stockType,
-            'quantity'   => $this->stockQty,
-            'note'       => $this->stockNote ?: null,
-        ]);
 
         $this->dispatch('toast', message: 'Stok berhasil diperbarui');
         $this->showStock = false;
@@ -114,8 +141,12 @@ class extends Component
     {
         $product = Product::findOrFail($productId);
         ProductVisual::where('product_id', $product->id)->delete();
-        app(VisualMatcher::class)->forget($product->tenant_id);
         $this->dispatch('toast', message: 'Data kamera '.$product->name.' dihapus');
+    }
+
+    public function showAll(): void
+    {
+        $this->reset('search', 'filter', 'categoryFilter');
     }
 
     public function with(): array
@@ -145,29 +176,29 @@ class extends Component
             $q->where('category_id', $this->categoryFilter);
         }
 
-        if ($this->search !== '') {
-            $q->where('name', 'like', '%'.$this->search.'%');
+        // Barcode dicocokkan persis: hasil scan atau ketikan lengkap langsung ketemu barangnya
+        $find = trim($this->search);
+        if ($find !== '') {
+            $q->where(fn ($w) => $w->where('name', 'like', '%'.$find.'%')->orWhere('barcode', $find));
         }
         if ($this->filter === 'low') {
-            $q->lowStock();
+            $q->active()->lowStock();
         } elseif ($this->filter === 'out') {
-            $q->outOfStock();
+            $q->active()->outOfStock();
         } elseif ($this->filter === 'expiring') {
-            $q->where('has_expiry', true)
-              ->whereBetween('expiry_date', [now()->toDateString(), now()->addDays(30)->toDateString()]);
+            $q->active()->expiringSoon(30);
         }
 
         // Hitung semua chip dalam 1 query pakai CASE/SUM (kompatibel MySQL & SQLite)
-        $expiryFrom = now()->toDateString();
         $expiryTo   = now()->addDays(30)->toDateString();
 
         $row = Product::query()
             ->selectRaw('
                 COUNT(*) as all_count,
-                SUM(CASE WHEN track_stock = 1 AND stock <= min_stock AND stock > 0 THEN 1 ELSE 0 END) as low_count,
-                SUM(CASE WHEN track_stock = 1 AND stock <= 0 THEN 1 ELSE 0 END) as out_count,
-                SUM(CASE WHEN has_expiry = 1 AND expiry_date BETWEEN ? AND ? THEN 1 ELSE 0 END) as expiring_count
-            ', [$expiryFrom, $expiryTo])
+                SUM(CASE WHEN is_active = 1 AND track_stock = 1 AND stock <= min_stock AND stock > 0 THEN 1 ELSE 0 END) as low_count,
+                SUM(CASE WHEN is_active = 1 AND track_stock = 1 AND stock <= 0 THEN 1 ELSE 0 END) as out_count,
+                SUM(CASE WHEN is_active = 1 AND has_expiry = 1 AND expiry_date <= ? AND (track_stock = 0 OR stock > 0) THEN 1 ELSE 0 END) as expiring_count
+            ', [$expiryTo])
             ->first();
 
         $counts = [
@@ -176,6 +207,11 @@ class extends Component
             'out'      => (int) ($row->out_count ?? 0),
             'expiring' => (int) ($row->expiring_count ?? 0),
         ];
+
+        // Lencana tiap kategori menghitung semua isinya, bukan hanya yang sudah dimuat ke layar
+        $groupCounts = $groupByCategory
+            ? (clone $q)->reorder()->toBase()->select('category_id')->selectRaw('COUNT(*) as n')->groupBy('category_id')->pluck('n', 'category_id')
+            : collect();
 
         // Load $limit+1 untuk deteksi "ada lebih banyak" tanpa COUNT query terpisah
         $rows = $q->limit($this->limit + 1)->get();
@@ -189,6 +225,7 @@ class extends Component
             'categories' => Category::select(['id', 'name'])->orderBy('name')->get(),
             'counts'     => $counts,
             'groupByCategory' => $groupByCategory,
+            'groupCounts' => $groupCounts,
             'visualCounts' => app(VisualMatcher::class)->counts(TenantContext::id()),
             // Kenali dari kamera hanya ada di kasir toko; kasir warung memakai tombol menu
             'canVisual'    => PlanLimits::can(TenantContext::current(), 'visual_scan') && ! \App\Support\BusinessType::isFnb(),
@@ -213,9 +250,15 @@ class extends Component
         ['all',      'Semua',          $counts['all'],      'package',   'bg-forest-900 text-zest'],
         ['low',      'Stok Menipis',   $counts['low'],      'alert',     'bg-amber-100 text-amber-700'],
         ['out',      'Stok Habis',     $counts['out'],      'ban',       'bg-rose-100 text-rose-700'],
-        ['expiring', 'Hampir Expired', $counts['expiring'], 'hourglass', 'bg-sky-100 text-sky-700'],
+        ['expiring', 'Cek Expired', $counts['expiring'], 'hourglass', 'bg-sky-100 text-sky-700'],
     ])->filter(fn ($f) => ! $isFnb || $f[0] === 'all' || $f[2] > 0 || $filter === $f[0]);
-    $groups = $groupByCategory ? $products->groupBy(fn ($p) => $p->category_id ?? 0) : collect([null => $products]);
+    // Kosong = tanpa kelompok sama sekali, supaya penjelasan di @empty tampil
+    $groups = match (true) {
+        $products->isEmpty() => collect(),
+        $groupByCategory     => $products->groupBy(fn ($p) => $p->category_id ?? 0),
+        default              => collect([null => $products]),
+    };
+    $narrowed = $search !== '' || $filter !== 'all' || $categoryFilter !== null;
 @endphp
 
 <div class="space-y-4">
@@ -227,20 +270,19 @@ class extends Component
             <p class="text-[13px] text-forest-900/50">{{ $counts['all'] }} {{ mb_strtolower($term) }} · {{ $categories->count() }} kategori</p>
         </div>
         <div class="flex items-center gap-2">
-            @if(\App\Support\BusinessType::allows('menu_options'))
-                <a href="{{ route('menu.options') }}" wire:navigate title="Kategori & pilihan menu"
-                   class="tap h-11 px-4 rounded-full bg-white border border-forest-900/10 hover:border-forest-900/25 transition text-[14px] font-semibold flex items-center gap-2">
+            @php $hasOptions = \App\Support\BusinessType::allows('menu_options'); @endphp
+                <a href="{{ route($hasOptions ? 'menu.options' : 'products.categories') }}" wire:navigate title="{{ $hasOptions ? 'Kategori & pilihan menu' : 'Kelola kategori' }}"
+                   class="tap h-11 px-4 rounded-lg bg-white border border-forest-900/10 hover:border-forest-900/25 transition text-[14px] font-semibold flex items-center gap-2">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4 text-forest-900/60"><path d="M4 6h16M4 12h10M4 18h6" stroke-linecap="round"/></svg>
-                    <span class="hidden xs:inline">Pilihan</span>
+                    <span class="hidden xs:inline">{{ $hasOptions ? 'Pilihan' : 'Kategori' }}</span>
                 </a>
-            @endif
             <a href="{{ route('products.import') }}" wire:navigate title="Import dari Excel/CSV" data-tour="products-import"
-               class="tap h-11 px-4 rounded-full bg-white border border-forest-900/10 hover:border-forest-900/25 transition text-[14px] font-semibold flex items-center gap-2">
+               class="tap h-11 px-4 rounded-lg bg-white border border-forest-900/10 hover:border-forest-900/25 transition text-[14px] font-semibold flex items-center gap-2">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4 text-forest-900/60"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 <span class="hidden xs:inline">Import</span>
             </a>
             <a href="{{ route('products.create') }}" wire:navigate data-tour="products-add"
-                    class="tap h-11 pl-4 pr-1.5 rounded-full bg-forest-900 hover:bg-forest-800 text-white text-[14px] font-semibold flex items-center gap-2.5 shadow-lg shadow-forest-900/15 transition">
+                    class="tap h-11 pl-4 pr-1.5 rounded-lg bg-forest-900 hover:bg-forest-800 text-white text-[14px] font-semibold flex items-center gap-2.5 transition">
                 Tambah
                 <span class="w-8 h-8 rounded-full bg-zest text-forest-900 flex items-center justify-center">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" class="w-4 h-4"><path d="M12 5v14M5 12h14" stroke-linecap="round"/></svg>
@@ -252,18 +294,18 @@ class extends Component
     {{-- Fitur baru "kenali barang dari kamera": banner sampai cara pakainya dibuka atau ditutup --}}
     @if($canVisual && ! \App\Support\Guide::hasSeen(auth()->user(), 'visual'))
         <div x-data="{ hide: false }" x-show="! hide" @visual-howto-closed.window="hide = true"
-             class="enter-rise relative overflow-hidden rounded-[22px] bg-forest-900 text-white p-4 pr-12 flex items-start gap-3.5">
+             class="enter-rise relative overflow-hidden rounded-2xl bg-forest-900 text-white p-4 pr-12 flex items-start gap-3.5">
             <span class="w-11 h-11 shrink-0 rounded-2xl bg-zest text-forest-900 flex items-center justify-center"><x-icon name="camera" class="w-5 h-5" /></span>
             <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span class="text-[10px] font-extrabold tracking-wide px-2 py-0.5 rounded-full bg-zest text-forest-900">BARU</span>
+                    <span class="text-[10px] font-extrabold tracking-wide px-2 py-0.5 rounded-lg bg-zest text-forest-900">BARU</span>
                     <span class="font-bold text-[15px] leading-snug">Barang tanpa barcode? Ajari kamera</span>
                 </div>
                 <p class="mt-1 text-[13px] text-white/65 leading-snug">Gorengan, rokok ketengan, atau barang curah bisa dikenali kamera HP di layar jual. Mulai dari ikon kamera di tiap barang.</p>
-                <button type="button" @click="$dispatch('visual-howto')" class="tap mt-3 h-9 px-4 rounded-full bg-zest hover:bg-zest-hover text-forest-900 text-[13px] font-semibold transition">Lihat caranya</button>
+                <button type="button" @click="$dispatch('visual-howto')" class="tap mt-3 h-9 px-4 rounded-lg bg-zest hover:bg-zest-hover text-forest-900 text-[13px] font-semibold transition">Lihat caranya</button>
             </div>
             <button type="button" @click="hide = true; $dispatch('visual-howto-dismiss')" aria-label="Tutup"
-                    class="absolute top-3 right-3 w-8 h-8 rounded-full text-white/50 hover:text-white hover:bg-white/10 flex items-center justify-center">
+                    class="absolute top-3 right-3 w-8 h-8 rounded-lg text-white/50 hover:text-white hover:bg-white/10 flex items-center justify-center">
                 <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6 6 18" stroke-linecap="round"/></svg>
             </button>
         </div>
@@ -275,8 +317,8 @@ class extends Component
             @foreach($filters as [$k, $l, $n, $icon, $iconTone])
                 @php $on = $filter === $k; @endphp
                 <button wire:click="$set('filter', '{{ $k }}')" type="button" aria-pressed="{{ $on ? 'true' : 'false' }}"
-                        class="enter-rise tap text-left rounded-[22px] p-4 border transition-all duration-200
-                               {{ $on ? 'bg-forest-900 border-forest-900 text-white shadow-xl shadow-forest-900/15' : 'bg-white border-forest-900/5 hover:border-forest-900/15 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-forest-900/5' }}"
+                        class="enter-rise tap text-left rounded-2xl p-4 border transition-all duration-200
+                               {{ $on ? 'bg-forest-900 border-forest-900 text-white shadow-xl' : 'bg-white border-forest-900/5 hover:border-forest-900/15 hover:-translate-y-0.5' }}"
                         style="--d: {{ $loop->index * 50 }}ms">
                     <span class="w-9 h-9 rounded-xl flex items-center justify-center {{ $on ? 'bg-white/10 text-zest' : $iconTone }}"><x-icon :name="$icon" class="w-[18px] h-[18px]" stroke="2" /></span>
                     <span class="mt-3 block text-[24px] font-extrabold tracking-tight leading-none">{{ number_format($n, 0, ',', '.') }}</span>
@@ -287,10 +329,10 @@ class extends Component
     @endif
 
     {{-- ===== Cari + kategori ===== --}}
-    <div class="enter-rise [--d:120ms] rounded-[24px] bg-white border border-forest-900/5 p-2 space-y-2">
+    <div class="enter-rise [--d:120ms] rounded-2xl bg-white border border-forest-900/5 p-2 space-y-2">
         <div class="relative">
             <svg class="w-5 h-5 text-forest-900/35 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5" stroke-linecap="round"/></svg>
-            <input type="text" wire:model.live.debounce.300ms="search" placeholder="Cari nama {{ mb_strtolower($term) }}…"
+            <input type="text" wire:model.live.debounce.300ms="search" placeholder="{{ $isFnb ? 'Cari nama menu…' : 'Cari nama atau barcode…' }}" aria-label="Cari {{ mb_strtolower($term) }}"
                    class="w-full h-12 pl-12 pr-10 rounded-2xl border-0 bg-canvas placeholder:text-forest-900/35 focus:ring-4 focus:ring-zest/50 text-[15px]">
             <svg wire:loading wire:target="search" class="w-4 h-4 animate-spin text-forest-900/40 absolute right-4 top-1/2 -translate-y-1/2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9" opacity=".25"/><path d="M21 12a9 9 0 0 0-9-9" stroke-linecap="round"/></svg>
         </div>
@@ -298,8 +340,8 @@ class extends Component
             <div class="flex gap-1 overflow-x-auto px-0.5 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 @foreach(collect([[null, 'Semua kategori']])->concat($categories->map(fn ($c) => [$c->id, $c->name]))->push([0, 'Tanpa kategori']) as [$cid, $cname])
                     <button wire:click="$set('categoryFilter', {{ $cid === null ? 'null' : $cid }})" type="button"
-                            class="tap shrink-0 h-9 px-4 rounded-full text-[13px] font-semibold whitespace-nowrap transition-colors
-                                   {{ $categoryFilter === $cid ? 'bg-forest-900 text-white shadow-md shadow-forest-900/15' : 'text-forest-900/55 hover:text-forest-900 hover:bg-canvas' }}">
+                            class="tap shrink-0 h-9 px-4 rounded-lg text-[13px] font-semibold whitespace-nowrap transition-colors
+                                   {{ $categoryFilter === $cid ? 'bg-forest-900 text-white' : 'text-forest-900/55 hover:text-forest-900 hover:bg-canvas' }}">
                         {{ $cname }}
                     </button>
                 @endforeach
@@ -310,16 +352,16 @@ class extends Component
     {{-- ===== Daftar (warung: satu kartu per kategori) ===== --}}
     <div class="space-y-4" wire:loading.class="opacity-60" wire:target="search,filter,categoryFilter" data-tour="products-list">
         @forelse($groups as $groupId => $items)
-            <section wire:key="grp-{{ $groupId ?? 'all' }}" class="enter-rise rounded-[24px] bg-white border border-forest-900/5 overflow-hidden" style="--d: {{ 160 + min($loop->index, 4) * 60 }}ms">
+            <section wire:key="grp-{{ $groupId ?? 'all' }}" class="enter-rise rounded-2xl bg-white border border-forest-900/5 overflow-hidden" style="--d: {{ 160 + min($loop->index, 4) * 60 }}ms">
                 @if($groupByCategory)
                     <div class="px-4 pt-4 pb-2 flex items-center justify-between">
                         <h2 class="text-[15px] font-bold flex items-center gap-2">
                             {{ $items->first()->category?->name ?? 'Tanpa kategori' }}
                             @if($items->first()->category?->isPrasmanan())
-                                <span class="h-5 px-2 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold flex items-center">Prasmanan</span>
+                                <span class="h-5 px-2 rounded-lg bg-amber-100 text-amber-800 text-[10px] font-bold flex items-center">Prasmanan</span>
                             @endif
                         </h2>
-                        <span class="h-6 px-2.5 rounded-full bg-canvas text-[11px] font-semibold text-forest-900/55 flex items-center">{{ $items->count() }} {{ mb_strtolower($term) }}</span>
+                        <span class="h-6 px-2.5 rounded-lg bg-canvas text-[11px] font-semibold text-forest-900/55 flex items-center">{{ number_format((int) ($groupCounts[$items->first()->category_id ?? ''] ?? $items->count()), 0, ',', '.') }} {{ mb_strtolower($term) }}</span>
                     </div>
                 @endif
                 @if($isFnb)
@@ -330,7 +372,7 @@ class extends Component
                                 $vc = $visualCounts[$p->id] ?? 0;
                                 $mods = $p->modifierGroups;
                             @endphp
-                            <li wire:key="prod-{{ $p->id }}" class="group relative rounded-[20px] bg-white border border-forest-900/[0.07] hover:border-forest-900/20 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-forest-900/5 transition-all duration-200 overflow-hidden">
+                            <li wire:key="prod-{{ $p->id }}" class="group relative rounded-2xl bg-white border border-forest-900/[0.07] hover:border-forest-900/20 hover:-translate-y-0.5 transition-all duration-200 overflow-hidden">
                                 <a href="{{ route('products.edit', $p->id) }}" wire:navigate class="block" aria-label="Ubah {{ $p->name }}">
                                     <div class="relative aspect-[16/10] flex items-center justify-center {{ $p->image_path ? 'bg-canvas' : ($p->is_active ? $tone($p->id) : 'bg-canvas text-forest-900/35') }}">
                                         @if($p->image_path)
@@ -339,11 +381,11 @@ class extends Component
                                             <span class="text-[26px] font-extrabold tracking-tight">{{ $initials($p->name) }}</span>
                                         @endif
                                         @if(! $p->is_active)
-                                            <span class="absolute top-2 left-2 h-6 px-2 rounded-full bg-white/90 text-forest-900/60 text-[10.5px] font-bold flex items-center">Nonaktif</span>
+                                            <span class="absolute top-2 left-2 h-6 px-2 rounded-lg bg-white/90 text-forest-900/60 text-[10.5px] font-bold flex items-center">Nonaktif</span>
                                         @elseif($status === 'habis')
-                                            <span class="absolute top-2 left-2 h-6 px-2 rounded-full bg-rose-600 text-white text-[10.5px] font-bold flex items-center">Habis</span>
+                                            <span class="absolute top-2 left-2 h-6 px-2 rounded-lg bg-rose-600 text-white text-[10.5px] font-bold flex items-center">Habis</span>
                                         @elseif($status === 'menipis')
-                                            <span class="absolute top-2 left-2 h-6 px-2 rounded-full bg-amber-400 text-forest-900 text-[10.5px] font-bold flex items-center">Sisa {{ number_format($p->stock, 0, ',', '.') }}</span>
+                                            <span class="absolute top-2 left-2 h-6 px-2 rounded-lg bg-amber-400 text-forest-900 text-[10.5px] font-bold flex items-center">Sisa {{ number_format($p->stock, 0, ',', '.') }}</span>
                                         @endif
                                     </div>
                                     <div class="p-3">
@@ -352,10 +394,10 @@ class extends Component
                                         @if($mods->isNotEmpty())
                                             <div class="mt-2 flex flex-wrap gap-1">
                                                 @foreach($mods->take(2) as $m)
-                                                    <span class="h-5 px-2 rounded-full bg-canvas text-[10.5px] font-semibold text-forest-900/60 flex items-center truncate max-w-full">{{ $m->name }}</span>
+                                                    <span class="h-5 px-2 rounded-lg bg-canvas text-[10.5px] font-semibold text-forest-900/60 flex items-center truncate max-w-full">{{ $m->name }}</span>
                                                 @endforeach
                                                 @if($mods->count() > 2)
-                                                    <span class="h-5 px-2 rounded-full bg-canvas text-[10.5px] font-semibold text-forest-900/60 flex items-center">+{{ $mods->count() - 2 }}</span>
+                                                    <span class="h-5 px-2 rounded-lg bg-canvas text-[10.5px] font-semibold text-forest-900/60 flex items-center">+{{ $mods->count() - 2 }}</span>
                                                 @endif
                                             </div>
                                         @endif
@@ -365,14 +407,14 @@ class extends Component
                                 <div class="absolute top-2 right-2 flex gap-1">
                                     @if($p->track_stock)
                                         <button wire:click="openStock({{ $p->id }})" type="button" title="Atur stok" aria-label="Atur stok {{ $p->name }}"
-                                                class="tap w-8 h-8 rounded-full bg-white/90 backdrop-blur text-forest-900 hover:bg-zest shadow-sm flex items-center justify-center transition-colors">
+                                                class="tap w-8 h-8 rounded-full bg-white text-forest-900 hover:bg-zest shadow-sm flex items-center justify-center transition-colors">
                                             <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M12 5v14M5 12h14" stroke-linecap="round"/></svg>
                                         </button>
                                     @endif
                                     @if($canVisual)
                                         <button type="button" @click="$dispatch('teach-visual', { id: {{ $p->id }}, name: @js($p->name), count: {{ $vc }} })"
                                                 title="{{ $vc ? 'Dikenali kamera ('.$vc.' foto) · ajari lagi' : 'Ajari kamera mengenali menu ini' }}" aria-label="Ajari kamera"
-                                                class="tap relative w-8 h-8 rounded-full bg-white/90 backdrop-blur shadow-sm flex items-center justify-center transition-colors {{ $vc ? 'text-forest-900' : 'text-forest-900/50 hover:text-forest-900' }}">
+                                                class="tap relative w-8 h-8 rounded-full bg-white shadow-sm flex items-center justify-center transition-colors {{ $vc ? 'text-forest-900' : 'text-forest-900/50 hover:text-forest-900' }}">
                                             <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/></svg>
                                             @if($vc)<span class="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-forest-900 text-zest text-[9px] font-bold flex items-center justify-center ring-2 ring-white">✓</span>@endif
                                         </button>
@@ -404,11 +446,11 @@ class extends Component
                                 <span class="flex items-center gap-1.5 min-w-0">
                                     <span class="font-semibold text-[14px] truncate {{ $p->is_active ? '' : 'text-forest-900/45' }}">{{ $p->name }}</span>
                                     @if(! $p->is_active)
-                                        <span class="shrink-0 h-5 px-1.5 rounded-full bg-canvas text-forest-900/50 text-[10px] font-bold flex items-center">Nonaktif</span>
+                                        <span class="shrink-0 h-5 px-1.5 rounded-lg bg-canvas text-forest-900/50 text-[10px] font-bold flex items-center">Nonaktif</span>
                                     @elseif($status === 'habis')
-                                        <span class="shrink-0 h-5 px-1.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-bold flex items-center">Habis</span>
+                                        <span class="shrink-0 h-5 px-1.5 rounded-lg bg-rose-100 text-rose-700 text-[10px] font-bold flex items-center">Habis</span>
                                     @elseif($status === 'menipis')
-                                        <span class="shrink-0 h-5 px-1.5 rounded-full bg-amber-100 text-amber-700 text-[10px] font-bold flex items-center">Menipis</span>
+                                        <span class="shrink-0 h-5 px-1.5 rounded-lg bg-amber-100 text-amber-700 text-[10px] font-bold flex items-center">Menipis</span>
                                     @endif
                                 </span>
                                 <span class="mt-0.5 flex items-center gap-1.5 text-[12px] text-forest-900/50 min-w-0">
@@ -416,7 +458,7 @@ class extends Component
                                     <span class="shrink-0">{{ $p->unit }}</span>
                                     @if($p->barcode)<span class="text-forest-900/20 hidden sm:inline">·</span><span class="hidden sm:inline truncate font-mono text-[11px]">{{ $p->barcode }}</span>@endif
                                     @if($p->has_expiry && $p->expiry_date && $p->expiry_date->isBefore(now()->addDays(30)))
-                                        <span class="text-forest-900/20">·</span><span class="shrink-0 text-rose-600 font-medium">exp {{ $p->expiry_date->translatedFormat('d M') }}</span>
+                                        <span class="text-forest-900/20">·</span><span class="shrink-0 text-rose-600 font-medium">{{ $p->expiry_date->isBefore(today()) ? 'sudah expired' : 'exp' }} {{ $p->expiry_date->translatedFormat('d M') }}</span>
                                     @endif
                                 </span>
                             </a>
@@ -465,18 +507,20 @@ class extends Component
                 @endif
             </section>
         @empty
-            <div class="enter-rise rounded-[24px] bg-white border border-dashed border-forest-900/15 px-6 py-12 text-center">
+            <div class="enter-rise rounded-2xl bg-white border border-dashed border-forest-900/15 px-6 py-12 text-center">
                 <span class="mx-auto w-14 h-14 rounded-2xl bg-zest-soft text-forest-800 flex items-center justify-center"><x-icon name="package" class="w-6 h-6" /></span>
-                <div class="mt-4 font-semibold">{{ $search !== '' ? 'Tidak ada '.mb_strtolower($term).' cocok' : 'Belum ada '.mb_strtolower($term) }}</div>
+                <div class="mt-4 font-semibold">{{ $narrowed ? 'Tidak ada '.mb_strtolower($term).' yang cocok' : 'Belum ada '.mb_strtolower($term) }}</div>
                 <div class="text-forest-900/50 text-sm mt-1 max-w-xs mx-auto">
-                    {{ $search !== '' ? 'Coba kata kunci lain atau tambah barang baru.' : 'Mulai catat barang yang dijual. Bisa tambah satu-satu atau import dari Excel.' }}
+                    {{ $narrowed ? 'Coba kata kunci lain, atau tampilkan semuanya.' : 'Mulai catat '.mb_strtolower($term).' yang dijual. Bisa tambah satu-satu atau import dari Excel.' }}
                 </div>
-                @if($search === '' && $filter === 'all')
+                @if($narrowed)
+                    <button type="button" wire:click="showAll" class="tap mt-5 h-11 px-5 rounded-lg bg-forest-900 text-white text-sm font-semibold">Tampilkan semua</button>
+                @else
                     <div class="mt-5 flex flex-col sm:flex-row gap-2 justify-center">
-                        <a href="{{ route('products.create') }}" wire:navigate class="tap h-11 px-5 rounded-full bg-forest-900 text-white shadow-lg shadow-forest-900/15 hover:bg-forest-800 transition text-sm font-semibold flex items-center justify-center">
+                        <a href="{{ route('products.create') }}" wire:navigate class="tap h-11 px-5 rounded-lg bg-forest-900 text-white hover:bg-forest-800 transition text-sm font-semibold flex items-center justify-center">
                             + Tambah {{ $term }}
                         </a>
-                        <a href="{{ route('products.import') }}" wire:navigate class="tap h-11 px-5 rounded-full bg-white border border-forest-900/10 hover:border-forest-900/25 transition text-sm font-semibold flex items-center justify-center">
+                        <a href="{{ route('products.import') }}" wire:navigate class="tap h-11 px-5 rounded-lg bg-white border border-forest-900/10 hover:border-forest-900/25 transition text-sm font-semibold flex items-center justify-center">
                             Import dari Excel
                         </a>
                     </div>
@@ -488,7 +532,7 @@ class extends Component
     {{-- ===== Load more ===== --}}
     @if($hasMore)
         <button wire:click="loadMore" type="button"
-                class="tap w-full h-12 rounded-full bg-white border border-forest-900/10 hover:border-forest-900/25 text-[14px] font-semibold flex items-center justify-center gap-2 transition"
+                class="tap w-full h-12 rounded-lg bg-white border border-forest-900/10 hover:border-forest-900/25 text-[14px] font-semibold flex items-center justify-center gap-2 transition"
                 wire:loading.attr="disabled" wire:target="loadMore">
             <span wire:loading.remove.flex wire:target="loadMore" class="items-center gap-2">
                 Tampilkan lebih banyak
@@ -506,13 +550,13 @@ class extends Component
     {{-- ===== Stock Modal ===== --}}
     <div x-data x-show="$wire.showStock" x-cloak
          x-transition.opacity.duration.200ms
-         class="fixed inset-0 z-40 flex items-end sm:items-center justify-center bg-forest-950/50 backdrop-blur-sm px-0 sm:px-4">
+         class="fixed inset-0 z-40 flex items-end sm:items-center justify-center bg-forest-950/50 px-0 sm:px-4">
         <div x-show="$wire.showStock"
              x-transition:enter="transition ease-out duration-[240ms]"
              x-transition:enter-start="translate-y-6 opacity-0"
              x-transition:enter-end="translate-y-0 opacity-100"
              @click.outside="$wire.showStock = false"
-             class="w-full sm:max-w-sm bg-white rounded-t-[28px] sm:rounded-[28px] shadow-2xl shadow-forest-950/20 ring-1 ring-forest-900/5 overflow-hidden">
+             class="w-full sm:max-w-sm bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl ring-1 ring-forest-900/5 overflow-hidden">
 
             <div class="px-5 py-4 border-b border-line flex items-center justify-between">
                 <div>
@@ -521,7 +565,7 @@ class extends Component
                         <div class="text-xs text-muted truncate">{{ $this->stockProduct->name }}</div>
                     @endif
                 </div>
-                <button wire:click="$set('showStock', false)" class="tap w-10 h-10 rounded-2xl bg-white border border-forest-900/5 hover:border-forest-900/15 transition hover:bg-line flex items-center justify-center">
+                <button aria-label="Kembali" wire:click="$set('showStock', false)" class="tap shrink-0 w-10 h-10 rounded-2xl bg-white border border-forest-900/5 hover:border-forest-900/15 transition hover:bg-line flex items-center justify-center">
                     <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6 6 18" stroke-linecap="round"/></svg>
                 </button>
             </div>
@@ -533,6 +577,7 @@ class extends Component
                     @php
                         $current = (int) $this->stockProduct->stock;
                         $unit = $this->stockProduct->unit;
+                        $stockQty = (int) $stockQty;
                         $after = match($stockType) {
                             'in'     => $current + $stockQty,
                             'out'    => max(0, $current - $stockQty),
@@ -585,7 +630,7 @@ class extends Component
                         @endif
                     </span>
                     <div class="mt-1">
-                        <x-ui.number-input wireModel="stockQty" :suffix="$this->stockProduct?->unit ?: 'pcs'" placeholder="0" :min="1" />
+                        <x-ui.number-input wireModel="stockQty" :suffix="$this->stockProduct?->unit ?: 'pcs'" placeholder="0" :min="0" nullable />
                     </div>
                     @error('stockQty') <span data-error="stockQty" class="text-rose-600 text-xs font-medium mt-1 inline-block mt-1 block">{{ $message }}</span> @enderror
 
@@ -594,7 +639,7 @@ class extends Component
                         @foreach([5, 10, 20, 50, 100] as $q)
                             <button type="button" wire:click="$set('stockQty', {{ $q }})"
                                     class="tap text-xs px-2.5 py-1 rounded-xl bg-canvas hover:bg-forest-900/[0.06] transition hover:bg-line font-medium transition">
-                                +{{ $q }}
+                                {{ $q }}
                             </button>
                         @endforeach
                     </div>
@@ -605,13 +650,14 @@ class extends Component
                         <span>Catatan</span>
                         <span class="text-muted text-xs font-normal">opsional</span>
                     </span>
-                    <input type="text" wire:model="stockNote" placeholder="Misal: Restok dari supplier"
+                    <input type="text" wire:model="stockNote" maxlength="200" placeholder="Misal: Restok dari supplier"
                            class="mt-1 block w-full h-12 rounded-xl border-forest-900/10 bg-white placeholder:text-forest-900/35 transition hover:border-forest-900/25 focus:border-forest-900 focus:ring-4 focus:ring-zest/50">
+                    @error('stockNote') <span data-error="stockNote" class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
                 </label>
 
                 <div class="pt-2 flex gap-2">
                     <button type="button" wire:click="$set('showStock', false)" class="tap flex-1 h-11 rounded-xl bg-canvas hover:bg-forest-900/[0.06] transition font-medium">Batal</button>
-                    <button type="submit" class="tap flex-[2] h-11 rounded-md bg-primary hover:bg-primary-hover text-white font-semibold shadow-md shadow-primary/20">
+                    <button type="submit" class="tap flex-[2] h-11 rounded-md bg-primary hover:bg-primary-hover text-white font-semibold">
                         <span wire:loading.remove wire:target="saveStock">Simpan Stok</span>
                         <span wire:loading wire:target="saveStock">Menyimpan…</span>
                     </button>
@@ -628,7 +674,7 @@ class extends Component
                 <div class="absolute inset-0 bg-gradient-to-b from-black/70 via-transparent to-black/85 pointer-events-none"></div>
 
                 <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
-                    <div class="relative w-[72vw] max-w-[340px] aspect-square rounded-[32px] shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]">
+                    <div class="relative w-[72vw] max-w-[340px] aspect-square rounded-3xl shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]">
                         <svg class="absolute -inset-3 w-[calc(100%+24px)] h-[calc(100%+24px)] -rotate-90" viewBox="0 0 100 100" preserveAspectRatio="none">
                             <rect x="1" y="1" width="98" height="98" rx="12" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="1.2" />
                             <rect x="1" y="1" width="98" height="98" rx="12" fill="none" stroke="#cdf065" stroke-width="1.8" pathLength="100"
@@ -644,7 +690,7 @@ class extends Component
                         <div class="mt-1 text-[12px] text-white/70">Taruh barang di tengah bingkai. Saat merekam, putar pelan supaya terlihat dari beberapa sisi.</div>
                         <button type="button" @click="$dispatch('visual-howto')" class="mt-1.5 text-[12px] font-semibold text-zest underline underline-offset-2">Cara pakai</button>
                     </div>
-                    <button type="button" @click="close()" class="tap w-11 h-11 shrink-0 rounded-full bg-white/15 backdrop-blur flex items-center justify-center" aria-label="Tutup">
+                    <button type="button" @click="close()" class="tap w-11 h-11 shrink-0 rounded-lg bg-white/15 flex items-center justify-center" aria-label="Tutup">
                         <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18M6 6l12 12" stroke-linecap="round"/></svg>
                     </button>
                 </div>
@@ -658,7 +704,7 @@ class extends Component
 
                     <div x-show="phase === 'ready'" class="flex flex-wrap justify-center gap-1.5 text-[11px] font-semibold">
                         @foreach(['Cahaya terang', 'Latar polos', 'Satu barang di bingkai'] as $tip)
-                            <span class="px-2.5 py-1 rounded-full bg-white/15 backdrop-blur">{{ $tip }}</span>
+                            <span class="px-2.5 py-1 rounded-lg bg-white/15">{{ $tip }}</span>
                         @endforeach
                     </div>
                     <button type="button" x-show="phase === 'ready'" @click="capture()" class="tap w-full h-14 rounded-2xl bg-zest text-forest-900 font-extrabold text-[16px]"><span x-text="`Mulai rekam ${total} foto`"></span></button>

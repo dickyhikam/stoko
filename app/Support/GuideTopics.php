@@ -173,7 +173,7 @@ class GuideTopics
             // Langkahnya sama dengan daftar "Mulai di sini" di Beranda (Guide::steps)
             $shots = ['product' => 'barang-tambah', 'recipe' => 'resep-contoh', 'tables' => 'meja-atur', 'payments' => 'metode-qris',
                 'receipt' => 'struk-pratinjau', 'staff' => 'pengguna-tambah', 'sale' => $fnb ? 'kasir-pilih' : 'jual-tambah'];
-            $topics[] = self::topic('start', 'Langkah pertama', 'sparkles', 'Urutan menyiapkan '.$store.' supaya siap dipakai jualan.',
+            $topics[] = self::topic('start', 'Langkah pertama', 'clipboard', 'Urutan menyiapkan '.$store.' supaya siap dipakai jualan.',
                 array_map(fn ($s) => ['**'.$s['title'].'.** '.$s['desc'], $shots[$s['key']] ?? null, $s['route']], Guide::steps($tenant)), [
                     'Daftar yang sama ada di Beranda (**Mulai di sini**) dan tercentang sendiri begitu langkahnya selesai.',
                     'Isi juga nama, alamat, dan nomor HP di **Lainnya › Pengaturan '.$Store.'**. Semuanya tampil di struk dan invoice.',
@@ -184,9 +184,9 @@ class GuideTopics
             ? self::topic('nav', 'Kenali menu aplikasi', 'compass', 'Lima tombol di bawah layar HP membuka semua bagian Tosellba.', [
                 ['**Beranda**: ringkasan penjualan hari ini dan grafik 7 hari terakhir.', 'nav-beranda'],
                 ['**'.$Item.'**: daftar '.$item.', harga, dan stok.', 'nav-barang'],
-                ['**Jual**: layar kasir untuk mencatat transaksi.', 'nav-jual'],
+                ['**'.($fnb ? 'Kasir' : 'Jual').'**: layar kasir untuk mencatat transaksi.', 'nav-jual'],
                 ['**Laporan**: penjualan dan laba, bisa diunduh untuk pembukuan.', 'nav-laporan'],
-                ['**Lainnya**: metode bayar, pelanggan, panduan ini, dan Bantuan.', 'nav-lainnya'],
+                ['**Lainnya**: metode pembayaran, pelanggan, panduan ini, dan Bantuan.', 'nav-lainnya'],
             ], [
                 'Di komputer, menu yang sama ada di samping kiri. Tekan **⌘K** atau **Ctrl+K** untuk mencarinya.',
                 'Sedang jaga '.$store.'? Ketuk ikon layar (**Mode kasir**) di samping kolom cari pada layar jual. Menu lain disembunyikan supaya fokus melayani.',
@@ -216,7 +216,7 @@ class GuideTopics
                 ['Menu yang punya pilihan (level pedas, ukuran, topping) menanyakannya dulu. Pilih, lalu ketuk **Tambah**.', 'kasir-opsi'],
                 ['Ketuk **Lihat pesanan** di bawah layar untuk memeriksa isinya.', 'kasir-pesanan'],
                 ['Pilih **Makan di sini** atau **Bungkus**. Meja dan nama pemesan boleh dikosongkan.', 'kasir-jenis'],
-                ['Terima pembayaran: **Uang pas**, **QRIS**, atau **Tunai…** kalau perlu menghitung kembalian.', 'kasir-bayar'],
+                ['Terima pembayaran: **Uang pas**, **QRIS**, atau **Tunai…** kalau perlu menghitung kembalian. **Transfer** dan **Kartu** muncul kalau dinyalakan di Metode Pembayaran.', 'kasir-bayar'],
             ], [
                 'Pembeli minta tanpa sambal atau es sedikit? Ketuk **Catatan** di pesanannya. Catatannya ikut tampil di dapur.',
                 'Pesanan GoFood, GrabFood, atau ShopeeFood dicatat lewat pilihan **Ojol**. Harganya otomatis memakai harga ojol.',
@@ -251,22 +251,29 @@ class GuideTopics
                 ['more.payments', 'Atur metode bayar']);
         }
 
-        if (! $fnb) {
-            $topics[] = self::topic('debt', 'Hutang pelanggan', 'notebook', 'Pelanggan bayar kurang atau bayar nanti? Sisanya tercatat atas namanya.', [
+        $topics[] = self::topic('debt', 'Hutang pelanggan', 'notebook', 'Pelanggan bayar kurang atau bayar nanti? Sisanya tercatat atas namanya.', [
+            ...($fnb ? [
+                ['Di **Kasir**, isi pesanannya, lalu ketuk **Hutang**. Tagihan meja juga bisa: buka tagihannya, lalu ketuk **Hutang**.', 'hutang-tombol'],
+                ['Cari pelanggannya, atau ketuk **Pelanggan baru**. Isi uang yang dibayar sekarang (boleh kosong), lalu ketuk **Simpan hutang**.', 'hutang-simpan'],
+            ] : [
                 ['Di layar bayar, ketuk **Pilih pelanggan**. Pelanggan baru bisa ditambahkan langsung dari situ.', 'hutang-pelanggan'],
-                ['Isi uang yang diterima walau kurang dari total. Sisanya otomatis menjadi hutang.', 'hutang-uang'],
-                $manage ? ['Saat dilunasi, buka **Lainnya › Pelanggan**, pilih namanya, lalu ketuk **Catat Pembayaran**.', 'hutang-lunas'] : null,
-            ], [
-                $manage ? null : 'Pelunasan dicatat pemilik atau admin di menu Pelanggan.',
-                'Invoice transaksi berhutang menampilkan tanda **BELUM LUNAS** dan sisa tagihannya.',
-            ], $manage ? ['customers', 'Buka Pelanggan'] : null, null, self::locked($tenant, 'customer_debt'));
-        }
+                ['Nyalakan **Bayar nanti (hutang)**.', 'hutang-uang'],
+                ['Isi uang yang dibayar sekarang, atau biarkan kosong. Lalu ketuk **Simpan sebagai Hutang**.', 'hutang-simpan'],
+            ]),
+            $manage ? ['Saat dilunasi, buka **Lainnya › Pelanggan**, pilih namanya, lalu ketuk **Catat Pembayaran**.', 'hutang-lunas'] : null,
+        ], [
+            $manage ? null : 'Pelunasan dicatat pemilik atau admin di menu Pelanggan.',
+            'Invoice transaksi berhutang menampilkan tanda **BELUM LUNAS** dan sisa tagihannya.',
+        ], $manage ? ['customers', 'Buka Pelanggan'] : null, null, self::locked($tenant, 'customer_debt'));
 
         $topics[] = self::topic('shift', 'Shift kasir', 'clock', 'Catat uang di laci saat mulai, cocokkan saat selesai. Selisihnya langsung kelihatan.', [
             ['Buka **Shift'.($manage ? ' kasir' : '').'**, isi uang awal di laci (modal kembalian), lalu ketuk **Mulai shift**.', 'shift-mulai'],
             ['Jualan seperti biasa. Uang yang seharusnya ada di laci dihitung otomatis.', 'shift-jalan'],
             ['Selesai jaga, hitung uang di laci dan isi jumlahnya. Ketuk **Tutup shift**.', 'shift-tutup'],
-        ], ['Akun kasir otomatis keluar setelah shift ditutup, supaya HP di meja kasir tidak dipakai orang lain.'],
+        ], [
+            'Akun kasir otomatis keluar setelah shift ditutup, supaya HP di meja kasir tidak dipakai orang lain.',
+            $manage ? 'Kasir lupa menutup? Tutupkan dari daftar **Shift lain yang masih buka** di halaman ini.' : null,
+        ],
             ['shifts', 'Buka Shift kasir']);
 
         if ($manage) {
@@ -276,12 +283,17 @@ class GuideTopics
             ], ['Siapa yang membatalkan dan kapan, tercatat di **Laporan › Catatan perubahan**.']);
         }
 
-        if ($fnb) {
-            $topics[] = self::topic('offline', 'Internet putus saat jualan', 'wifi-off', 'Kasir tetap bisa mencatat pesanan walau internet mati.', [
-                ['Saat internet putus, tanda **Offline** muncul di layar Kasir. Catat pesanan seperti biasa.', 'offline-tanda'],
-                ['Pesanan tersimpan di HP dan terkirim sendiri begitu internet kembali. Ketuk **belum terkirim** untuk melihat daftarnya.', 'offline-antrean'],
-            ], ['Jangan keluar akun atau menghapus data browser sebelum semua pesanan terkirim.']);
-        }
+        $topics[] = self::topic('offline', 'Internet putus saat jualan', 'wifi-off', $fnb ? 'Kasir tetap bisa mencatat pesanan walau internet mati.' : 'Kasir darurat terbuka sendiri, jadi jualan tetap tercatat walau internet mati.', $fnb ? [
+            ['Saat internet putus, tanda **Offline** muncul di layar Kasir. Catat pesanan seperti biasa.', 'offline-tanda'],
+            ['Pesanan tersimpan di HP dan terkirim sendiri begitu internet kembali. Ketuk **belum terkirim** untuk melihat daftarnya.', 'offline-antrean'],
+        ] : [
+            ['Saat internet putus, layar Kasir berganti menjadi **Kasir darurat**. Cari atau scan barangnya seperti biasa.', 'offline-darurat'],
+            ['Pilih **Uang pas**, **QRIS**, atau **Tunai…**. Transaksinya tersimpan di HP ini.', 'offline-bayar'],
+            ['Begitu internet kembali, transaksi terkirim sendiri. Ketuk **belum terkirim** untuk melihat yang masih menunggu.', 'offline-antrean'],
+        ], array_filter([
+            'Jangan keluar akun atau menghapus data browser sebelum semua '.($fnb ? 'pesanan' : 'transaksi').' terkirim.',
+            $fnb ? null : 'Buka halaman Kasir sekali saat ada internet, supaya daftar barangnya tersimpan di HP.',
+        ]));
 
         return $topics;
     }
@@ -289,7 +301,7 @@ class GuideTopics
     private static function receipt(Tenant $tenant, bool $fnb, bool $manage, bool $owner): array
     {
         $open = match (true) {
-            ! $fnb => ['Ketuk **Transaksi terakhir** di samping kolom cari layar Jual, lalu pilih transaksinya.'.($manage ? ' Bisa juga dari Beranda dan Laporan.' : ''), 'jual-riwayat'],
+            ! $fnb => ['Ketuk **Riwayat** (ikon jam) di samping kolom cari layar Kasir, lalu pilih transaksinya.'.($manage ? ' Bisa juga dari Beranda dan Laporan.' : ''), 'jual-riwayat'],
             $manage => ['Buka transaksinya dari **Beranda** atau **Laporan**.', 'laporan-transaksi'],
             // Kasir warung tidak punya daftar transaksi: struknya dari pop-up setelah bayar
             default => ['Begitu pembayaran tersimpan, ketuk **Cetak** untuk struk kertas atau **Kirim WA** untuk pesan WhatsApp.', 'kasir-selesai'],
@@ -302,7 +314,7 @@ class GuideTopics
                 ...($detail ? [
                     ['**Cetak** untuk struk kertas 58 atau 80 mm. Di Android bisa langsung ke printer Bluetooth lewat aplikasi RawBT.', 'detail-cetak'],
                     ['**WA** mengirim rincian struk sebagai pesan WhatsApp.', 'detail-wa'],
-                    ['**Bagikan gambar** mengirim struk sebagai foto lewat menu bagikan HP.', 'detail-gambar'],
+                    ['**Gambar** (di layar lebar tertulis **Bagikan gambar**) mengirim struk sebagai foto lewat menu bagikan HP.', 'detail-gambar'],
                     ['**Invoice** berisi nama pelanggan, status lunas, dan sisa tagihan.', 'detail-invoice'],
                     ['Dari halaman invoice, pilih **Bagikan Gambar** atau **Bagikan PDF**, atau cetak di kertas A5.', 'invoice-bagikan'],
                     ['Pesanan dikirim? Isi jadwal dan status kirimnya di **Pengiriman & catatan**. Ikut tampil di invoice.', 'detail-kirim'],
@@ -333,7 +345,7 @@ class GuideTopics
             self::topic('import', 'Import '.$item.' dari Excel', 'layers', 'Punya daftar '.$item.' di Excel? Masukkan sekaligus, tidak perlu ketik satu per satu.', [
                 ['Di halaman **'.$Item.'**, ketuk **Import**.', 'import-tombol'],
                 ['Unduh contoh filenya, lalu isi di Excel atau Google Sheets. Satu baris untuk satu '.$item.'.', 'import-contoh'],
-                ['Simpan sebagai **CSV**, lalu unggah di sini. Baris yang salah isi langsung disebutkan.', 'import-unggah'],
+                ['Simpan filenya, lalu unggah di sini. Dari Google Sheets: **File › Download › Microsoft Excel**. Baris yang salah isi langsung disebutkan.', 'import-unggah'],
             ], ['Harga boleh ditulis **3500** atau **3.500**. Barcode dan kategori boleh dikosongkan.'],
                 ['products.import', 'Buka Import']),
         ];
@@ -357,7 +369,7 @@ class GuideTopics
         if (! $fnb && BusinessType::allows('purchases', $tenant)) {
             $topics[] = self::topic('stock', 'Restok & stok opname', 'clipboard', 'Catat barang masuk dari supplier, lalu cocokkan stok di sistem dengan stok di rak.', [
                 ['**Pembelian**: catat restok dari supplier. Stok bertambah dan harga beli ikut diperbarui.', 'stok-pembelian', 'purchases'],
-                ['**Stok Opname**: hitung stok di rak, isi angkanya, lalu lihat selisihnya dengan sistem.', 'stok-opname', 'opname'],
+                ['**Stok Opname**: hitung stok di rak dan isi angkanya; selisihnya dengan sistem langsung terlihat. Barang yang kotaknya masih kosong tidak diubah stoknya.', 'stok-opname', 'opname'],
                 ['**Riwayat Stok**: semua stok masuk dan keluar, lengkap dengan penyebabnya.', 'stok-riwayat', 'reports.stock'],
             ], ['Ketiganya ada di menu **Lainnya**.'], ['purchases', 'Buka Pembelian'], null, self::locked($tenant, 'stock_tools'));
         }
@@ -401,7 +413,7 @@ class GuideTopics
                 ['fnb.ingredients', 'Buka Bahan & resep']);
             $topics[] = self::topic('shopping', 'Belanja & hitung sisa bahan', 'cart', 'Catat belanja harian, lalu cocokkan sisa bahan saat warung tutup.', [
                 ['**Belanja & pesanan**: catat belanja di pasar atau pesanan ke supplier. Stok dan harga bahan ikut diperbarui.', 'belanja-catat', 'fnb.purchases'],
-                ['**Gudang & dapur**: pisahkan stok cadangan di gudang dari bahan yang sedang dipakai.', 'belanja-gudang', 'fnb.storeroom'],
+                ['**Gudang & dapur**: pisahkan stok cadangan di gudang dari bahan yang sedang dipakai. Isi gudang tidak cocok? Ketuk **Hitung**.', 'belanja-gudang', 'fnb.storeroom'],
                 ['**Hitung sisa**: isi sisa bahan saat tutup. Bahan yang susut atau terbuang langsung ketahuan.', 'belanja-sisa', 'fnb.counts'],
             ], ['Ketiganya ada di menu **Stok**: ketuk tombol menu di kiri atas (HP) atau lihat di samping kiri (komputer).'],
                 ['fnb.purchases', 'Buka Belanja'], null, self::locked($tenant, 'ingredient_purchases'));
@@ -413,6 +425,7 @@ class GuideTopics
                 ['Ketuk **Cetak semua QR**, lalu tempel di meja. Tamu scan, pilih menu, dan pesanannya masuk ke dapur.', 'meja-qr'],
             ], [
                 'QR pesan dari meja ada di paket berbayar. Denah dan **bayar nanti** tersedia di semua paket.',
+                'Warung sudah tutup? Ketuk **Tutup** di bagian "Pesan dari meja" pada halaman Meja & Tagihan, supaya QR di meja tidak bisa dipakai memesan.',
                 'Tamu mau pesan tempat? Catat lewat tombol **Reservasi** di halaman Meja & Tagihan.',
             ], ['fnb.tables.manage', 'Atur meja']);
         }
@@ -420,7 +433,10 @@ class GuideTopics
             $topics[] = self::topic('orders', 'Papan pesanan dapur', 'flame', 'Dapur melihat pesanan yang harus disiapkan, urut dari yang paling lama.', [
                 ['Buka **'.($manage ? 'Papan pesanan' : 'Pesanan').'** di HP atau tablet dapur. Isi pesanan dan catatannya langsung terbaca.', 'pesanan-papan'],
                 ['Ketuk **Mulai masak**, **Siap**, lalu **Sudah diantar** sesuai kondisinya.', 'pesanan-tombol'],
-            ], ['Pesanan baru muncul sendiri, halamannya tidak perlu dimuat ulang.'],
+            ], [
+                'Pesanan baru muncul sendiri, halamannya tidak perlu dimuat ulang. Pesanan dari meja juga berbunyi di halaman lain.',
+                'Salah ketuk **Sudah diantar**? Buka **Baru selesai diantar** di bawah papan, lalu ketuk **Kembalikan**.',
+            ],
                 ['fnb.orders', 'Buka Papan pesanan']);
         }
 
@@ -470,11 +486,11 @@ class GuideTopics
                 ['Buka **Lainnya › Pengaturan '.$Store.'**, lalu ketuk **Unggah logo**.', 'profil-logo'],
                 ['Isi nama, alamat, dan nomor HP '.$store.', lalu ketuk **Simpan**.', 'profil-isi'],
                 ['Ukuran kertas, QR, dan info lain diatur di **Tampilan Struk & Invoice**. Pratinjaunya langsung berubah.', 'struk-pratinjau'],
-            ], [self::locked($tenant, 'custom_receipt') ? 'Logo di struk dan invoice tersedia di Paket Lengkap.' : 'Logonya cukup diunggah sekali, lalu dipakai di struk dan invoice. Mau logo lain khusus struk? Ganti di **Tampilan Struk & Invoice**.'],
+            ], [self::locked($tenant, 'custom_receipt') ? 'Logo di struk dan invoice tersedia di '.PlanLimits::label().'.' : 'Logonya cukup diunggah sekali, lalu dipakai di struk dan invoice. Mau logo lain khusus struk? Ganti di **Tampilan Struk & Invoice**.'],
                 ['more.settings', 'Buka Pengaturan']),
             self::topic('staff', 'Tambah kasir & admin', 'user-plus', 'Buat akun untuk karyawan. Tiap orang masuk dengan akunnya sendiri.', [
                 ['Buka **Lainnya › Kasir & Admin**, lalu ketuk **+ Tambah**.', 'pengguna-tambah'],
-                ['Pilih perannya. **Kasir** hanya melihat layar jualan dan shift. **Admin** juga mengelola '.$item.', stok, pelanggan, dan laporan.', 'pengguna-peran'],
+                ['Pilih perannya. **Kasir** hanya melihat layar jualan dan shift. **Admin Toko** juga mengelola '.$item.', stok, pelanggan, dan laporan.', 'pengguna-peran'],
                 ['Isi nama, email, dan kata sandinya. Karyawan masuk dengan email itu di HP-nya sendiri.', 'pengguna-isi'],
             ], ['Pengaturan '.$store.', struk, karyawan, dan paket hanya bisa diubah pemilik.'],
                 ['more.users', 'Buka Kasir & Admin'], null, PlanLimits::limit($tenant, 'kasir') === 0 && PlanLimits::limit($tenant, 'admin') === 0),

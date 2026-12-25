@@ -15,7 +15,8 @@ class QiospayCallbackController extends Controller
 {
     public function __invoke(Request $request, PaymentService $payments): JsonResponse
     {
-        abort_unless(config('services.qiospay.enabled'), 404);
+        // Bukan flag enabled: tagihan lama tetap diterima setelah gateway diganti, selama kuncinya masih terisi
+        abort_unless($payments->accepts('qiospay'), 404);
 
         $payment = $payments->handleQiospayCallback($request->getContent(), (string) $request->header('X-QiosPay-Signature', ''));
 

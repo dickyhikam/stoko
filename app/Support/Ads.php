@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Ad;
 use App\Models\Tenant;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Slot iklan untuk toko Paket Gratis. Urutan isi: iklan sendiri (dikelola Super Admin),
@@ -23,6 +24,18 @@ class Ads
     public static function shouldShow(?Tenant $tenant): bool
     {
         return $tenant !== null && ! PlanLimits::can($tenant, 'no_ads');
+    }
+
+    /** Paket yang menampilkan iklan: fitur "Tanpa iklan"-nya mati di Paket & Akses. @return array<string, string> key => "Paket Gratis" */
+    public static function plans(): array
+    {
+        return collect(PlanLimits::plans())->reject(fn ($p) => $p['features']['no_ads'] ?? false)->map(fn ($p) => 'Paket '.$p['name'])->all();
+    }
+
+    /** Toko yang melihat iklan: shouldShow() sebagai query, hanya yang tidak terkunci. */
+    public static function audience(): Builder
+    {
+        return Tenant::whereActive()->whereIn('subscription_plan', array_keys(self::plans()));
     }
 
     /** Pilih satu iklan aktif untuk slot ini (acak, sesuai bobot) dan hitung tayangannya. */

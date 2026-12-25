@@ -11,12 +11,18 @@ class CustomerPayment extends Model
     use BelongsToTenant;
 
     protected $fillable = [
-        'tenant_id', 'customer_id', 'sale_id', 'user_id', 'amount', 'note',
+        'tenant_id', 'customer_id', 'sale_id', 'user_id', 'cashier_shift_id', 'amount', 'note',
     ];
 
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
+    }
+
+    /** Laci yang menerima uangnya (null = tidak masuk laci). */
+    public function cashierShift(): BelongsTo
+    {
+        return $this->belongsTo(CashierShift::class);
     }
 
     public function sale(): BelongsTo

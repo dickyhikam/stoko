@@ -1,9 +1,7 @@
 {{-- Kerangka halaman auth: form di kiri, panel gelap (slot `aside`) di kanan pada layar lebar.
      Dipakai di dalam komponen Livewire auth.* (layout guest tetap jadi pembungkus HTML). --}}
 @push('head')
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    @include('partials.font')
 @endpush
 
 <div class="min-h-screen bg-canvas font-display text-forest-900 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:p-3">
@@ -65,7 +63,7 @@
             @isset($topAction)
                 {{ $topAction }}
             @else
-                <a href="/" class="h-10 px-4 rounded-full border border-forest-900/10 bg-white/70 hover:bg-white text-[13px] font-medium text-forest-900/70 hover:text-forest-900 flex items-center gap-1.5 transition">
+                <a href="/" class="h-10 px-4 rounded-lg border border-forest-900/10 bg-white/70 hover:bg-white text-[13px] font-medium text-forest-900/70 hover:text-forest-900 flex items-center gap-1.5 transition">
                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M19 12H5M11 6l-6 6 6 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
                     Beranda
                 </a>
@@ -89,10 +87,8 @@
 
     {{-- ===== Panel kanan (desktop) ===== --}}
     @isset($aside)
-        <aside class="hidden lg:flex relative overflow-hidden rounded-[32px] bg-forest-900 text-white">
+        <aside class="hidden lg:flex relative overflow-hidden rounded-3xl bg-forest-900 text-white">
             <div class="absolute inset-0 auth-grid"></div>
-            <div class="absolute -top-32 -right-24 w-[26rem] h-[26rem] rounded-full bg-zest/15 blur-3xl auth-blob"></div>
-            <div class="absolute -bottom-32 -left-24 w-96 h-96 rounded-full bg-forest-600/50 blur-3xl auth-blob" style="animation-delay: -9s;"></div>
 
             <div class="relative w-full flex flex-col justify-center px-12 xl:px-16 py-14">
                 {{ $aside }}

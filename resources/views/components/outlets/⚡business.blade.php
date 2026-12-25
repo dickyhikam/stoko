@@ -140,7 +140,7 @@ class extends Component
     <x-slot:topAction>
         @if($step < 4)
             <a href="{{ route('dashboard') }}" wire:navigate
-               class="h-10 pl-1.5 pr-4 rounded-full border border-forest-900/10 bg-white/70 hover:bg-white text-[13px] font-medium text-forest-900/70 hover:text-forest-900 flex items-center gap-2 transition">
+               class="h-10 pl-1.5 pr-4 rounded-lg border border-forest-900/10 bg-white/70 hover:bg-white text-[13px] font-medium text-forest-900/70 hover:text-forest-900 flex items-center gap-2 transition">
                 <span class="w-7 h-7 rounded-full bg-forest-900 text-zest flex items-center justify-center text-[11px] font-extrabold">{{ mb_strtoupper(mb_substr($current->name, 0, 1)) }}</span>
                 <span class="sm:hidden font-semibold">Batal</span>
                 <span class="hidden sm:inline whitespace-nowrap">Batal, kembali ke <span class="font-semibold">{{ \Illuminate\Support\Str::limit($current->name, 22) }}</span></span>
@@ -156,8 +156,8 @@ class extends Component
     @if($step === 1)
         <div wire:key="biz-type">
             <div class="auth-anim auth-anim-1 mt-8">
-                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-zest-soft text-forest-800 text-[12px] font-semibold">
-                    <x-icon name="sparkles" class="w-3.5 h-3.5" /> Usaha ke-{{ count($businesses) + 1 }}
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-zest-soft text-forest-800 text-[12px] font-semibold">
+                    <x-icon name="store" class="w-3.5 h-3.5" /> Usaha ke-{{ count($businesses) + 1 }}
                 </span>
                 <h1 class="mt-4 text-[32px] sm:text-[36px] leading-[1.08] font-bold tracking-[-0.025em]">Buka usaha baru</h1>
                 <p class="mt-2 text-[15px] text-forest-900/55">Usaha terpisah dengan barang/menu, kasir, dan laporan sendiri. Mau buka cabang {{ $current->name }}? Pakai <a href="{{ route('outlets.create') }}" wire:navigate class="font-semibold text-forest-900 underline decoration-zest decoration-2 underline-offset-2">Tambah cabang</a>.</p>
@@ -187,7 +187,7 @@ class extends Component
             </div>
 
             {{-- Pratinjau ringkas di HP (panel kanan hanya di layar lebar) --}}
-            <div class="auth-anim auth-anim-2 lg:hidden mt-6 flex items-center gap-3 rounded-[22px] bg-forest-900 text-white p-3 pr-4">
+            <div class="auth-anim auth-anim-2 lg:hidden mt-6 flex items-center gap-3 rounded-2xl bg-forest-900 text-white p-3 pr-4">
                 <span class="relative w-12 h-12 shrink-0 rounded-2xl bg-zest text-forest-900 flex items-center justify-center text-[18px] font-extrabold">
                     {{ trim($name) !== '' ? mb_strtoupper(mb_substr(trim($name), 0, 1)) : '?' }}
                     @if($isFnb)<span class="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-amber-400 ring-2 ring-forest-900"></span>@endif
@@ -223,7 +223,7 @@ class extends Component
                 <x-ui.address-map class="auth-anim auth-anim-4" label="Alamat usaha" placeholder="Jl. Mawar No. 12" />
 
                 <button wire:click="next" type="button"
-                        class="auth-anim auth-anim-5 group tap relative w-full h-[52px] mt-1 rounded-full bg-forest-900 hover:bg-forest-800 text-white font-semibold text-[15px] shadow-xl shadow-forest-900/15 transition">
+                        class="auth-anim auth-anim-5 group tap relative w-full h-[52px] mt-1 rounded-lg bg-forest-900 hover:bg-forest-800 text-white font-semibold text-[15px] shadow-xl transition">
                     Lanjut
                     <span class="absolute right-1.5 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-zest text-forest-900 flex items-center justify-center">
                         <svg class="w-4 h-4 -rotate-45 group-hover:rotate-0 transition-transform duration-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">{!! $arrow !!}</svg>
@@ -253,10 +253,10 @@ class extends Component
                 @foreach($options as $i => [$key, $icon, $title, $desc, $badge])
                     @php $on = $starter === $key; @endphp
                     <button type="button" wire:click="$set('starter', '{{ $key }}')" role="radio" aria-checked="{{ $on ? 'true' : 'false' }}"
-                            class="auth-anim auth-anim-{{ min($i + 2, 5) }} relative w-full text-left rounded-[22px] border p-4 transition-all duration-300
-                                   {{ $on ? 'bg-forest-900 border-forest-900 text-white shadow-xl shadow-forest-900/20' : 'bg-white border-forest-900/10 hover:border-forest-900/30' }}">
+                            class="auth-anim auth-anim-{{ min($i + 2, 5) }} relative w-full text-left rounded-2xl border p-4 transition-all duration-300
+                                   {{ $on ? 'bg-forest-900 border-forest-900 text-white shadow-xl' : 'bg-white border-forest-900/10 hover:border-forest-900/30' }}">
                         @if($badge)
-                            <span class="absolute -top-2.5 right-5 px-2.5 py-0.5 rounded-full bg-zest text-forest-900 text-[10px] font-bold tracking-wide">{{ strtoupper($badge) }}</span>
+                            <span class="absolute -top-2.5 right-5 px-2.5 py-0.5 rounded-lg bg-zest text-forest-900 text-[10px] font-bold tracking-wide">{{ strtoupper($badge) }}</span>
                         @endif
                         <span class="flex items-start gap-3.5">
                             <span class="w-11 h-11 shrink-0 rounded-2xl flex items-center justify-center {{ $on ? 'bg-zest text-forest-900' : 'bg-zest-soft text-forest-800' }}">
@@ -275,7 +275,7 @@ class extends Component
                 @error('starter') <span data-error="starter" class="text-rose-600 text-[13px] block">{{ $message }}</span> @enderror
             </div>
 
-            <div class="auth-anim auth-anim-5 mt-5 flex items-start gap-3 rounded-[20px] bg-white border border-forest-900/10 p-4">
+            <div class="auth-anim auth-anim-5 mt-5 flex items-start gap-3 rounded-2xl bg-white border border-forest-900/10 p-4">
                 <span class="w-9 h-9 shrink-0 rounded-xl bg-canvas text-forest-800 flex items-center justify-center"><x-icon name="calendar" class="w-[18px] h-[18px]" /></span>
                 <span class="text-[12.5px] text-forest-900/60 leading-relaxed">
                     Langsung aktif, ikut masa aktif <span class="font-semibold text-forest-900">{{ $current->name }}</span>
@@ -290,7 +290,7 @@ class extends Component
                     <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M19 12H5M11 6l-6 6 6 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 </button>
                 <button wire:click="save" type="button" wire:loading.attr="disabled" wire:target="save"
-                        class="group tap relative flex-1 h-[52px] rounded-full bg-forest-900 hover:bg-forest-800 text-white font-semibold text-[15px] shadow-xl shadow-forest-900/15 transition disabled:opacity-70">
+                        class="group tap relative flex-1 h-[52px] rounded-lg bg-forest-900 hover:bg-forest-800 text-white font-semibold text-[15px] shadow-xl transition disabled:opacity-70">
                     <span wire:loading.remove wire:target="save">
                         Buka {{ $isFnb ? 'Warung' : 'Toko' }}
                         <span class="absolute right-1.5 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-zest text-forest-900 flex items-center justify-center">
@@ -312,7 +312,7 @@ class extends Component
             <div class="auth-anim relative mx-auto mt-6 w-28 h-28">
                 <span class="biz-ring absolute inset-0 rounded-full bg-zest/40"></span>
                 <span class="biz-ring absolute inset-0 rounded-full bg-zest/30" style="animation-delay: .6s"></span>
-                <span class="biz-pop relative w-28 h-28 rounded-full bg-forest-900 text-zest flex items-center justify-center text-[40px] font-extrabold shadow-2xl shadow-forest-900/30">
+                <span class="biz-pop relative w-28 h-28 rounded-full bg-forest-900 text-zest flex items-center justify-center text-[40px] font-extrabold shadow-2xl">
                     {{ mb_strtoupper(mb_substr($created['name'], 0, 1)) }}
                     <span class="absolute -bottom-1 -right-1 w-10 h-10 rounded-full bg-zest text-forest-900 ring-4 ring-canvas flex items-center justify-center">
                         <x-icon name="check" class="w-5 h-5" stroke="3" />
@@ -325,16 +325,16 @@ class extends Component
                 @if($created['until']) Aktif sampai {{ $created['until'] }}.@endif
             </p>
 
-            <div class="auth-anim auth-anim-4 mt-7 text-left rounded-[24px] bg-white border border-forest-900/10 divide-y divide-forest-900/5">
+            <div class="auth-anim auth-anim-4 mt-7 text-left rounded-2xl bg-white border border-forest-900/10 divide-y divide-forest-900/5">
                 @foreach(array_filter([
                     $created['fnb']
                         ? [route('products'), 'soup', $created['items'] ? 'Sesuaikan menu & harga' : 'Tambah menu pertama', 'Ubah nama, harga, dan foto menu']
                         : [route('products'), 'package', $created['items'] ? 'Isi stok barang' : 'Tambah barang pertama', 'Scan barcode atau impor dari Excel'],
                     $created['fnb'] ? [route('menu.options'), 'layers', 'Atur level & topping', 'Pilihan yang ditanyakan kasir'] : null,
                     [route('more.users'), 'users', 'Ajak karyawan', 'Kasir dari usaha lain bisa langsung ditambahkan'],
-                    [route('more.settings'), 'receipt', 'Struk & QRIS', 'Catatan kaki struk dan gambar QRIS'],
+                    [route('more.payments'), 'receipt', 'QRIS & metode pembayaran', 'Unggah gambar QRIS dan isi rekening transfer'],
                 ]) as [$href, $icon, $title, $desc])
-                    <a href="{{ $href }}" wire:navigate class="group flex items-center gap-3.5 p-4 hover:bg-canvas/60 first:rounded-t-[24px] last:rounded-b-[24px] transition">
+                    <a href="{{ $href }}" wire:navigate class="group flex items-center gap-3.5 p-4 hover:bg-canvas/60 first:rounded-t-2xl last:rounded-b-2xl transition">
                         <span class="w-10 h-10 shrink-0 rounded-2xl bg-zest-soft text-forest-800 flex items-center justify-center"><x-icon :name="$icon" class="w-5 h-5" /></span>
                         <span class="min-w-0 flex-1">
                             <span class="block text-[14px] font-semibold">{{ $title }}</span>
@@ -346,7 +346,7 @@ class extends Component
             </div>
 
             <a href="{{ route('dashboard') }}" wire:navigate
-               class="auth-anim auth-anim-5 group tap relative mt-6 w-full h-[52px] rounded-full bg-forest-900 hover:bg-forest-800 text-white font-semibold text-[15px] shadow-xl shadow-forest-900/15 transition flex items-center justify-center">
+               class="auth-anim auth-anim-5 group tap relative mt-6 w-full h-[52px] rounded-lg bg-forest-900 hover:bg-forest-800 text-white font-semibold text-[15px] shadow-xl transition flex items-center justify-center">
                 Masuk ke {{ $created['name'] }}
                 <span class="absolute right-1.5 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-zest text-forest-900 flex items-center justify-center">
                     <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">{!! $arrow !!}</svg>
@@ -366,7 +366,7 @@ class extends Component
     {{-- ===== PANEL KANAN ===== --}}
     <x-slot:aside>
         <div class="auth-anim auth-anim-2">
-            <span class="inline-flex items-center gap-2 text-[12px] font-medium text-zest bg-zest/10 border border-zest/25 px-3.5 py-1.5 rounded-full">
+            <span class="inline-flex items-center gap-2 text-[12px] font-medium text-zest bg-zest/10 border border-zest/25 px-3.5 py-1.5 rounded-lg">
                 <span class="relative flex h-2 w-2">
                     <span class="absolute inline-flex h-full w-full rounded-full bg-zest opacity-70 animate-ping"></span>
                     <span class="relative inline-flex rounded-full h-2 w-2 bg-zest"></span>

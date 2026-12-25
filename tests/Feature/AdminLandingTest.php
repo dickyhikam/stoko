@@ -131,4 +131,18 @@ class AdminLandingTest extends TestCase
     {
         $this->get('/testimoni/token-ngawur')->assertOk()->assertSee('Link tidak berlaku');
     }
+
+    public function test_email_kontak_dan_penyelenggara_diatur_dari_panel(): void
+    {
+        $this->actingAs($this->admin(), 'admin');
+        $page = Livewire::test('admin.landing')->set('tab', 'contact')->assertSee('Nama penyelenggara');
+
+        $page->set('contact.email', 'bukan email')->set('contact.address', 'Jl. Melati 1')->call('saveContact')
+            ->assertHasErrors(['contact.email', 'contact.company']);
+        $this->assertNull(\App\Support\Site::contactEmail());
+
+        $page->set('contact.email', ' halo@tosellba.test ')->set('contact.company', 'CV Contoh')->call('saveContact')->assertHasNoErrors();
+        $this->assertSame('halo@tosellba.test', \App\Support\Site::contactEmail());
+        $this->assertSame('CV Contoh, Jl. Melati 1', \App\Support\Site::operator());
+    }
 }

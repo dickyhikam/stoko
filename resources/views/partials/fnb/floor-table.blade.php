@@ -1,8 +1,9 @@
 {{-- Satu meja di denah (kanvas ber-container-type, satuan cqw = % lebar kanvas).
      Butuh: $t (DiningTable), $box (x,y,w,h satuan kanvas), $status ('free'|'reserved'|'occupied'|'edit'),
-     opsional $guests (kursi terisi), $detail (teks kecil), $selected, $attrs (atribut tambahan untuk elemen meja). --}}
+     opsional $canvasH (tinggi kanvas, bawaan 640), $guests (kursi terisi), $detail (teks kecil), $selected, $attrs (atribut tambahan untuk elemen meja). --}}
 @php
     $chairs = \App\Support\FloorPlan::chairs($t);
+    $unitY = ($canvasH ?? \App\Models\DiningTable::CANVAS_H) / 100;   // satuan kanvas per 1% tinggi
     $guests ??= null;
     $selected ??= false;
     $detail ??= null;
@@ -25,7 +26,7 @@
 @endphp
 <div {{ ($attrs ?? new \Illuminate\View\ComponentAttributeBag())->merge([
         'class' => 'absolute group '.($t->is_active ? '' : 'opacity-40'),
-        'style' => 'left: '.($box['x'] / 10).'%; top: '.($box['y'] / 6.4).'%; width: '.($box['w'] / 10).'%; height: '.($box['h'] / 6.4).'%',
+        'style' => 'left: '.($box['x'] / 10).'%; top: '.round($box['y'] / $unitY, 3).'%; width: '.($box['w'] / 10).'%; height: '.round($box['h'] / $unitY, 3).'%',
      ]) }}>
     @if($round)
         {{-- Kursi melingkar --}}
@@ -40,7 +41,7 @@
         <div class="absolute inset-y-[12%] right-full mr-[0.7cqw] flex flex-col justify-around">@for($i = 0; $i < $chairs['left']; $i++){!! $chair('left') !!}@endfor</div>
     @endif
 
-    <div class="absolute inset-0 {{ $round ? 'rounded-full' : 'rounded-[1.4cqw]' }} border-[0.25cqw] {{ $body }} flex flex-col items-center justify-center text-center px-[0.6cqw] transition-shadow duration-200 group-hover:shadow-lg {{ $t->is_active ? '' : 'border-dashed' }}">
+    <div class="absolute inset-0 {{ $round ? 'rounded-full' : 'rounded-[1.4cqw]' }} border-[0.25cqw] {{ $body }} flex flex-col items-center justify-center text-center px-[0.6cqw] transition-shadow duration-200 {{ $t->is_active ? '' : 'border-dashed' }}">
         <span class="font-bold text-[max(12px,1.45cqw)] leading-tight truncate max-w-full">{{ $t->name }}</span>
         <span class="mt-[0.2cqw] text-[max(10px,1.15cqw)] font-semibold opacity-70 flex items-center gap-[0.35cqw]">
             <svg class="w-[max(11px,1.25cqw)] h-[max(11px,1.25cqw)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.4 3.3-5.5 6.5-5.5s5.9 2.1 6.5 5.5M16 11.5a3 3 0 1 0-.5-6M18.5 14.8c1.7.7 2.8 2.4 3 5.2" stroke-linecap="round"/></svg>

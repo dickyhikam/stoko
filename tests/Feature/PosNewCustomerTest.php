@@ -47,14 +47,20 @@ class PosNewCustomerTest extends TestCase
         $this->assertSame(1, Customer::count());
     }
 
-    public function test_paket_tanpa_fitur_pelanggan_tidak_bisa_menambah(): void
+    public function test_paket_gratis_boleh_menambah_pelanggan_tapi_tidak_bisa_hutang(): void
     {
         [$owner, $tenant] = $this->makeUserWithTenant('owner');
         $tenant->update(['subscription_plan' => 'gratis', 'subscription_status' => 'active', 'trial_ends_at' => null]);
 
         Livewire::actingAs($owner)->test('sales.pos')
+            ->assertSee('Pilih pelanggan')
             ->set('newCustomerName', 'Bu Rina')
             ->call('createCustomer')
-            ->assertForbidden();
+            ->assertHasNoErrors()
+            ->assertSet('customerId', Customer::first()->id)
+            ->assertSee('Mencatat hutang ada di Paket Lengkap')
+            ->assertDontSee('Sisa pembayaran dicatat sebagai hutang.')
+            ->call('togglePayAsDebt')
+            ->assertSet('payAsDebt', false);
     }
 }

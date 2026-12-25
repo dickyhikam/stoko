@@ -33,7 +33,7 @@
         <span class="r">{{ $sale->user->name }}</span>
     </div>
 @endif
-@if($receipt['show_customer'] && $sale->customer)
+@if(($receipt['show_customer'] || $sale->owes()) && $sale->customer)
     <div class="row sm">
         <span class="l">Pelanggan</span>
         <span class="r">{{ $sale->customer->name }}</span>
@@ -114,19 +114,18 @@
         <span class="r">{{ number_format($sale->change_amount, 0, ',', '.') }}</span>
     </div>
 @endif
-@if($receipt['show_customer'] && $sale->customer)
-    @if($sale->debt_amount > 0)
-        <div class="row">
-            <span class="l">Sisa hutang</span>
-            <span class="r">{{ number_format($sale->debt_amount, 0, ',', '.') }}</span>
-        </div>
-    @endif
-    @if($sale->points_earned > 0)
-        <div class="row sm">
-            <span class="l">Poin didapat</span>
-            <span class="r">+{{ number_format($sale->points_earned, 0, ',', '.') }}</span>
-        </div>
-    @endif
+{{-- Sisa hutang selalu dicetak: bukti untuk yang ngebon --}}
+@if($sale->owes())
+    <div class="row">
+        <span class="l">Sisa hutang</span>
+        <span class="r">{{ number_format($sale->debt_amount, 0, ',', '.') }}</span>
+    </div>
+@endif
+@if($receipt['show_customer'] && $sale->customer && ! $sale->isVoid() && $sale->points_earned > 0)
+    <div class="row sm">
+        <span class="l">Poin didapat</span>
+        <span class="r">+{{ number_format($sale->points_earned, 0, ',', '.') }}</span>
+    </div>
 @endif
 
 <hr class="hr">

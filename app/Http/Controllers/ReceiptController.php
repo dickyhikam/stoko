@@ -16,11 +16,7 @@ class ReceiptController extends Controller
 {
     public function show(int $id)
     {
-        $tenant = TenantContext::current();
-
-        abort_unless($tenant && PlanLimits::can($tenant, 'print_receipt'), 403,
-            'Fitur cetak struk tidak tersedia di paket Anda.');
-
+        $tenant = self::allowed();
         $sale = Sale::with(['items.modifiers', 'user', 'customer'])->findOrFail($id);
 
         $receipt = ReceiptSettings::effective($tenant);
@@ -36,12 +32,24 @@ class ReceiptController extends Controller
     }
 
     /**
+     * Satu kunci paket untuk ketiganya. Gambar struk berisi struk yang sama dan invoice punya tombol Cetak,
+     * jadi kalau hanya halaman struk yang ditutup, kuncinya bisa dilewati.
+     */
+    private static function allowed(): Tenant
+    {
+        $tenant = TenantContext::current();
+        abort_unless($tenant && PlanLimits::can($tenant, 'print_receipt'), 403, 'Cetak struk dan invoice tidak tersedia di paket Anda.');
+
+        return $tenant;
+    }
+
+    /**
      * Invoice rapi (bukan gaya thermal) untuk dikirim ke pelanggan sebagai gambar / PDF, atau dicetak di kertas A5/A4.
      * Gambar & PDF dibuat di browser dari halaman ini, jadi isinya selalu sama dengan yang terlihat.
      */
     public function invoice(int $id)
     {
-        $tenant = TenantContext::current();
+        $tenant = self::allowed();
         $sale = Sale::with(['items.modifiers', 'user', 'customer'])->findOrFail($id);
         $receipt = ReceiptSettings::effective($tenant);
 
@@ -78,7 +86,7 @@ class ReceiptController extends Controller
         $due = $sale->is_paid_off ? 0 : max(0, (int) $sale->debt_amount);
         $label = $due > 0
             ? 'BELUM LUNAS'.$suffix
-            : 'LUNAS'.($suffix ?: ' · '.($sale->paid_at ?? $sale->created_at)->translatedFormat('d M Y'));
+            : 'LUNAS'.($suffix ?: ' · '.$sale->settledAt()->translatedFormat('d M Y'));
 
         return ['label' => $label, 'tone' => $due > 0 ? 'amber' : 'green', 'paid' => $total - $due, 'due' => $due];
     }
@@ -97,7 +105,7 @@ class ReceiptController extends Controller
     /** Struk sebagai gambar PNG untuk dibagikan ke WhatsApp (isi sama dengan struk cetak). */
     public function image(int $id)
     {
-        $tenant = TenantContext::current();
+        $tenant = self::allowed();
         $sale = Sale::with(['items.modifiers', 'user', 'customer'])->findOrFail($id);
         $columns = ReceiptSettings::effective($tenant)['paper'] === '80' ? 48 : 32;
 

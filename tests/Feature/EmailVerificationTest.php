@@ -84,6 +84,7 @@ class EmailVerificationTest extends TestCase
     public function test_lupa_password_memakai_template_tosellba(): void
     {
         Notification::fake();
+        $this->withoutDefer();   // emailnya dikirim setelah jawaban; di tes dijalankan langsung
         $user = User::create(['name' => 'A', 'email' => 'a@toko.test', 'password' => 'password']);
 
         Livewire::test('auth.forgot-password')->set('email', 'a@toko.test')->call('submit');

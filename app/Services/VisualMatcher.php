@@ -4,7 +4,8 @@ namespace App\Services;
 
 use App\Models\Product;
 use App\Models\ProductVisual;
-use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\LazyCollection;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -17,6 +18,7 @@ class VisualMatcher
     public const DIM_MIN = 128;
     public const DIM_MAX = 2048;
     public const PER_PRODUCT = 20;     // batas sidik jari per barang
+    public const PER_STORE = 6000;     // batas sidik jari per toko: sekali kenali membaca semuanya, segini masih sekitar 0,2 detik
     public const TEACH_MAX = 12;       // foto per sesi "Ajari kamera"
     public const MIN_SCORE = 0.55;     // di bawah ini dianggap tidak dikenali
 
@@ -50,9 +52,12 @@ class VisualMatcher
         return array_map(fn ($x) => $x / $norm, $v);
     }
 
+    /** Bentuk simpan: 1 byte per angka (-127..127). Skornya hanya bergeser di angka desimal keempat, datanya 4 kali lebih kecil. */
     public static function encode(array $v): string
     {
-        return base64_encode(pack('g*', ...$v));
+        $max = max(array_map('abs', $v)) ?: 1.0;
+
+        return base64_encode(pack('c*', ...array_map(fn ($x) => (int) round($x / $max * 127), $v)));
     }
 
     /** Simpan sidik jari baru untuk barang (dibatasi per barang; yang terlama dibuang). */
@@ -70,16 +75,25 @@ class VisualMatcher
             $saved++;
         }
 
-        // Pangkas: buang hasil konfirmasi terlama dulu, baru hasil "ajari"
-        $ids = ProductVisual::where('product_id', $product->id)
-            ->orderByRaw("CASE source WHEN 'confirm' THEN 0 ELSE 1 END")->orderBy('id')
-            ->pluck('id');
-        if ($ids->count() > self::PER_PRODUCT) {
-            ProductVisual::whereIn('id', $ids->take($ids->count() - self::PER_PRODUCT))->delete();
+        $count = ProductVisual::where('product_id', $product->id)->count();
+        $this->dropOldest($product->id, $count - self::PER_PRODUCT);
+
+        // Toko sudah penuh: dikurangi dari barang yang contohnya paling banyak, supaya tidak ada barang yang jadi tidak dikenali
+        $all = fn () => ProductVisual::withoutGlobalScopes()->where('tenant_id', $product->tenant_id);
+        for ($over = $all()->count() - self::PER_STORE; $over > 0; $over--) {
+            $this->dropOldest((int) $all()->groupBy('product_id')->orderByRaw('COUNT(*) DESC, product_id')->limit(1)->value('product_id'), 1);
         }
 
-        $this->forget($product->tenant_id);
         return $saved;
+    }
+
+    /** Hasil konfirmasi terlama dulu, baru hasil "ajari". */
+    private function dropOldest(int $productId, int $count): void
+    {
+        if ($count > 0) {
+            ProductVisual::withoutGlobalScopes()->whereIn('id', ProductVisual::withoutGlobalScopes()->where('product_id', $productId)
+                ->orderByRaw("CASE source WHEN 'confirm' THEN 0 ELSE 1 END")->orderBy('id')->limit($count)->pluck('id'))->delete();
+        }
     }
 
     /**
@@ -91,14 +105,20 @@ class VisualMatcher
     {
         $dim = count($query);
         $best = [];
-        foreach ($this->index($tenantId) as [$productId, $vecDim, $vec]) {
-            if ($vecDim !== $dim) continue; // model berbeda: jangan dibandingkan
-            $dot = 0.0;
-            for ($i = 0; $i < $dim; $i++) {
-                $dot += $vec[$i] * $query[$i];
+        foreach ($this->samples($tenantId, $dim) as $row) {
+            $bin = (string) base64_decode($row->vector);
+            if (strlen($bin) !== $dim) {
+                continue;
             }
-            if (! isset($best[$productId]) || $dot > $best[$productId]) {
-                $best[$productId] = $dot;
+            $dot = 0.0;
+            $size = $i = 0;
+            foreach (unpack('c*', $bin) as $x) {
+                $dot += $x * $query[$i++];
+                $size += $x * $x;
+            }
+            $score = $size > 0 ? $dot / sqrt($size) : 0.0;
+            if ($score > ($best[$row->product_id] ?? -1.0)) {
+                $best[$row->product_id] = $score;
             }
         }
         arsort($best);
@@ -124,17 +144,10 @@ class VisualMatcher
             ->selectRaw('product_id, count(*) as total')->groupBy('product_id')->pluck('total', 'product_id')->all();
     }
 
-    public function forget(int $tenantId): void
+    /** Dibaca bertahap langsung dari database, tanpa cache. Dimensi lain = model lain: jangan dibandingkan. */
+    private function samples(int $tenantId, int $dim): LazyCollection
     {
-        Cache::forget("visual-index:$tenantId");
-    }
-
-    /** @return array<int, array{0:int, 1:int, 2:array<int,float>}> */
-    private function index(int $tenantId): array
-    {
-        return Cache::remember("visual-index:$tenantId", now()->addHour(), fn () => ProductVisual::withoutGlobalScopes()
-            ->where('tenant_id', $tenantId)->get(['product_id', 'dim', 'vector'])
-            ->map(fn ($r) => [$r->product_id, (int) $r->dim, array_values(unpack('g*', base64_decode($r->vector)))])
-            ->all());
+        return DB::table('product_visuals')->where('tenant_id', $tenantId)->where('dim', $dim)
+            ->select(['id', 'product_id', 'vector'])->lazyById(1000);
     }
 }

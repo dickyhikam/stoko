@@ -13,7 +13,7 @@ import { embedFrame, getEmbedder } from './visual-recognizer';
 const FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'code_93', 'itf', 'codabar', 'qr_code'];
 
 let audio = null;
-function beep(ok) {
+export function beep(ok) {
     try {
         audio ??= new (window.AudioContext || window.webkitAudioContext)();
         const tones = ok ? [[1320, 0.07]] : [[330, 0.09], [220, 0.12]];
@@ -76,8 +76,7 @@ export function posScanner() {
         },
 
         onKey(e) {
-            // Kasir darurat (offline) menerima scan lewat kolom carinya sendiri
-            if (this.cam || e.isComposing || Alpine.store('offline')?.sellOpen) return;
+            if (this.cam || e.isComposing) return;
             const now = performance.now();
 
             if (e.key === 'Enter' || e.key === 'Tab') {
@@ -126,6 +125,11 @@ export function posScanner() {
         },
 
         async submit(code) {
+            // Kasir darurat (offline-sell.js) terbuka: server tidak terjangkau, barangnya dicari di katalog HP
+            if (Alpine.store('offline')?.sellOpen) {
+                window.dispatchEvent(new CustomEvent('pos-offline-scan', { detail: code }));
+                return;
+            }
             this.busy++;
             try {
                 const r = await this.$wire.scan(code);
@@ -136,6 +140,13 @@ export function posScanner() {
             } finally {
                 this.busy--;
             }
+        },
+
+        // Hasil scan yang diproses kasir darurat (bunyinya dari sana)
+        offlineScanned({ ok, text }) {
+            if (!this.cam) return;
+            this.camLast = { ok, text };
+            if (ok) this.camCount++;
         },
 
         feedback(r, withToast) {
@@ -167,6 +178,7 @@ export function posScanner() {
             this.camLast = null;
             this.camCount = 0;
             this.guesses = [];
+            if (Alpine.store('offline')?.sellOpen) this.mode = 'barcode';   // mengenali barang butuh server
             this.cam = true;
             if (this.mode === 'visual') this.loadVisual();
             await this.$nextTick();

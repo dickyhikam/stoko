@@ -11,7 +11,7 @@ use Livewire\Component;
 
 new
 #[Layout('components.layouts.guest')]
-#[Title('Reset Password')]
+#[Title('Kata Sandi Baru')]
 class extends Component
 {
     public string $token = '';
@@ -23,7 +23,7 @@ class extends Component
     public function mount(string $token): void
     {
         $this->token = $token;
-        $this->email = (string) request()->query('email', '');
+        $this->email = \App\Support\Query::text('email');
     }
 
     /** Kata sandi dicek ulang begitu diubah; kecocokan baru dicek setelah kolom "ulangi" diisi. */
@@ -46,7 +46,7 @@ class extends Component
     {
         $data = $this->validate([
             'token'    => ['required'],
-            'email'    => ['required', 'email'],
+            'email'    => ['required', 'email', 'max:255'],
             'password' => ['required', 'confirmed', 'min:8'],
         ], [], [
             'email' => 'Email',
@@ -106,7 +106,7 @@ class extends Component
             <span class="text-[13px] font-semibold text-forest-900/80">Email<x-ui.req /></span>
             <div class="relative mt-1.5">
                 <svg class="w-5 h-5 text-forest-900/35 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>
-                <input type="email" wire:model.live="email" autocomplete="email" inputmode="email"
+                <input type="email" wire:model.live="email" maxlength="255" autocomplete="email" inputmode="email"
                        class="auth-input pl-12">
             </div>
             @error('email') <span data-error="email" class="text-rose-600 text-[13px] mt-1.5 block">{{ $message }}</span> @enderror
@@ -130,7 +130,7 @@ class extends Component
         </label>
 
         <button type="submit"
-                class="auth-anim auth-anim-5 group tap relative w-full h-[52px] rounded-full bg-forest-900 hover:bg-forest-800 text-white font-semibold text-[15px] shadow-xl shadow-forest-900/15 transition disabled:opacity-70"
+                class="auth-anim auth-anim-5 group tap relative w-full h-[52px] rounded-lg bg-forest-900 hover:bg-forest-800 text-white font-semibold text-[15px] shadow-xl transition disabled:opacity-70"
                 wire:loading.attr="disabled" wire:target="submit">
             {{-- Satu pembungkus: wire:loading menimpa display elemen yang ditandai, jadi jangan taruh di elemen flex --}}
             <span wire:loading.remove wire:target="submit">

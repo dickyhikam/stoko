@@ -74,7 +74,7 @@ class extends Component
 
 <div class="space-y-5">
     <div class="flex items-center gap-3">
-        <a href="{{ route('dashboard') }}" wire:navigate class="tap w-11 h-11 rounded-2xl bg-white border border-forest-900/5 flex items-center justify-center" aria-label="Kembali">
+        <a href="{{ route('dashboard') }}" wire:navigate class="tap shrink-0 w-11 h-11 rounded-2xl bg-white border border-forest-900/5 flex items-center justify-center" aria-label="Kembali">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" class="w-4 h-4"><path d="M15 6l-6 6 6 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </a>
         <div>
@@ -89,7 +89,7 @@ class extends Component
             ['users', 'Karyawan bisa dibagi', 'Kasir/admin dari cabang lain bisa ditambahkan tanpa akun baru.'],
             ['card', 'Langganan per cabang', $root->isOnTrial() ? 'Ikut masa trial pusat, lalu tiap cabang berlangganan sendiri.' : 'Ikut masa aktif pusat sampai tanggalnya, lalu Rp '.number_format($price['price'], 0, ',', '.').'/bulan per cabang.'],
         ] as [$icon, $t, $d])
-            <div class="rounded-[22px] bg-white border border-forest-900/5 p-4">
+            <div class="rounded-2xl bg-white border border-forest-900/5 p-4">
                 <span class="w-9 h-9 rounded-xl bg-zest-soft text-forest-900 flex items-center justify-center"><x-icon :name="$icon" class="w-[18px] h-[18px]" /></span>
                 <div class="mt-3 font-semibold">{{ $t }}</div>
                 <div class="mt-0.5 text-forest-900/55">{{ $d }}</div>
@@ -97,7 +97,7 @@ class extends Component
         @endforeach
     </div>
 
-    <form novalidate wire:submit="save" class="rounded-[24px] bg-white border border-forest-900/5 p-5 space-y-4">
+    <form novalidate wire:submit="save" class="rounded-2xl bg-white border border-forest-900/5 p-5 space-y-4">
         <label class="block">
             <span class="text-[13px] font-semibold">Nama cabang<x-ui.req /></span>
             <input type="text" wire:model.blur="name" placeholder="{{ $root->name }} Cabang 2" maxlength="80"
@@ -107,7 +107,7 @@ class extends Component
         <div class="grid sm:grid-cols-2 gap-3">
             <label class="block">
                 <span class="text-[13px] font-semibold">Nomor HP <span class="text-forest-900/40 font-normal">(opsional)</span></span>
-                <input type="tel" wire:model.blur="phone" class="mt-1.5 block w-full h-12 rounded-2xl border-forest-900/10 bg-white focus:border-forest-700 focus:ring-zest/50">
+                <input type="tel" wire:model.blur="phone" maxlength="30" class="mt-1.5 block w-full h-12 rounded-2xl border-forest-900/10 bg-white focus:border-forest-700 focus:ring-zest/50">
             </label>
             <div class="sm:col-span-2"><x-ui.address-map /></div>
         </div>

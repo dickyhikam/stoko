@@ -12,4 +12,4 @@
     };
 @endphp
 
-<span class="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap {{ $class }}"><span class="w-1.5 h-1.5 rounded-full bg-current"></span>{{ $label }}</span>
+<span class="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-lg whitespace-nowrap {{ $class }}"><span class="w-1.5 h-1.5 rounded-full bg-current"></span>{{ $label }}</span>

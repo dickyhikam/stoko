@@ -243,7 +243,7 @@ final class Simulator
                     $this->products[$id]->forceFill(['stock' => $actual])->save();
                     $this->stock[$id] = $actual;
                     StockMovement::create([
-                        'product_id' => $id, 'type' => 'adjust', 'quantity' => $diff,
+                        'product_id' => $id, 'type' => 'adjust', 'quantity' => $diff, 'stock_after' => $actual,
                         'note' => 'Opname '.$ref, 'reference_id' => $opname->id,
                     ]);
                 }
@@ -446,6 +446,18 @@ final class Simulator
         $this->checkout($t, $items, $meta['payment_method'] === 'qris' ? $due : self::cash($due), $meta);
     }
 
+    /** Pelanggan warung makan dulu, bayar belakangan: tercatat sebagai hutang atas namanya. */
+    public function fnbDebt(Carbon $at, string $customer, int $qty): void
+    {
+        $p = collect($this->products)->first(fn (Product $p) => $p->modifierGroups->isEmpty() && ! $p->track_stock);
+        if ($p) {
+            $this->checkout($at, [['product_id' => $p->id, 'qty' => $qty]], 0, [
+                'order_type' => 'dine_in', 'customer_label' => $customer, 'payment_method' => 'tunai', 'allow_debt' => true,
+                'customer_id' => Customer::where('name', $customer)->value('id'),
+            ]);
+        }
+    }
+
     /** @return array<int, int> modifier_id => qty */
     private function chooseModifiers(Product $p): array
     {
@@ -544,6 +556,7 @@ final class Simulator
                 $sale->forceFill([
                     'debt_amount' => $newDebt, 'paid_amount' => $sale->paid_amount + $apply, 'is_paid_off' => $newDebt <= 0,
                 ])->save();
+                app(\App\Services\LoyaltyService::class)->earn($sale);
                 $remaining -= $apply;
             }
             $customer->recalculateDebtBalance();

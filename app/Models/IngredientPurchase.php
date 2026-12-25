@@ -34,9 +34,10 @@ class IngredientPurchase extends Model
     /** Alur supplier: permintaan (dari dapur) → dipesan → diterima & dicek. Belanja pasar langsung diterima. */
     public const STATUSES = ['requested' => 'Permintaan', 'ordered' => 'Dipesan', 'received' => 'Diterima'];
 
+    /** Yang sudah dihapus dari daftar tetap terbaca di sini. */
     public function supplier(): BelongsTo
     {
-        return $this->belongsTo(Supplier::class);
+        return $this->belongsTo(Supplier::class)->withTrashed();
     }
 
     public function isPending(): bool

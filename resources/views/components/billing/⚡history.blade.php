@@ -14,7 +14,8 @@ class extends Component
     public function with(): array
     {
         return [
-            'payments' => Payment::with('voucher:id,code')->latest()->limit(50)->get(),
+            // Yang gagal dibuatkan halaman bayar tidak ditampilkan: pemilik belum pernah bisa membayarnya
+            'payments' => Payment::with('voucher:id,code')->opened()->latest()->limit(50)->get(),
         ];
     }
 };
@@ -35,10 +36,11 @@ class extends Component
         </div>
     </div>
 
-    <div class="rounded-[24px] bg-white border border-forest-900/5 overflow-hidden divide-y divide-forest-900/5">
+    <div class="rounded-2xl bg-white border border-forest-900/5 overflow-hidden divide-y divide-forest-900/5">
         @forelse($payments as $p)
             @php
                 $state = match (true) {
+                    $p->isRefunded()           => [in_array($p->gateway_status, \App\Models\Payment::PARTLY_REFUNDED, true) ? 'Dikembalikan sebagian' : 'Dikembalikan', 'bg-canvas text-forest-900/70', 'refresh', 'bg-canvas text-forest-900/50'],
                     $p->status === 'paid'      => ['Lunas', 'bg-zest-soft text-forest-800', 'check', 'bg-zest text-forest-900'],
                     $p->isAwaitingPayment()    => ['Menunggu bayar', 'bg-amber-100 text-amber-800', 'hourglass', 'bg-amber-100 text-amber-700'],
                     $p->isExpired()            => ['Kedaluwarsa', 'bg-canvas text-forest-900/55', 'clock', 'bg-canvas text-forest-900/40'],
@@ -55,11 +57,11 @@ class extends Component
                         <div class="flex items-start justify-between gap-3">
                             <div class="min-w-0">
                                 <div class="text-[15px] font-semibold leading-tight">Paket {{ $plan }} · {{ $p->days }} hari</div>
-                                <div class="mt-0.5 text-[12px] text-forest-900/50 truncate">{{ $p->created_at->translatedFormat('j M Y, H:i') }} · {{ $p->order_id }}</div>
+                                <div class="mt-0.5 text-[12px] text-forest-900/50 break-words">{{ $p->created_at->translatedFormat('j M Y, H:i') }} · {{ $p->order_id }}</div>
                             </div>
                             <div class="shrink-0 text-right">
                                 <div class="text-[15px] font-bold tabular-nums">Rp {{ number_format($p->amount, 0, ',', '.') }}</div>
-                                <span class="mt-1 inline-flex h-6 px-2.5 rounded-full text-[11px] font-bold items-center {{ $pill }}">{{ $label }}</span>
+                                <span class="mt-1 inline-flex h-6 px-2.5 rounded-lg text-[11px] font-bold items-center {{ $pill }}">{{ $label }}</span>
                             </div>
                         </div>
 
@@ -69,7 +71,7 @@ class extends Component
                                     <span class="text-forest-900/55">Dibayar {{ $p->paid_at->translatedFormat('j M Y, H:i') }}{{ $p->payment_type ? ' · '.($methods[$p->payment_type] ?? ucwords(str_replace('_', ' ', $p->payment_type))) : '' }}</span>
                                 @endif
                                 @if($p->voucher)
-                                    <span class="inline-flex items-center gap-1 font-semibold text-forest-800 bg-zest-soft rounded-full px-2 py-0.5">
+                                    <span class="inline-flex items-center gap-1 font-semibold text-forest-800 bg-zest-soft rounded-lg px-2 py-0.5">
                                         <x-icon name="ticket" class="w-3 h-3" /> {{ $p->voucher->code }} · {{ $p->discount ? '−Rp '.number_format($p->discount, 0, ',', '.') : 'Gratis '.$p->days.' hari' }}
                                     </span>
                                 @endif
@@ -85,11 +87,11 @@ class extends Component
                                 </div>
                                 @if($p->gateway === 'demo' || $p->redirect_url)
                                     <a href="{{ route('billing.checkout', ['plan' => $p->plan, 'order' => $p->order_id]) }}"
-                                       class="tap h-9 px-4 rounded-full bg-forest-900 hover:bg-forest-800 text-white text-[12.5px] font-semibold flex items-center transition">Lanjut bayar</a>
+                                       class="tap h-9 px-4 rounded-lg bg-forest-900 hover:bg-forest-800 text-white text-[12.5px] font-semibold flex items-center transition">Lanjut bayar</a>
                                 @endif
                             </div>
                         @elseif($p->isExpired())
-                            <div class="mt-2 text-[11.5px] text-forest-900/50">Tidak dibayar sampai {{ $p->expiresAt()->translatedFormat('j M, H:i') }}. Tidak ada tagihan yang tertinggal.</div>
+                            <div class="mt-2 text-[11.5px] text-forest-900/50">{{ $p->expiresAt()->isFuture() ? 'Kode bayarnya sudah lewat batas waktu.' : 'Tidak dibayar sampai '.$p->expiresAt()->translatedFormat('j M, H:i').'.' }} Tidak ada tagihan yang tertinggal.</div>
                         @elseif($p->status === 'cancelled')
                             <div class="mt-2 text-[11.5px] text-forest-900/50">Diganti tagihan baru (mis. voucher dipasang atau paket diganti).</div>
                         @endif

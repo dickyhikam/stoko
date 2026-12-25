@@ -49,11 +49,14 @@ export default {
         },
         canvas: '#f5f6f2',
       },
+      // Satu tangga sudut untuk seluruh aplikasi: lencana 6, tombol & isian 8–10, kartu 12, lembar pop-up 16
       borderRadius: {
-        sm: '10px',
-        md: '14px',
-        lg: '16px',
-        xl: '20px',
+        sm: '4px',
+        md: '6px',
+        lg: '8px',
+        xl: '10px',
+        '2xl': '12px',
+        '3xl': '16px',
       },
       boxShadow: {
         soft: '0 10px 30px rgba(15, 23, 42, 0.06)',

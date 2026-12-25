@@ -22,7 +22,7 @@
         <div class="p-2 flex gap-2 border-b border-forest-900/5">
             <div class="relative flex-1">
                 <x-icon name="search" class="w-4 h-4 text-forest-900/35 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input type="search" x-model="q" @keydown.enter.prevent="search()" placeholder="Cari di peta, mis. Jl. Mawar Sleman"
+                <input aria-label="Cari alamat di peta" type="search" x-model="q" @keydown.enter.prevent="search()" placeholder="Cari di peta, mis. Jl. Mawar Sleman"
                        class="w-full h-10 pl-9 pr-3 rounded-xl border-0 bg-canvas text-[13px] focus:ring-2 focus:ring-zest">
             </div>
             <button type="button" @click="search()" :disabled="busy" class="tap h-10 px-3.5 rounded-xl bg-forest-900 text-white text-[13px] font-semibold disabled:opacity-60">Cari</button>
@@ -45,7 +45,7 @@
 
         <div wire:ignore class="relative">
             <div x-ref="map" class="h-56 w-full bg-canvas z-0"></div>
-            <div x-show="busy" x-cloak class="absolute top-2 right-2 z-[500] h-7 px-2.5 rounded-full bg-white/95 shadow text-[11px] font-semibold flex items-center">Memuat…</div>
+            <div x-show="busy" x-cloak class="absolute top-2 right-2 z-[500] h-7 px-2.5 rounded-lg bg-white/95 shadow text-[11px] font-semibold flex items-center">Memuat…</div>
         </div>
 
         <div class="px-3 py-2 flex items-center justify-between gap-2 text-[11px]">

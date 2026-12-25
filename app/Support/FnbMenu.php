@@ -39,7 +39,7 @@ class FnbMenu
                 'groups'      => $p->modifierGroups->map(fn ($g) => [
                     'id'      => $g->id,
                     'name'    => $g->name,
-                    'min'     => $g->minRequired(),
+                    'min'     => $g->minRequired($g->modifiers->count()),
                     'max'     => $g->max_select,
                     'rule'    => $g->ruleLabel(),
                     'options' => $g->modifiers->map(fn ($m) => [

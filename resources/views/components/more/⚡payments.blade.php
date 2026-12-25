@@ -87,7 +87,7 @@ class extends Component
     /** Langsung tersimpan begitu gambar dipilih — tidak perlu tekan Simpan. */
     public function updatedQrisPhoto(): void
     {
-        $this->validate(['qrisPhoto' => ['image', 'max:2048']], [], ['qrisPhoto' => 'Gambar QRIS']);
+        $this->validate(['qrisPhoto' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:2048']], [], ['qrisPhoto' => 'Gambar QRIS']);
 
         $t = TenantContext::current();
         $old = $t->qris_image_path;
@@ -142,17 +142,17 @@ class extends Component
 
     <form novalidate wire:submit="save" class="space-y-4">
         {{-- Tunai --}}
-        <section class="enter-rise rounded-[24px] bg-white border border-forest-900/5 p-5 flex items-center gap-3">
+        <section class="enter-rise rounded-2xl bg-white border border-forest-900/5 p-5 flex items-center gap-3">
             <span class="w-11 h-11 shrink-0 rounded-2xl bg-zest-soft text-forest-800 flex items-center justify-center"><x-icon name="wallet" class="w-5 h-5" /></span>
             <div class="min-w-0 flex-1">
                 <div class="text-[15px] font-bold">Tunai</div>
                 <div class="text-[12px] text-forest-900/50">Uang masuk laci, dihitung di Shift kasir.</div>
             </div>
-            <span class="h-7 px-2.5 rounded-full bg-canvas text-[11px] font-semibold text-forest-900/55 flex items-center">Selalu aktif</span>
+            <span class="h-7 px-2.5 rounded-lg bg-canvas text-[11px] font-semibold text-forest-900/55 flex items-center">Selalu aktif</span>
         </section>
 
         @foreach($methods as $key => [$label, $hint, $icon])
-            <section wire:key="method-{{ $key }}" class="enter-rise rounded-[24px] bg-white border p-5 transition-colors {{ $this->{$key} ? 'border-forest-900/20' : 'border-forest-900/5' }}" style="--d: {{ $loop->iteration * 50 }}ms">
+            <section wire:key="method-{{ $key }}" class="enter-rise rounded-2xl bg-white border p-5 transition-colors {{ $this->{$key} ? 'border-forest-900/20' : 'border-forest-900/5' }}" style="--d: {{ $loop->iteration * 50 }}ms">
                 <label class="flex items-center gap-3 cursor-pointer">
                     <span class="w-11 h-11 shrink-0 rounded-2xl flex items-center justify-center transition-colors {{ $this->{$key} ? 'bg-forest-900 text-zest' : 'bg-canvas text-forest-900/50' }}"><x-icon :name="$icon" class="w-5 h-5" /></span>
                     <span class="min-w-0 flex-1">
@@ -180,17 +180,17 @@ class extends Component
                             <div class="text-[13px] font-semibold">Gambar QRIS</div>
                             <p class="text-[12px] text-forest-900/50">Muncul di layar kasir supaya pembeli bisa scan.</p>
                             <div class="flex items-center gap-2">
-                                <label class="tap h-9 px-4 rounded-full bg-forest-900 text-white hover:bg-forest-800 transition text-[13px] font-semibold inline-flex items-center cursor-pointer">
+                                <label class="tap h-9 px-4 rounded-lg bg-forest-900 text-white hover:bg-forest-800 transition text-[13px] font-semibold inline-flex items-center cursor-pointer">
                                     {{ $qrisUrl ? 'Ganti gambar' : 'Unggah gambar' }}
-                                    <input type="file" wire:model="qrisPhoto" accept="image/*" class="sr-only">
+                                    <input type="file" wire:model="qrisPhoto" accept="image/jpeg,image/png,image/webp" class="sr-only">
                                 </label>
                                 @if($qrisUrl)
-                                    <button type="button" wire:click="removeQris" class="h-9 px-3 rounded-full text-[13px] font-semibold text-forest-900/55 hover:text-rose-600">Hapus</button>
+                                    <button type="button" wire:click="removeQris" class="h-9 px-3 rounded-lg text-[13px] font-semibold text-forest-900/55 hover:text-rose-600">Hapus</button>
                                 @endif
                             </div>
                             <div wire:loading wire:target="qrisPhoto" class="text-[12px] text-forest-900/50">Mengunggah…</div>
                             @error('qrisPhoto') <span data-error="qrisPhoto" class="text-rose-600 text-xs font-medium block">{{ $message }}</span> @enderror
-                            <div class="text-[11px] text-forest-900/40">JPG/PNG, maks. 2 MB</div>
+                            <div class="text-[11px] text-forest-900/40">JPG, PNG, atau WebP, maks. 2 MB</div>
                         </div>
                     </div>
                 @endif
@@ -221,7 +221,7 @@ class extends Component
                         @endforeach
                         @error('accounts') <span data-error="accounts" class="text-rose-600 text-xs font-medium block">{{ $message }}</span> @enderror
                         @if(count($accounts) < \App\Support\PaymentMethods::MAX_ACCOUNTS)
-                            <button type="button" wire:click="addAccount" class="h-10 px-4 rounded-full border border-dashed border-forest-900/20 hover:border-forest-900/40 text-[13px] font-semibold text-forest-900/70 transition">+ Tambah rekening</button>
+                            <button type="button" wire:click="addAccount" class="h-10 px-4 rounded-lg border border-dashed border-forest-900/20 hover:border-forest-900/40 text-[13px] font-semibold text-forest-900/70 transition">+ Tambah rekening</button>
                         @endif
                     </div>
                 @endif
@@ -229,7 +229,7 @@ class extends Component
         @endforeach
 
         <button type="submit" wire:loading.attr="disabled" wire:target="save"
-                class="tap w-full h-12 rounded-full bg-forest-900 hover:bg-forest-800 text-white font-semibold text-[15px] shadow-xl shadow-forest-900/15 transition disabled:opacity-60">
+                class="tap w-full h-12 rounded-lg bg-forest-900 hover:bg-forest-800 text-white font-semibold text-[15px] shadow-xl transition disabled:opacity-60">
             <span wire:loading.remove wire:target="save">Simpan metode pembayaran</span>
             <span wire:loading wire:target="save">Menyimpan…</span>
         </button>

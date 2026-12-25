@@ -18,7 +18,9 @@ class extends Component
 
     public function sameAsSystem(int $id): void
     {
-        $this->counted[$id] = (int) Ingredient::findOrFail($id)->stock;
+        // Stok minus = terjual lebih banyak dari yang dicatat; isi sebenarnya paling sedikit 0
+        $this->counted[$id] = max(0, (int) Ingredient::findOrFail($id)->stock);
+        $this->resetErrorBag('counted.'.$id);
     }
 
     public function save(StockControlService $service): void
@@ -35,7 +37,12 @@ class extends Component
 
         $loss = $count->loss_value;
         session()->flash('toast', [
-            'message' => $loss < 0 ? 'Sisa tercatat · susut Rp '.number_format(-$loss, 0, ',', '.') : 'Sisa tercatat · stok dapur sudah cocok',
+            'message' => 'Sisa tercatat · '.match (true) {
+                $loss < 0 => 'susut Rp '.number_format(-$loss, 0, ',', '.'),
+                $count->items->contains(fn ($i) => $i->difference() > 0) => 'ada bahan yang lebih dari catatan',
+                $count->items->contains(fn ($i) => $i->difference() < 0) => 'ada bahan yang kurang, harganya belum diisi',
+                default => 'semua cocok',
+            },
             'type' => $loss < 0 ? 'warning' : 'success',
         ]);
         $this->redirectRoute('fnb.counts', navigate: true);
@@ -63,10 +70,13 @@ class extends Component
     $num = fn ($n) => number_format((int) $n, 0, ',', '.');
     $rp = fn ($n) => 'Rp '.number_format(abs((int) $n), 0, ',', '.');
     $filled = collect($counted)->filter(fn ($v) => $v !== null && $v !== '');
-    $totalValue = 0;
+    $dec = fn ($n) => rtrim(rtrim(number_format((float) $n, 2, ',', '.'), '0'), ',');
+    // Yang kurang dan yang lebih dipisah: beras lebih tidak menutupi ayam yang hilang
+    $less = $more = 0;
     foreach ($ingredients as $ing) {
         if (isset($counted[$ing->id]) && $counted[$ing->id] !== '') {
-            $totalValue += ((int) $counted[$ing->id] - $ing->stock) * $ing->unitCost();
+            $value = (int) round(((int) $counted[$ing->id] - $ing->stock) * $ing->unitCost());
+            $value < 0 ? $less -= $value : $more += $value;
         }
     }
 @endphp
@@ -84,15 +94,15 @@ class extends Component
     </div>
 
     <div class="lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-5 lg:items-start space-y-4 lg:space-y-0">
-        <section class="enter-rise rounded-[24px] bg-white border border-forest-900/5 overflow-hidden">
+        <section class="enter-rise rounded-2xl bg-white border border-forest-900/5 overflow-hidden">
             <div class="px-5 pt-4 pb-3 flex flex-wrap items-center justify-between gap-2">
                 <h2 class="text-[15px] font-bold">{{ $onlyUsed && $hasUsed ? 'Bahan yang terpakai hari ini' : 'Semua bahan' }}</h2>
                 @if($hasUsed)
                     <button type="button" wire:click="$toggle('onlyUsed')" class="text-[12px] font-semibold text-forest-900/55 hover:text-forest-900">{{ $onlyUsed ? 'Tampilkan semua bahan' : 'Hanya yang terpakai hari ini' }}</button>
                 @endif
             </div>
-            <div class="hidden sm:grid grid-cols-[minmax(0,1fr)_100px_110px_150px_110px] gap-3 px-5 pb-2 text-[11px] font-semibold uppercase tracking-wide text-forest-900/45">
-                <span>Bahan</span><span class="text-right">Terpakai</span><span class="text-right">Seharusnya</span><span>Sisa dihitung</span><span class="text-right">Selisih</span>
+            <div class="hidden sm:grid grid-cols-[minmax(0,1fr)_96px_150px_92px] gap-3 px-5 pb-2 text-[11px] font-semibold uppercase tracking-wide text-forest-900/45">
+                <span>Bahan</span><span class="text-right">Seharusnya</span><span>Sisa dihitung</span><span class="text-right">Selisih</span>
             </div>
             <ul class="divide-y divide-forest-900/5">
                 @forelse($ingredients as $ing)
@@ -101,23 +111,25 @@ class extends Component
                         $has = $c !== null && $c !== '';
                         $diff = $has ? (int) $c - $ing->stock : null;
                     @endphp
-                    <li wire:key="cnt-{{ $ing->id }}" class="px-5 py-3 grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_100px_110px_150px_110px] gap-x-3 gap-y-2 items-center">
+                    <li wire:key="cnt-{{ $ing->id }}" class="px-5 py-3 grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_96px_150px_92px] gap-x-3 gap-y-2 items-center">
                         <div class="col-span-2 sm:col-span-1 min-w-0">
-                            <div class="text-[14px] font-semibold truncate">{{ $ing->name }}</div>
-                            <div class="text-[12px] text-forest-900/45">Rp {{ rtrim(rtrim(number_format($ing->unitCost(), 1, ',', '.'), '0'), ',') }}/{{ $ing->unit }}</div>
+                            <div class="text-[14px] font-semibold leading-snug">{{ $ing->name }}</div>
+                            <div class="hidden sm:block text-[12px] text-forest-900/60">Terpakai {{ $dec($used[$ing->id] ?? 0) }} {{ $ing->unit }}</div>
+                            <div class="sm:hidden text-[12px] text-forest-900/45">Rp {{ rtrim(rtrim(number_format($ing->unitCost(), 1, ',', '.'), '0'), ',') }}/{{ $ing->unit }}</div>
                         </div>
-                        <div class="text-[13px] sm:text-right text-forest-900/60"><span class="sm:hidden text-[11px] text-forest-900/45">Terpakai </span>{{ $num($used[$ing->id] ?? 0) }} {{ $ing->unit }}</div>
+                        <div class="sm:hidden text-[13px] text-forest-900/60"><span class="text-[11px] text-forest-900/45">Terpakai </span>{{ $dec($used[$ing->id] ?? 0) }} {{ $ing->unit }}</div>
                         <div class="text-[13px] sm:text-right font-semibold"><span class="sm:hidden text-[11px] font-normal text-forest-900/45">Seharusnya </span>{{ $num($ing->stock) }} {{ $ing->unit }}</div>
                         <div class="flex items-center gap-1.5">
-                            <div class="flex-1 min-w-0"><x-ui.number-input wireModel="counted.{{ $ing->id }}" :suffix="$ing->unit" placeholder="—" /></div>
+                            <div class="flex-1 min-w-0"><x-ui.number-input aria-label="Jumlah fisik {{ $ing->name }}" wireModel="counted.{{ $ing->id }}" nullable :suffix="$ing->unit" placeholder="—" /></div>
                             <button type="button" wire:click="sameAsSystem({{ $ing->id }})" title="Sama dengan sistem" aria-label="Sama dengan sistem"
                                     class="tap w-10 h-10 shrink-0 rounded-xl bg-canvas hover:bg-zest-soft text-forest-900/60 flex items-center justify-center transition">
                                 <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12l4 4L19 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
                             </button>
                         </div>
+                        @error('counted.'.$ing->id) <div data-error="counted.{{ $ing->id }}" class="col-span-2 sm:col-span-full sm:order-last text-rose-600 text-xs font-medium">{{ $message }}</div> @enderror
                         <div class="sm:text-right">
                             @if($has)
-                                <span class="inline-flex h-7 px-2.5 rounded-full text-[12px] font-bold items-center {{ $diff === 0 ? 'bg-zest-soft text-forest-800' : ($diff < 0 ? 'bg-rose-100 text-rose-700' : 'bg-sky-100 text-sky-700') }}">
+                                <span class="inline-flex h-7 px-2.5 rounded-lg text-[12px] font-bold items-center {{ $diff === 0 ? 'bg-zest-soft text-forest-800' : ($diff < 0 ? 'bg-rose-100 text-rose-700' : 'bg-sky-100 text-sky-700') }}">
                                     {{ $diff === 0 ? 'Cocok' : ($diff > 0 ? '+' : '−').$num(abs($diff)).' '.$ing->unit }}
                                 </span>
                             @else
@@ -131,19 +143,19 @@ class extends Component
             </ul>
         </section>
 
-        <aside class="enter-rise [--d:80ms] lg:sticky lg:top-[var(--pos-top,4.5rem)] relative overflow-hidden rounded-[28px] bg-forest-900 text-white p-5">
-            <div aria-hidden="true" class="pointer-events-none absolute -top-20 -right-12 w-56 h-56 rounded-full bg-zest/15 blur-3xl"></div>
+        <aside class="enter-rise [--d:80ms] lg:sticky lg:top-[var(--pos-top,4.5rem)] relative overflow-hidden rounded-2xl bg-forest-900 text-white p-5">
             <div class="relative">
-                <div class="text-[12px] text-white/55">{{ $totalValue < 0 ? 'Susut / terbuang' : 'Selisih' }}</div>
-                <div class="mt-1 text-[32px] font-extrabold tracking-[-0.03em] leading-none {{ $totalValue < 0 ? 'text-rose-300' : '' }}">
-                    <span class="text-[15px] {{ $totalValue < 0 ? 'text-rose-300' : 'text-zest' }} align-top mr-1">{{ $totalValue < 0 ? '−Rp' : 'Rp' }}</span>{{ number_format(abs((int) round($totalValue)), 0, ',', '.') }}
+                <div class="text-[12px] text-white/55">Susut / terbuang</div>
+                <div class="mt-1 text-[32px] font-extrabold tracking-[-0.03em] leading-none {{ $less > 0 ? 'text-rose-300' : '' }}">
+                    <span class="text-[15px] {{ $less > 0 ? 'text-rose-300' : 'text-zest' }} align-top mr-1">{{ $less > 0 ? '−Rp' : 'Rp' }}</span>{{ $num($less) }}
                 </div>
+                @if($more > 0)<div class="mt-2 text-[13px] font-semibold text-white/80">Lebih dari catatan {{ $rp($more) }}</div>@endif
                 <div class="mt-2 text-[12px] text-white/50">{{ $filled->count() }} bahan dihitung</div>
-                <input type="text" wire:model.blur="note" maxlength="200" placeholder="Catatan, mis. tutup malam · ayam basi 200 g"
+                <input aria-label="Catatan hitung sisa" type="text" wire:model.blur="note" maxlength="200" placeholder="Catatan, mis. tutup malam · ayam basi 200 g"
                        class="mt-4 w-full h-11 rounded-xl border-white/10 bg-white/[0.08] text-white text-[13px] placeholder:text-white/35 focus:border-zest focus:ring-2 focus:ring-zest/40">
                 <button type="submit" wire:loading.attr="disabled" wire:target="save" @disabled($filled->isEmpty())
-                        class="tap mt-3 w-full h-12 rounded-full bg-zest hover:bg-zest-hover text-forest-900 font-semibold text-[15px] transition disabled:opacity-50">Simpan hitungan</button>
-                <p class="mt-2.5 text-[11px] text-white/45">Stok {{ $storeroom ? 'dapur' : '' }} disamakan dengan hitungan. Selisih minus dicatat sebagai susut dalam rupiah.</p>
+                        class="tap mt-3 w-full h-12 rounded-lg bg-zest hover:bg-zest-hover text-forest-900 font-semibold text-[15px] transition disabled:opacity-50">Simpan hitungan</button>
+                <p class="mt-2.5 text-[11px] text-white/45">Stok {{ $storeroom ? 'dapur ' : '' }}disamakan dengan hitungan. Yang kurang dicatat sebagai susut. Yang lebih biasanya belanja yang belum dicatat.</p>
             </div>
         </aside>
     </div>

@@ -20,7 +20,7 @@
 .invoice .label { font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .invoice .strong { font-weight: 700; font-size: 14px; margin-top: 6px; word-break: break-word; }
 .invoice .small { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
-.invoice .pill { display: inline-block; margin-top: 18px; padding: 6px 14px; border-radius: 999px; border: 1.5px solid; font-weight: 700; font-size: 12px; letter-spacing: .02em; }
+.invoice .pill { display: inline-block; margin-top: 18px; padding: 6px 14px; border-radius: 6px; border: 1.5px solid; font-weight: 700; font-size: 12px; letter-spacing: .02em; }
 .invoice .pill.green { color: #1f7a4d; border-color: #1f7a4d; background: #fff; }
 .invoice .pill.amber { color: #a15c00; border-color: #d98e1f; background: #fff7e8; }
 .invoice .pill.red { color: #b4232c; border-color: #d9434c; background: #fff0f1; }

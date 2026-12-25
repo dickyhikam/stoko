@@ -24,7 +24,7 @@ class extends Component
 <div class="space-y-5">
     <x-admin.ui.page-header icon="history" title="Log Aktivitas" subtitle="Siapa mengubah apa dan kapan di panel admin." />
 
-    <div class="rounded-[24px] bg-white border border-forest-900/5 overflow-hidden">
+    <div class="rounded-2xl bg-white border border-forest-900/5 overflow-hidden">
         <div class="overflow-x-auto">
             <table class="w-full text-[13px] min-w-[720px]">
                 <thead>
@@ -42,11 +42,11 @@ class extends Component
                             </td>
                             <td class="py-3">
                                 <div class="flex items-center gap-2">
-                                    <span class="w-7 h-7 rounded-full bg-zest text-forest-900 text-[11px] font-bold flex items-center justify-center">{{ mb_strtoupper(mb_substr($log->admin?->name ?? '?', 0, 1)) }}</span>
+                                    <span class="w-7 h-7 shrink-0 rounded-full bg-zest text-forest-900 text-[11px] font-bold flex items-center justify-center">{{ mb_strtoupper(mb_substr($log->admin?->name ?? '?', 0, 1)) }}</span>
                                     <span class="font-medium">{{ $log->admin?->name ?? '—' }}</span>
                                 </div>
                             </td>
-                            <td class="py-3"><span class="inline-flex text-[11px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap {{ \App\Models\AdminActivityLog::tone($log->action) }}">{{ $log->label() }}</span></td>
+                            <td class="py-3"><span class="inline-flex text-[11px] font-semibold px-2 py-0.5 rounded-lg whitespace-nowrap {{ \App\Models\AdminActivityLog::tone($log->action) }}">{{ $log->label() }}</span></td>
                             <td class="py-3">
                                 {{ $log->subject }}
                                 @if($log->changes)

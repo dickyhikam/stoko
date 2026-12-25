@@ -244,8 +244,7 @@ class Phase4Test extends TestCase
 
         [$other] = $this->warung();
         $this->assertNull(Ingredient::find($i->id));
-        $this->expectException(\Illuminate\Database\Eloquent\ModelNotFoundException::class);
-        Livewire::actingAs($other)->test('fnb.ingredients')->call('openIngredient', $i->id);
+        Livewire::actingAs($other)->test('fnb.ingredients')->call('openIngredient', $i->id)->assertNotFound();
     }
 
     public function test_simpan_resep_lewat_halaman(): void

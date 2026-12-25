@@ -50,7 +50,9 @@ class ActivityLogTest extends TestCase
         $baseline = ActivityLog::count();
 
         // Harga modal dihitung ulang dari resep (sistem), dan stok berkurang karena penjualan
-        $barang->forceFill(['purchase_price' => 1500])->save();
+        $kopi = \App\Models\Ingredient::create(['name' => 'Kopi', 'unit' => 'gram', 'pack_size' => 100, 'pack_price' => 15000]);
+        app(\App\Services\RecipeService::class)->saveRecipe($barang, [$kopi->id => 10]);
+        $this->assertSame(1500, (int) $barang->fresh()->purchase_price);
         app(SaleService::class)->checkout([['product_id' => $barang->id, 'qty' => 2]], 4000, ['payment_method' => 'tunai']);
 
         $this->assertSame($baseline, ActivityLog::count());
@@ -92,7 +94,7 @@ class ActivityLogTest extends TestCase
         $stock = ActivityLog::where('action', 'stock.changed')->orderBy('id')->get();
         $this->assertSame(['Gula 1kg', 'Ceker'], $stock->pluck('subject_label')->all());
         $this->assertSame('Rusak 2', $stock[0]->note);
-        $this->assertSame(['type' => 'adjust', 'quantity' => -4, 'unit' => 'pcs'], $stock[1]->changes);
+        $this->assertEquals(['type' => 'adjust', 'quantity' => -4, 'unit' => 'pcs'], $stock[1]->changes);   // MySQL mengurutkan ulang kunci JSON
     }
 
     public function test_menu_dihapus_tercatat(): void

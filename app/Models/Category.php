@@ -19,6 +19,18 @@ class Category extends Model
         'display_mode' => self::MODE_GRID,
     ];
 
+    /** Aturan nama kategori: tidak boleh kembar di toko yang sama (besar kecil huruf dianggap sama). */
+    public static function nameRules(?int $ignoreId = null): array
+    {
+        return ['required', 'string', 'min:2', 'max:60', function (string $attribute, mixed $value, \Closure $fail) use ($ignoreId) {
+            $twin = self::query()->when($ignoreId, fn ($q) => $q->whereKeyNot($ignoreId))->pluck('name')
+                ->contains(fn ($name) => mb_strtolower(trim($name)) === mb_strtolower(trim((string) $value)));
+            if ($twin) {
+                $fail('Kategori ini sudah ada.');
+            }
+        }];
+    }
+
     public function isPrasmanan(): bool
     {
         return $this->display_mode === self::MODE_PRASMANAN;

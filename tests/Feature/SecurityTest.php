@@ -105,7 +105,8 @@ class SecurityTest extends TestCase
     {
         RateLimiter::clear('register|127.0.0.1');
 
-        foreach (range(1, 3) as $i) {
+        // 20 per jam: satu Wi-Fi pelatihan atau pameran masih bisa mendaftar bersama
+        foreach (range(1, 20) as $i) {
             auth()->logout();
             Livewire::test('auth.register')
                 ->set('name', 'User '.$i)->set('email', "u{$i}@x.test")->set('password', 'password')
@@ -114,10 +115,10 @@ class SecurityTest extends TestCase
 
         auth()->logout();
         Livewire::test('auth.register')
-            ->set('name', 'User 4')->set('email', 'u4@x.test')->set('password', 'password')
+            ->set('name', 'User 21')->set('email', 'u21@x.test')->set('password', 'password')
             ->call('submit')->assertHasErrors('email');
 
-        $this->assertDatabaseMissing('users', ['email' => 'u4@x.test']);
+        $this->assertDatabaseMissing('users', ['email' => 'u21@x.test']);
     }
 
     public function test_lupa_password_dibatasi_per_ip(): void

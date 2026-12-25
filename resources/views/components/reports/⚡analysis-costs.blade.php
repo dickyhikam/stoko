@@ -22,10 +22,6 @@ new class extends Component
     #[Locked]
     public string $month = '';
 
-    /** Toko yang formnya dibuka: kalau pemilik pindah toko di tab lain, isiannya tidak boleh masuk ke toko yang baru. */
-    #[Locked]
-    public int $tenantId = 0;
-
     /** Baris "other" namanya diisi sendiri; jenis lainnya dari BusinessCost::presets(). @var list<array{kind:string, name:string, amount:string, period:string}> */
     public array $rows = [];
     public string $capital = '';
@@ -55,7 +51,6 @@ new class extends Component
         abort_unless(preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month) && $month <= now()->format('Y-m'), 404);
         $this->resetValidation();
         $this->month = $month;
-        $this->tenantId = TenantContext::id();
 
         $items = collect(BusinessCost::pick(BusinessCost::all()->keyBy('month'), $month));
         $presets = BusinessCost::presets();
@@ -110,12 +105,6 @@ new class extends Component
     public function save(): void
     {
         $this->guard();
-        if ($this->tenantId !== TenantContext::id()) {
-            $this->open = false;
-            $this->dispatch('toast', message: 'Belum disimpan. Anda sudah pindah ke '.TenantContext::current()->name.', buka lagi formnya.', type: 'warning');
-
-            return;
-        }
         $this->tidy();
         // Baris tambahan yang dibiarkan kosong tidak dianggap salah isi
         $this->rows = array_values(array_filter($this->rows, fn ($r) => $r['kind'] !== 'other' || trim($r['name']) !== '' || $this->int($r['amount']) > 0));
@@ -166,7 +155,7 @@ new class extends Component
             // Bulan sebelumnya sudah punya daftar sendiri? Kalau belum, daftar ini juga dipakai untuk bulan-bulan sebelumnya
             'hasOlder'  => BusinessCost::where('month', '<', $this->month)->exists(),
             'next'      => ($next = BusinessCost::where('month', '>', $this->month)->min('month')) ? Carbon::parse($next.'-01') : null,
-            'firstSale' => ($first = Sale::completed()->min('created_at')) ? Carbon::parse($first) : null,
+            'firstSale' => ($first = Sale::completed()->min('paid_at')) ? Carbon::parse($first) : null,
             'branched'  => TenantContext::current()->parent_id !== null || Tenant::where('parent_id', TenantContext::id())->exists(),
             'channels'  => $this->channels(),
             // Jumlah kali per bulan untuk total di bawah form, sama dengan hitungan BusinessCost::monthly()
@@ -186,10 +175,10 @@ new class extends Component
     @if($open)
         <div class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-forest-950/50" @keydown.escape.window="$wire.set('open', false)">
             <div @click.outside="$wire.set('open', false)" role="dialog" aria-modal="true" aria-label="Biaya dan modal"
-                 class="w-full sm:max-w-lg bg-white text-forest-900 rounded-t-[28px] sm:rounded-[28px] shadow-2xl max-h-[92vh] flex flex-col">
+                 class="w-full sm:max-w-lg bg-white text-forest-900 rounded-t-2xl sm:rounded-2xl shadow-2xl max-h-[92vh] flex flex-col">
                 <div class="px-5 py-3 border-b border-line flex items-center justify-between gap-3">
                     <div class="font-semibold">Biaya & modal</div>
-                    <button type="button" wire:click="$set('open', false)" class="tap w-9 h-9 shrink-0 rounded-full bg-surface-soft flex items-center justify-center" aria-label="Tutup"><x-icon name="x" class="w-4 h-4" /></button>
+                    <button type="button" wire:click="$set('open', false)" class="tap w-9 h-9 shrink-0 rounded-lg bg-surface-soft flex items-center justify-center" aria-label="Tutup"><x-icon name="x" class="w-4 h-4" /></button>
                 </div>
 
                 <form novalidate wire:submit="save" class="flex-1 min-h-0 flex flex-col">
@@ -204,7 +193,7 @@ new class extends Component
                                         @if($r['kind'] === 'other')
                                             <div class="flex items-center gap-2">
                                                 <input type="text" wire:model="rows.{{ $i }}.name" placeholder="Nama biaya, mis. iuran pasar" aria-label="Nama biaya" maxlength="40" class="{{ $input }} !h-10 !font-medium !text-[14px]">
-                                                <button type="button" wire:click="removeRow({{ $i }})" class="tap w-9 h-9 shrink-0 rounded-full text-forest-900/45 hover:text-rose-600 flex items-center justify-center" aria-label="Hapus biaya"><x-icon name="x" class="w-4 h-4" /></button>
+                                                <button type="button" wire:click="removeRow({{ $i }})" class="tap w-9 h-9 shrink-0 rounded-lg text-forest-900/45 hover:text-rose-600 flex items-center justify-center" aria-label="Hapus biaya"><x-icon name="x" class="w-4 h-4" /></button>
                                             </div>
                                             {{-- Belanja dagangan yang ikut ditulis akan terpotong dua kali: diingatkan, tidak dilarang --}}
                                             <p x-show="/belanja|bahan|kulak|stok|gofood|grab|shopee|komisi/i.test($wire.rows[{{ $i }}]?.name ?? '')" x-cloak class="mt-1 text-[12.5px] text-amber-800">Kalau ini belanja {{ BusinessType::isFnb() ? 'bahan atau potongan ojol' : 'barang dagangan' }}, hapus saja supaya tidak terhitung dua kali.</p>
@@ -275,7 +264,7 @@ new class extends Component
                             @elseif($hasOlder) Biaya ini berlaku mulai {{ $monthName }}. Bulan sebelumnya tetap memakai biaya lama.
                             @else Biaya ini dipakai untuk semua bulan sampai Anda mengubahnya. @endif
                         </p>
-                        <button type="submit" class="tap mt-3 w-full h-12 rounded-full bg-forest-900 hover:bg-forest-800 text-white text-[15px] font-semibold transition">
+                        <button type="submit" class="tap mt-3 w-full h-12 rounded-lg bg-forest-900 hover:bg-forest-800 text-white text-[15px] font-semibold transition">
                             <span wire:loading.remove wire:target="save">Simpan</span><span wire:loading wire:target="save">Menyimpan…</span>
                         </button>
                     </div>

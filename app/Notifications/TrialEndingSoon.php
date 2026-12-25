@@ -22,6 +22,7 @@ class TrialEndingSoon extends Notification
 
     public function toMail(object $notifiable): MailMessage
     {
+        $gratis = \App\Support\PlanLimits::label(\App\Support\PlanLimits::FREE);
         $hari = "{$this->daysLeft} hari lagi";
         $sampai = $this->tenant->trial_ends_at?->locale('id')->translatedFormat('l, j F Y');
 
@@ -32,7 +33,7 @@ class TrialEndingSoon extends Notification
             lines: [
                 "Masa coba gratis untuk toko **{$this->tenant->name}** akan habis {$hari}.",
                 $this->tenant->qualifiesForFree()
-                    ? 'Setelah itu toko pindah ke Paket Gratis: kasir tetap jalan, tapi '.$this->freePlanLimits().'. Naikkan paket supaya kasir & semua fitur tetap terbuka.'
+                    ? 'Setelah itu toko pindah ke '.$gratis.': kasir tetap jalan, tapi '.$this->freePlanLimits().'. Naikkan paket supaya kasir & semua fitur tetap terbuka.'
                     : 'Setelah itu toko ini terkunci sampai berlangganan. Naikkan paket sekarang supaya transaksi tetap lancar.',
             ],
             actionText: 'Pilih Paket',

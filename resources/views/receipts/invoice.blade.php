@@ -19,7 +19,7 @@
         @media screen {
             body { margin: 0; min-height: 100vh; background: #e9ece4; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; }
             .toolbar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 12px; background: rgba(233,236,228,.85); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid rgba(12,38,41,.08); }
-            .btn { height: 42px; padding: 0 16px; border-radius: 999px; border: 1px solid rgba(12,38,41,.15); background: #fff; color: #0c2629; display: inline-flex; align-items: center; gap: 7px; font: inherit; font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer; }
+            .btn { height: 42px; padding: 0 16px; border-radius: 10px; border: 1px solid rgba(12,38,41,.15); background: #fff; color: #0c2629; display: inline-flex; align-items: center; gap: 7px; font: inherit; font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer; }
             .btn:active { transform: scale(.97); }
             .btn:disabled { opacity: .5; cursor: progress; }
             .btn svg { width: 17px; height: 17px; }

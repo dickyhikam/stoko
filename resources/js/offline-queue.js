@@ -9,6 +9,8 @@ const PAGE_CACHE = 'tosellba-pages'   // sama dengan PAGES di public/sw.js
 const BATCH = 20                      // batas `sales` per request di server
 const TIMEOUT_MS = 12000
 const RETRY_MS = 30000
+const PROBE_MS = 10000
+export const SLOW_MS = 8000            // permintaan Livewire selama ini tanpa jawaban = koneksi lambat
 
 // <meta name="offline-sync"> (layouts/base): URL sync + usaha & akun yang sedang masuk.
 // Hanya ada untuk akun warung yang sedang masuk.
@@ -105,7 +107,55 @@ export function offlineStore() {
         syncing: false,
         needLogin: false,   // terakhir dicoba: sesi habis / paket habis
         listOpen: false,
-        sellOpen: false,    // kasir darurat toko sedang tampil (offline-sell.js): scanner fisik ditangani di sana
+        sellOpen: false,    // kasir darurat toko sedang tampil (offline-sell.js): hasil scan diteruskan ke sana
+        // HP "online" tapi server tidak terjangkau (Wi-Fi tanpa internet, kuota habis, sinyal sangat lemah)
+        down: false,        // dua permintaan berturut-turut gagal, atau kasir memilih kasir darurat
+        slow: false,        // satu permintaan gagal / terlalu lama: tawarkan kasir darurat
+        fails: 0,
+        probing: false,
+
+        /** Kasir biasa bisa dipakai: HP online dan server menjawab. */
+        get usable() {
+            return this.online && !this.down
+        },
+        requestFailed() {
+            this.slow = true
+            if (++this.fails >= 2) this.goDown()
+        },
+        requestOk() {
+            this.fails = 0
+            this.slow = false
+            this.down = false
+        },
+        goDown() {
+            this.down = true
+            if (!this.probing) this.probe()
+        },
+        /** Selama server tidak terjangkau, coba lagi tiap 10 detik; begitu menjawab, antrian langsung dikirim. */
+        async probe() {
+            this.probing = true
+            while (this.down) {
+                if (await this.reachable()) {
+                    this.requestOk()
+                    this.flush()
+                    break
+                }
+                await new Promise((r) => setTimeout(r, PROBE_MS))
+            }
+            this.probing = false
+        },
+        async reachable() {
+            if (!navigator.onLine) return false
+            const ctrl = new AbortController()
+            const timer = setTimeout(() => ctrl.abort(), 5000)
+            try {
+                return (await fetch('/up', { cache: 'no-store', signal: ctrl.signal })).ok
+            } catch (e) {
+                return false
+            } finally {
+                clearTimeout(timer)
+            }
+        },
 
         get waiting() {
             return this.pending.filter((e) => !e.failed)
@@ -160,6 +210,7 @@ export function offlineStore() {
                     list = list.slice(BATCH)
                     const results = await sendSales(scope.url, batch, true)
                     this.needLogin = false
+                    this.requestOk()
                     for (const r of results) {
                         const entry = batch.find((e) => e.uuid === r.uuid)
                         if (!entry) continue

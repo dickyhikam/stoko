@@ -2,9 +2,10 @@
     'wireModel' => null,           // nama properti Livewire (mis. 'stock', 'min_stock')
     'placeholder' => '0',
     'min'       => 0,
-    'max'       => null,           // null = tidak ada batas atas
+    'max'       => \App\Support\Limits::PRICE,   // angka yang lebih besar berhenti di sini
     'suffix'    => null,           // mis. 'pcs', 'botol' — ditampilkan di kanan
     'autofocus' => false,
+    'nullable'  => false,          // true: kolom yang dikosongkan tetap kosong (null), bukan 0
 ])
 
 <div class="relative"
@@ -12,6 +13,7 @@
         modelName: @js($wireModel),
         max: @js($max),
         min: @js((int) $min),
+        nullable: @js((bool) $nullable),
         format(n) {
             n = parseInt(n, 10);
             if (!Number.isFinite(n) || n < 0) return '';
@@ -22,6 +24,11 @@
             return d === '' ? 0 : parseInt(d, 10);
         },
         onInput(e) {
+            if (this.nullable && ! /\d/.test(e.target.value)) {
+                e.target.value = '';
+                if (this.modelName) this.$wire.set(this.modelName, null);
+                return;
+            }
             let n = this.parse(e.target.value);
             if (this.max !== null && this.max !== undefined && n > this.max) n = this.max;
             if (n < this.min) n = this.min;
@@ -35,9 +42,10 @@
             const v = $wire.get(modelName);
             $refs.input.value = format(v);
         }
-        Livewire.hook('commit', ({ component, succeed }) => {
+        const off = Livewire.hook('commit', ({ component, succeed }) => {
             if (modelName && component && component.id === $wire.__instance.id) {
                 succeed(() => queueMicrotask(() => {
+                    if (! $refs.input) return off?.();   // jendelanya sudah ditutup
                     const next = format($wire.get(modelName));
                     if ($refs.input.value !== next) $refs.input.value = next;
                 }));

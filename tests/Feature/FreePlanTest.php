@@ -56,7 +56,7 @@ class FreePlanTest extends TestCase
 
         $this->actingAs($owner)->get('/beranda')->assertOk();
         $this->actingAs($kasir)->get('/beranda')->assertRedirect(route('billing.expired'));
-        $this->actingAs($kasir)->get('/paket-habis')->assertOk()->assertSee('hanya untuk pemilik toko');
+        $this->actingAs($kasir)->get('/paket-habis')->assertOk()->assertSee('tidak memuat akun kasir')->assertSee('naik ke Paket Lengkap');
 
         // Setelah upgrade, kasir langsung bisa masuk lagi
         $tenant->update(['subscription_plan' => 'lengkap', 'subscription_ends_at' => now()->addMonth()]);
@@ -108,7 +108,7 @@ class FreePlanTest extends TestCase
     {
         [$owner] = $this->freeOwner();
         $old = Sale::create(['invoice_number' => 'INV-OLD', 'user_id' => $owner->id, 'total_amount' => 5000, 'paid_amount' => 5000]);
-        $old->forceFill(['created_at' => now()->subDays(45)])->save();
+        $old->forceFill(['created_at' => now()->subDays(45), 'paid_at' => now()->subDays(45)])->save();
 
         // Batas 30 hari hanya untuk layar laporan; satu transaksi lama tetap bisa dilihat
         $this->actingAs($owner)->get(route('sales.detail', $old->id))->assertOk()->assertSee('INV-OLD');

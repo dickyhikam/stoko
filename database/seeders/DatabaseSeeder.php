@@ -51,6 +51,10 @@ class DatabaseSeeder extends Seeder
 
     public function run(): void
     {
+        // Data contoh berisi akun super-admin & pemilik dengan sandi "password"
+        if (app()->isProduction()) {
+            throw new RuntimeException('Data contoh tidak boleh dipasang di produksi. Untuk membuat admin: php artisan admin:create email@domain.com --name="Nama"');
+        }
         if (Tenant::exists()) {
             throw new RuntimeException('Database sudah berisi data. Jalankan: php artisan migrate:fresh --seed');
         }

@@ -50,6 +50,48 @@ class PlanLimits
         return $plans;
     }
 
+    /**
+     * Yang nilainya berbeda dari config/plans.php karena diubah di panel admin, beserta nilai bawaannya.
+     * Dipakai saat menyimpan (hanya perbedaan yang disimpan) dan untuk menandainya di halaman Paket & Akses.
+     *
+     * @param  array<string, array>|null  $plans  null = paket yang sedang berlaku
+     * @return array<string, array{name?: string, desc?: string, limits?: array<string, ?int>, features?: array<string, bool>}>
+     */
+    public static function overrides(?array $plans = null): array
+    {
+        $out = [];
+        foreach ($plans ?? self::plans() as $key => $plan) {
+            $base = config("plans.plans.$key");
+            if (! $base) continue;
+
+            foreach (['name', 'desc'] as $field) {
+                if (($plan[$field] ?? '') !== ($base[$field] ?? '')) {
+                    $out[$key][$field] = $base[$field] ?? '';
+                }
+            }
+            foreach (array_keys(self::LIMITS) as $lk) {
+                if (($plan['limits'][$lk] ?? null) !== ($base['limits'][$lk] ?? null)) {
+                    $out[$key]['limits'][$lk] = $base['limits'][$lk] ?? null;
+                }
+            }
+            foreach (array_keys(config('plans.features', [])) as $fk) {
+                if ((bool) ($plan['features'][$fk] ?? false) !== (bool) ($base['features'][$fk] ?? false)) {
+                    $out[$key]['features'][$fk] = (bool) ($base['features'][$fk] ?? false);
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /** "Paket Lengkap" menurut nama yang berlaku di panel admin. Tanpa $key: paket yang ditawarkan di ajakan naik paket. */
+    public static function label(?string $key = null): string
+    {
+        $key ??= (string) array_key_first(self::paidPlans());
+
+        return 'Paket '.(self::plan($key ?: 'lengkap')['name'] ?? ucfirst($key));
+    }
+
     /** Detail paket spesifik. */
     public static function plan(string $key): ?array
     {
@@ -65,8 +107,8 @@ class PlanLimits
     /**
      * Harga paket yang berlaku untuk tenant ini.
      * - Selama periode promo: harga promo.
-     * - Setelah promo: harga promo tetap untuk toko yang pernah membayar dengan harga promo
-     *   (termasuk yang membayar dengan potongan voucher); toko lain membayar harga normal.
+     * - Toko yang pernah membayar dengan harga promo (termasuk dengan potongan voucher) tetap memakai harga itu,
+     *   juga setelah promonya berakhir, diubah, atau dihapus dari panel. Toko lain membayar harga normal.
      *
      * @return array{price:int, normal:int, discounted:bool, label:?string, until:?\Illuminate\Support\Carbon, active:bool, locked:bool}
      */
@@ -92,15 +134,10 @@ class PlanLimits
 
         $until = $promo ? \Illuminate\Support\Carbon::parse($promo['until'])->endOfDay() : null;
         $active = $promo && now()->lte($until);
-        // Harga sebelum voucher (amount + discount) yang dihitung; voucher gratis (Rp 0) tidak mengunci
-        $locked = ! $active && $promo && $tenant && $tenant->payments()
-            ->where('plan', $key)
-            ->where('status', 'paid')
-            ->where('amount', '>', 0)
-            ->whereRaw('amount + discount = ?', [(int) $promo['price']])
-            ->exists();
-
-        $price = ($active || $locked) ? (int) $promo['price'] : $normal;
+        $price = $active ? (int) $promo['price'] : $normal;
+        $own = $tenant ? self::lockedPrice($key, $tenant) : null;
+        $locked = $own !== null && $own < $price;
+        $price = $locked ? $own : $price;
 
         return [
             'price'      => $price,
@@ -111,6 +148,18 @@ class PlanLimits
             'active'     => (bool) $active,
             'locked'     => (bool) $locked,
         ];
+    }
+
+    /** Harga perkenalan yang pernah dibayar toko ini. Harga sebelum voucher yang dihitung; tagihan Rp 0 tidak mengunci. */
+    private static function lockedPrice(string $key, Tenant $tenant): ?int
+    {
+        // Daftar banyak toko (dashboard admin) memuat pembayarannya sekaligus
+        $paid = $tenant->relationLoaded('payments') ? $tenant->payments : $tenant->payments()->withoutGlobalScope('tenant')
+            ->where('plan', $key)->where('status', 'paid')->whereNotNull('normal_price')
+            ->get(['id', 'tenant_id', 'plan', 'status', 'amount', 'discount', 'normal_price']);
+
+        return $paid->filter(fn ($p) => $p->plan === $key && $p->status === 'paid' && $p->amount > 0
+            && $p->amount + $p->discount < (int) $p->normal_price)->min(fn ($p) => $p->amount + $p->discount);
     }
 
     public static function price(string $key, ?Tenant $tenant = null): int
@@ -197,15 +246,15 @@ class PlanLimits
         $plan = self::plan($planKey);
         $planName = $plan['name'] ?? ucfirst($planKey);
         if ($limit === 0 && in_array($key, ['kasir', 'admin'], true)) {
-            return "Paket {$planName} hanya untuk pemilik. Naikkan ke Paket Lengkap untuk menambah $key.";
+            return "Paket {$planName} hanya untuk pemilik. Naikkan ke ".self::label()." untuk menambah $key.";
         }
         $label = match ($key) {
             'kasir'    => 'kasir',
             'admin'    => 'admin',
-            'products' => 'barang',
+            'products' => mb_strtolower(BusinessType::term('product', $tenant)),
             default    => $key,
         };
 
-        return "Batas $label paket {$planName} adalah $limit. Naikkan paket untuk menambah lagi.";
+        return "Batas $label Paket {$planName} adalah ".number_format($limit, 0, ',', '.').". Naikkan paket untuk menambah lagi.";
     }
 }

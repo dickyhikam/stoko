@@ -2,7 +2,7 @@
      tiap <section id="..."> dengan <h2> otomatis jadi item daftar isi. --}}
 @php
     $isTerms = $content === 'legal.terms';
-    $email = config('mail.from.address');
+    $email = \App\Support\Site::contactEmail();
     $intro = $isTerms
         ? 'Aturan main memakai Tosellba, ditulis dengan bahasa sehari-hari. Termasuk janji kami menjaga resep dan takaran usaha Anda tetap rahasia.'
         : 'Data apa yang kami proses, untuk apa, siapa yang bisa melihatnya, dan bagaimana kami menjaganya sesuai UU Pelindungan Data Pribadi.';
@@ -20,9 +20,8 @@
 @endphp
 <x-layouts.guest :title="$title.' · Tosellba'">
     @push('head')
-        <link rel="preconnect" href="https://fonts.googleapis.com">
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-        <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+        <link rel="canonical" href="{{ url()->current() }}">
+        @include('partials.font')
         <style>
             .legal-dots { background-image: radial-gradient(rgba(255,255,255,.09) 1px, transparent 1px); background-size: 22px 22px; }
             @keyframes legalRise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
@@ -61,13 +60,11 @@
 
         <header class="print-plain relative overflow-hidden bg-forest-900 text-white px-5 pt-6 pb-28 md:pb-32">
             <div aria-hidden="true" class="no-print absolute inset-0 legal-dots"></div>
-            <div aria-hidden="true" class="no-print absolute -top-40 -right-24 w-[30rem] h-[30rem] rounded-full bg-zest/10 blur-3xl"></div>
-            <div aria-hidden="true" class="no-print absolute -bottom-40 -left-24 w-[26rem] h-[26rem] rounded-full bg-forest-600/40 blur-3xl"></div>
 
             <div class="relative max-w-6xl mx-auto">
                 <div class="flex items-center justify-between gap-4">
                     <a href="{{ route('welcome') }}" class="group flex items-center gap-2.5" aria-label="Tosellba">
-                        <span class="w-10 h-10 rounded-full bg-zest text-forest-900 flex items-center justify-center shadow-lg shadow-zest/20 transition-transform duration-300 group-hover:rotate-[-8deg]">
+                        <span class="w-10 h-10 rounded-full bg-zest text-forest-900 flex items-center justify-center transition-transform duration-300 group-hover:rotate-[-8deg]">
                             <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/></svg>
                         </span>
                         <span class="font-extrabold text-[21px] tracking-[-0.03em]">Tosellba<span class="text-zest">.</span></span>
@@ -76,22 +73,22 @@
                 </div>
 
                 <div class="mt-12 md:mt-16 max-w-3xl">
-                    <nav class="no-print legal-rise inline-flex p-1 rounded-full bg-white/[0.06] border border-white/10 text-[13px] font-semibold" aria-label="Dokumen legal">
+                    <nav class="no-print legal-rise inline-flex p-1 rounded-lg bg-white/[0.06] border border-white/10 text-[13px] font-semibold" aria-label="Dokumen legal">
                         <a href="{{ route('legal.terms') }}" @if($isTerms) aria-current="page" @endif
-                           class="h-9 px-4 rounded-full inline-flex items-center transition {{ $isTerms ? 'bg-zest text-forest-900' : 'text-white/60 hover:text-white' }}">Syarat & Ketentuan</a>
+                           class="h-9 px-4 rounded-lg inline-flex items-center transition {{ $isTerms ? 'bg-zest text-forest-900' : 'text-white/60 hover:text-white' }}">Syarat & Ketentuan</a>
                         <a href="{{ route('legal.privacy') }}" @unless($isTerms) aria-current="page" @endunless
-                           class="h-9 px-4 rounded-full inline-flex items-center transition {{ $isTerms ? 'text-white/60 hover:text-white' : 'bg-zest text-forest-900' }}">Kebijakan Privasi</a>
+                           class="h-9 px-4 rounded-lg inline-flex items-center transition {{ $isTerms ? 'text-white/60 hover:text-white' : 'bg-zest text-forest-900' }}">Kebijakan Privasi</a>
                     </nav>
                     <h1 class="legal-rise mt-6 text-[36px] md:text-[54px] font-extrabold leading-[1.05] tracking-[-0.03em]" style="--d: .08s">{{ $title }}</h1>
                     <p class="legal-rise mt-4 max-w-xl text-white/60 leading-relaxed" style="--d: .16s">{{ $intro }}</p>
                     <div class="legal-rise mt-6 flex flex-wrap items-center gap-2 text-[12px] font-semibold" style="--d: .24s">
-                        <span class="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-white/[0.06] border border-white/10 text-white/70">
+                        <span class="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-white/[0.06] border border-white/10 text-white/70">
                             <x-icon name="calendar" class="w-3.5 h-3.5 text-zest" /> Berlaku sejak {{ $since }}
                         </span>
-                        <span class="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-white/[0.06] border border-white/10 text-white/70">
+                        <span class="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-white/[0.06] border border-white/10 text-white/70">
                             <x-icon name="clock" class="w-3.5 h-3.5 text-zest" /> <span>± <span x-text="minutes">5</span> menit baca</span>
                         </span>
-                        <button type="button" onclick="window.print()" class="no-print inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-white/[0.06] border border-white/10 text-white/70 hover:text-white hover:bg-white/10 transition">
+                        <button type="button" onclick="window.print()" class="no-print inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-white/[0.06] border border-white/10 text-white/70 hover:text-white hover:bg-white/10 transition">
                             <x-icon name="receipt" class="w-3.5 h-3.5 text-zest" /> Cetak / simpan PDF
                         </button>
                     </div>
@@ -104,7 +101,7 @@
                 {{-- Ringkasan --}}
                 <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
                     @foreach($summary as $i => [$icon, $head, $text])
-                        <div class="legal-rise flex sm:block gap-3.5 rounded-[24px] bg-white border border-forest-900/5 shadow-xl shadow-forest-900/[0.06] p-4 sm:p-5" style="--d: {{ .3 + $i * .07 }}s">
+                        <div class="legal-rise flex sm:block gap-3.5 rounded-2xl bg-white border border-forest-900/5 shadow-xl shadow-forest-900/[0.06] p-4 sm:p-5" style="--d: {{ .3 + $i * .07 }}s">
                             <span class="w-10 h-10 shrink-0 rounded-2xl {{ $i === 0 ? 'bg-zest text-forest-900' : 'bg-canvas text-forest-800' }} flex items-center justify-center"><x-icon :name="$icon" class="w-5 h-5" /></span>
                             <div>
                                 <div class="sm:mt-3.5 font-bold text-[15px]">{{ $head }}</div>
@@ -117,7 +114,7 @@
                 <div class="mt-8 grid lg:grid-cols-[250px_1fr] gap-8 items-start">
                     {{-- Daftar isi (dibangun dari section di isi dokumen) --}}
                     <aside class="no-print lg:sticky lg:top-6">
-                        <details class="lg:hidden group rounded-[20px] bg-white border border-forest-900/5 px-5 py-4">
+                        <details class="lg:hidden group rounded-2xl bg-white border border-forest-900/5 px-5 py-4">
                             <summary class="flex items-center justify-between cursor-pointer list-none text-[14px] font-bold">
                                 Daftar isi <x-icon name="chevron-down" class="w-4 h-4 transition-transform group-open:rotate-180" />
                             </summary>
@@ -143,22 +140,21 @@
                         </nav>
                     </aside>
 
-                    <article x-ref="article" class="legal-card legal rounded-[28px] bg-white border border-forest-900/5 p-6 md:p-10 text-[15px] leading-relaxed text-forest-900/75">
+                    <article x-ref="article" class="legal-card legal rounded-2xl bg-white border border-forest-900/5 p-6 md:p-10 text-[15px] leading-relaxed text-forest-900/75">
                         @include($content)
                     </article>
                 </div>
 
                 {{-- Kontak --}}
-                <div class="no-print mt-8 lg:ml-[282px] relative overflow-hidden rounded-[28px] bg-forest-900 text-white p-6 md:p-8 flex flex-col md:flex-row md:items-center gap-5">
-                    <div aria-hidden="true" class="absolute -top-20 -right-10 w-64 h-64 rounded-full bg-zest/15 blur-3xl"></div>
+                <div class="no-print mt-8 lg:ml-[282px] relative overflow-hidden rounded-2xl bg-forest-900 text-white p-6 md:p-8 flex flex-col md:flex-row md:items-center gap-5">
                     <span class="relative w-12 h-12 shrink-0 rounded-2xl bg-zest text-forest-900 flex items-center justify-center"><x-icon name="mail" class="w-5 h-5" /></span>
                     <div class="relative flex-1">
                         <div class="font-bold text-[17px]">Ada pertanyaan soal data atau resep Anda?</div>
                         <p class="mt-1 text-[14px] text-white/60">Tulis ke kami. Permintaan salinan atau penghapusan data kami tanggapi paling lambat 3 × 24 jam hari kerja.</p>
                     </div>
                     <div class="relative flex flex-wrap gap-2">
-                        <a href="mailto:{{ $email }}" class="tap h-11 px-5 rounded-full bg-zest hover:bg-zest-hover text-forest-900 text-sm font-semibold transition">{{ $email }}</a>
-                        <a href="{{ $isTerms ? route('legal.privacy') : route('legal.terms') }}" class="tap h-11 px-5 rounded-full border border-white/15 hover:bg-white/10 text-sm font-semibold transition">{{ $isTerms ? 'Kebijakan Privasi' : 'Syarat & Ketentuan' }}</a>
+                        <a href="{{ $email ? 'mailto:'.$email : route('support') }}" class="tap h-11 px-5 rounded-lg bg-zest hover:bg-zest-hover text-forest-900 text-sm font-semibold transition">{{ $email ?? 'Buka Bantuan' }}</a>
+                        <a href="{{ $isTerms ? route('legal.privacy') : route('legal.terms') }}" class="tap h-11 px-5 rounded-lg border border-white/15 hover:bg-white/10 text-sm font-semibold transition">{{ $isTerms ? 'Kebijakan Privasi' : 'Syarat & Ketentuan' }}</a>
                     </div>
                 </div>
                 <p class="mt-8 text-center text-[12px] text-forest-900/45">© {{ date('Y') }} Tosellba. Dibuat di Indonesia.</p>

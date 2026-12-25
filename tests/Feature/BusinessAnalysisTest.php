@@ -60,7 +60,7 @@ class BusinessAnalysisTest extends TestCase
             'invoice_number' => 'INV-'.uniqid(), 'total_amount' => $total, 'paid_amount' => $total, 'change_amount' => 0,
             'payment_method' => 'tunai', 'status' => Sale::STATUS_COMPLETED,
         ]);
-        $s->forceFill(['created_at' => $at])->save();
+        $s->forceFill(['created_at' => $at, 'paid_at' => $at])->save();
         SaleItem::create(['sale_id' => $s->id, 'product_id' => $product->id, 'product_name' => $product->name,
             'purchase_price' => $cost ?? $product->purchase_price, 'selling_price' => $product->selling_price, 'quantity' => $qty, 'subtotal' => $total]);
 
@@ -621,7 +621,7 @@ class BusinessAnalysisTest extends TestCase
         $other = Tenant::create(['name' => 'Toko Dua', 'slug' => 'toko-dua', 'owner_user_id' => $this->user->id, 'subscription_plan' => 'trial', 'subscription_status' => 'trial', 'trial_ends_at' => now()->addDays(20)]);
         TenantContext::set($other, 'owner');
 
-        $form->call('save')->assertSet('open', false)->assertNotDispatched('costs-saved');
+        $form->call('save')->assertStatus(409);   // App\Support\SnapshotGuard
         $this->assertSame(0, BusinessCost::withoutGlobalScopes()->count());
     }
 

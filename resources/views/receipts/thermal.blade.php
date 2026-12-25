@@ -5,9 +5,7 @@
     <title>Struk {{ $sale->invoice_number }}</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#0c2629">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet">
+    @include('partials.font')
     <style>
         /* Optimasi untuk thermal printer 58/80 mm (58 mm: lebar cetak ~48 mm = ~32 char) */
         * { box-sizing: border-box; }
@@ -40,12 +38,11 @@
                 display: flex; justify-content: center; flex-wrap: wrap; gap: 8px;
                 padding: 14px 16px;
                 background: rgba(7, 26, 28, .72);
-                backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
                 border-bottom: 1px solid rgba(255,255,255,.08);
                 font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
             }
             .btn {
-                height: 44px; padding: 0 18px; border-radius: 999px; border: 0;
+                height: 44px; padding: 0 18px; border-radius: 10px; border: 0;
                 display: inline-flex; align-items: center; gap: 8px;
                 font: inherit; font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer;
                 transition: transform 140ms cubic-bezier(.22,1,.36,1), background-color 160ms ease, border-color 160ms ease;
@@ -59,8 +56,8 @@
 
             /* Pilihan cara cetak (Android): dialog cetak browser / printer Bluetooth lewat RawBT */
             .printer-mode { width: 100%; display: flex; justify-content: center; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: rgba(255,255,255,.6); }
-            .seg { display: inline-flex; padding: 3px; border-radius: 999px; background: rgba(255,255,255,.08); }
-            .seg button { height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: rgba(255,255,255,.7); font: inherit; font-weight: 600; cursor: pointer; }
+            .seg { display: inline-flex; padding: 3px; border-radius: 10px; background: rgba(255,255,255,.08); }
+            .seg button { height: 30px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent; color: rgba(255,255,255,.7); font: inherit; font-weight: 600; cursor: pointer; }
             .seg button[aria-pressed="true"] { background: #fff; color: #0c2629; }
             .printer-mode a { color: #cdf065; }
             [hidden] { display: none !important; }

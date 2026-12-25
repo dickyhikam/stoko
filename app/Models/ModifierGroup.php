@@ -30,10 +30,15 @@ class ModifierGroup extends Model
         return $this->belongsToMany(Product::class, 'product_modifier_group')->withPivot('sort_order');
     }
 
-    /** Minimal pilihan efektif: grup wajib minimal 1 walau min_select 0. */
-    public function minRequired(): int
+    /**
+     * Minimal pilihan efektif: grup wajib minimal 1 walau min_select 0.
+     * $available = jumlah pilihan yang sedang tersedia: yang habis tidak bisa diwajibkan.
+     */
+    public function minRequired(?int $available = null): int
     {
-        return max($this->min_select, $this->is_required ? 1 : 0);
+        $min = max($this->min_select, $this->is_required ? 1 : 0);
+
+        return $available === null ? $min : min($min, $available);
     }
 
     /** Ringkasan aturan untuk ditampilkan ke kasir, mis. "Wajib · pilih 1". */

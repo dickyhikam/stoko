@@ -33,7 +33,7 @@ class AuthenticateSingleSession extends AuthenticateSession
         $this->guard()->logoutCurrentDevice();
 
         $request->session()->flush();
-        $request->session()->flash('status', 'Perangkat ini dikeluarkan karena akun masuk di perangkat lain atau kata sandinya diganti. Masuk lagi kalau ini perangkat kamu.');
+        $request->session()->flash('status', 'Perangkat ini dikeluarkan karena akun masuk di perangkat lain atau kata sandinya diganti. Masuk lagi kalau ini perangkat Anda.');
 
         throw new AuthenticationException(
             'Unauthenticated.', [$this->auth->getDefaultDriver()], $this->redirectTo($request)

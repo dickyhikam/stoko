@@ -1,9 +1,8 @@
 <?php
 
 use App\Models\DiningTable;
-use App\Models\Sale;
+use App\Services\OrderService;
 use App\Support\TenantContext;
-use Illuminate\Support\Facades\Storage;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Component;
@@ -32,16 +31,11 @@ new class extends Component
         }
         TenantContext::set($table->tenant);
 
-        $orders = Sale::with('items.modifiers')
-            ->whereIn('id', session('self_orders', []))
-            ->where('dining_table_id', $table->id)
-            ->whereDate('created_at', today())
-            ->latest()
-            ->get();
+        $orders = OrderService::guestOrders($table)->with('items.modifiers')->latest()->get();
 
         return [
             'orders'  => $orders,
-            'qrisUrl' => $table->tenant->qris_image_path ? Storage::disk('public')->url($table->tenant->qris_image_path) : null,
+            'qrisUrl' => \App\Support\PaymentMethods::guestQrisUrl($table->tenant),
         ];
     }
 };
@@ -59,12 +53,12 @@ new class extends Component
         <h2 class="text-[18px] font-bold">Pesanan saya</h2>
 
         @if($unpaid->isNotEmpty())
-            <div class="mt-3 rounded-[22px] bg-amber-50 border border-amber-200 p-4">
+            <div class="mt-3 rounded-2xl bg-amber-50 border border-amber-200 p-4">
                 <div class="flex items-baseline justify-between">
                     <span class="font-semibold text-[14px]">Belum dibayar</span>
                     <span class="text-[22px] font-extrabold tracking-tight">{{ $rp($unpaid->sum('total_amount')) }}</span>
                 </div>
-                <p class="mt-1 text-[13px] text-amber-900">Bayar di kasir, atau scan QRIS di bawah lalu tunjukkan bukti bayar ke kasir. Status berubah jadi <b>Lunas</b> setelah kasir mengecek.</p>
+                <p class="mt-1 text-[13px] text-amber-900">{{ $qrisUrl ? 'Bayar di kasir, atau scan QRIS di bawah lalu tunjukkan bukti bayar ke kasir.' : 'Bayar di kasir.' }} Status berubah jadi <b>Lunas</b> setelah kasir mengecek.</p>
                 @if($qrisUrl)
                     <img src="{{ $qrisUrl }}" alt="QRIS" class="mt-3 mx-auto w-full max-w-[240px] aspect-square object-contain rounded-2xl border border-amber-200 bg-white">
                 @endif
@@ -74,15 +68,15 @@ new class extends Component
         <div class="mt-3 space-y-3">
             @foreach($orders as $o)
                 @php $current = array_search($o->fulfillment_status, array_keys($steps), true); @endphp
-                <article wire:key="my-{{ $o->id }}" class="rounded-[22px] bg-white border border-forest-900/5 p-4">
+                <article wire:key="my-{{ $o->id }}" class="rounded-2xl bg-white border border-forest-900/5 p-4">
                     <div class="flex items-center justify-between gap-2">
                         <span class="text-[13px] text-forest-900/55">{{ $o->created_at->format('H:i') }} · #{{ \Illuminate\Support\Str::afterLast($o->invoice_number, '-') }}</span>
                         @if($o->isVoid())
-                            <span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[11px] font-bold">Dibatalkan</span>
+                            <span class="px-2 py-0.5 rounded-lg bg-rose-100 text-rose-700 text-[11px] font-bold">Dibatalkan</span>
                         @elseif($o->isOpen())
-                            <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-bold">Belum bayar</span>
+                            <span class="px-2 py-0.5 rounded-lg bg-amber-100 text-amber-800 text-[11px] font-bold">Belum bayar</span>
                         @else
-                            <span class="px-2 py-0.5 rounded-full bg-zest-soft text-forest-800 text-[11px] font-bold">Lunas</span>
+                            <span class="px-2 py-0.5 rounded-lg bg-zest-soft text-forest-800 text-[11px] font-bold">Lunas</span>
                         @endif
                     </div>
                     <ul class="mt-2 text-[14px] space-y-0.5">

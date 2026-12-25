@@ -2,6 +2,11 @@
 
 namespace App\Support;
 
+use Endroid\QrCode\Bacon\MatrixFactory;
+use Endroid\QrCode\ErrorCorrectionLevel;
+use Endroid\QrCode\Matrix\MatrixInterface;
+use Endroid\QrCode\QrCode;
+
 /**
  * Struk sebagai gambar PNG (untuk dibagikan ke WhatsApp), digambar dari perintah ESC/POS
  * App\Support\ReceiptEscPos, jadi isinya selalu sama dengan struk cetak.
@@ -14,9 +19,9 @@ class ReceiptImage
     private const PAD = 16;          // tepi (px sebelum diperbesar)
 
     /**
-     * Urai perintah ESC/POS jadi baris teks + gaya. Perintah yang tidak berbentuk teks (QR, potong kertas) dilewati.
+     * Urai perintah ESC/POS jadi baris teks + gaya. QR jadi baris tersendiri (`qr` = isinya); potong kertas dilewati.
      *
-     * @return list<array{text: string, align: int, bold: bool, tall: bool}>
+     * @return list<array{text: string, align: int, bold: bool, tall: bool, qr?: string}>
      */
     public static function lines(string $escpos): array
     {
@@ -24,6 +29,7 @@ class ReceiptImage
         $state = ['align' => 0, 'bold' => false, 'tall' => false];
         $buf = '';
         $lineState = null;
+        $qr = '';
         $n = strlen($escpos);
 
         for ($i = 0; $i < $n; $i++) {
@@ -42,6 +48,12 @@ class ReceiptImage
                 elseif ($cmd === 'V') { $i += 2; }
                 elseif ($cmd === '(' && ($escpos[$i + 2] ?? '') === 'k') {
                     $len = ord($escpos[$i + 3] ?? "\0") + 256 * ord($escpos[$i + 4] ?? "\0");
+                    $fn = $escpos[$i + 6] ?? '';
+                    if ($fn === "\x50") {                 // simpan isi QR
+                        $qr = substr($escpos, $i + 8, $len - 3);
+                    } elseif ($fn === "\x51") {           // cetak QR
+                        $lines[] = ['text' => '', 'align' => 1, 'bold' => false, 'tall' => false, 'qr' => $qr];
+                    }
                     $i += 4 + $len;
                 } else { $i += 1; }
                 continue;
@@ -62,7 +74,7 @@ class ReceiptImage
         }
 
         // Baris kosong di akhir (dorongan kertas) tidak perlu di gambar
-        while ($lines && end($lines)['text'] === '') {
+        while ($lines && end($lines)['text'] === '' && ! isset(end($lines)['qr'])) {
             array_pop($lines);
         }
 
@@ -72,12 +84,18 @@ class ReceiptImage
     /** PNG struk. $columns = lebar kertas dalam huruf (32 untuk 58 mm, 48 untuk 80 mm). */
     public static function png(string $escpos, int $columns): string
     {
-        $lines = self::lines($escpos);
+        $lines = array_map(fn ($l) => isset($l['qr']) ? $l + ['matrix' => self::matrix($l['qr'])] : $l, self::lines($escpos));
         $cw = imagefontwidth(self::FONT);
         $ch = imagefontheight(self::FONT) + 2;
 
         $width = $columns * $cw + 2 * self::PAD;
-        $height = 2 * self::PAD + array_sum(array_map(fn ($l) => $l['tall'] ? 2 * $ch : $ch, $lines));
+        // Kotak QR sekitar separuh lebar struk, minimal 3 px supaya terbaca kamera
+        $dot = fn (MatrixInterface $m) => max(3, intdiv(intdiv($columns * $cw, 2), $m->getBlockCount()));
+        $height = 2 * self::PAD + array_sum(array_map(fn ($l) => match (true) {
+            isset($l['matrix']) => $l['matrix']->getBlockCount() * $dot($l['matrix']) + $ch,
+            $l['tall']          => 2 * $ch,
+            default             => $ch,
+        }, $lines));
 
         $img = imagecreatetruecolor($width, max($height, 2 * self::PAD + $ch));
         $white = imagecolorallocate($img, 255, 255, 255);
@@ -86,6 +104,20 @@ class ReceiptImage
 
         $y = self::PAD;
         foreach ($lines as $l) {
+            if (isset($l['matrix'])) {
+                $m = $l['matrix'];
+                $size = $dot($m);
+                $left = intdiv($width - $m->getBlockCount() * $size, 2);
+                for ($r = 0; $r < $m->getBlockCount(); $r++) {
+                    for ($k = 0; $k < $m->getBlockCount(); $k++) {
+                        if ($m->getBlockValue($r, $k) === 1) {
+                            imagefilledrectangle($img, $left + $k * $size, $y + $r * $size, $left + ($k + 1) * $size - 1, $y + ($r + 1) * $size - 1, $ink);
+                        }
+                    }
+                }
+                $y += $m->getBlockCount() * $size + $ch;   // sela sebelum keterangannya
+                continue;
+            }
             $text = substr($l['text'], 0, $columns);
             $tw = strlen($text) * $cw;
             $x = match ($l['align']) {
@@ -117,5 +149,10 @@ class ReceiptImage
         imagedestroy($big);
 
         return (string) ob_get_clean();
+    }
+
+    private static function matrix(string $data): MatrixInterface
+    {
+        return (new MatrixFactory)->create(new QrCode(data: $data, errorCorrectionLevel: ErrorCorrectionLevel::Medium, margin: 0));
     }
 }

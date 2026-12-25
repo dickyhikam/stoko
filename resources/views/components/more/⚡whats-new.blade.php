@@ -27,7 +27,7 @@ class extends Component
 
 <div class="space-y-4">
     <div class="flex items-center gap-2">
-        <a href="{{ route('more') }}" wire:navigate class="tap w-10 h-10 rounded-2xl bg-white border border-forest-900/5 hover:border-forest-900/15 transition flex items-center justify-center" aria-label="Kembali">
+        <a href="{{ route('more') }}" wire:navigate class="tap shrink-0 w-10 h-10 rounded-2xl bg-white border border-forest-900/5 hover:border-forest-900/15 transition flex items-center justify-center" aria-label="Kembali">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M15 6l-6 6 6 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </a>
         <div>
@@ -37,7 +37,7 @@ class extends Component
     </div>
 
     @forelse($entries as $e)
-        <article class="rounded-[22px] bg-white border border-forest-900/5 p-4 sm:p-5">
+        <article class="rounded-2xl bg-white border border-forest-900/5 p-4 sm:p-5">
             <div class="text-[12px] font-semibold text-forest-900/50">{{ \Illuminate\Support\Carbon::parse($e['date'])->translatedFormat('j F Y') }}</div>
             <h2 class="mt-0.5 text-[17px] font-bold">{{ $e['title'] }}</h2>
             <ul class="mt-2 space-y-1.5 text-[14px] text-forest-900/75">
@@ -47,6 +47,6 @@ class extends Component
             </ul>
         </article>
     @empty
-        <div class="rounded-[22px] bg-white border border-dashed border-forest-900/15 p-6 text-center text-[14px] text-forest-900/50">Belum ada pembaruan.</div>
+        <div class="rounded-2xl bg-white border border-dashed border-forest-900/15 p-6 text-center text-[14px] text-forest-900/50">Belum ada pembaruan.</div>
     @endforelse
 </div>

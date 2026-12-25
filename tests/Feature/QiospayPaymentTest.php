@@ -185,9 +185,9 @@ class QiospayPaymentTest extends TestCase
         $this->assertSame('failed', $payment->fresh()->status);
     }
 
-    public function test_callback_mati_kalau_qiospay_tidak_aktif(): void
+    public function test_callback_mati_kalau_kunci_qiospay_kosong(): void
     {
-        config(['services.qiospay.enabled' => false]);
+        config(['services.qiospay.api_key' => null]);
         $this->sendCallback(['type' => 'invoice.paid', 'data' => []])->assertNotFound();
     }
 }

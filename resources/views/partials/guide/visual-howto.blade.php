@@ -39,12 +39,12 @@
     <template x-teleport="body">
         <div x-show="open" x-cloak x-transition.opacity class="fixed inset-0 z-[80] flex items-end sm:items-center justify-center bg-forest-950/60 sm:px-4"
              role="dialog" aria-modal="true" aria-labelledby="visual-howto-title">
-            <div @click.outside="close()" class="w-full sm:max-w-md max-h-[90vh] overflow-y-auto overscroll-contain bg-white text-forest-900 font-display rounded-t-[28px] sm:rounded-[28px] shadow-2xl p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+            <div @click.outside="close()" class="w-full sm:max-w-md max-h-[90vh] overflow-y-auto overscroll-contain bg-white text-forest-900 font-display rounded-t-2xl sm:rounded-2xl shadow-2xl p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
                 <div class="flex items-center justify-between gap-3">
-                    <span class="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full bg-zest-soft text-[11px] font-bold text-forest-800">
-                        <x-icon name="sparkles" class="w-3 h-3" /> Panduan
+                    <span class="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-lg bg-zest-soft text-[11px] font-bold text-forest-800">
+                        <x-icon name="compass" class="w-3 h-3" /> Panduan
                     </span>
-                    <button type="button" @click="close()" class="w-9 h-9 rounded-full hover:bg-canvas flex items-center justify-center text-forest-900/50" aria-label="Tutup">
+                    <button type="button" @click="close()" class="w-9 h-9 rounded-lg hover:bg-canvas flex items-center justify-center text-forest-900/50" aria-label="Tutup">
                         <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6 6 18" stroke-linecap="round"/></svg>
                     </button>
                 </div>
@@ -85,9 +85,9 @@
 
                 <div class="mt-5 grid {{ $fromPos && $canTeach ? 'grid-cols-2' : 'grid-cols-1' }} gap-2">
                     @if($fromPos && $canTeach)
-                        <a href="{{ route('products') }}" @click="markSeen()" class="tap h-12 rounded-full border border-forest-900/15 text-[14px] font-semibold flex items-center justify-center">Ajari di halaman Barang</a>
+                        <a href="{{ route('products') }}" @click="markSeen()" class="tap h-12 rounded-lg border border-forest-900/15 text-[14px] font-semibold flex items-center justify-center">Ajari di halaman Barang</a>
                     @endif
-                    <button type="button" @click="close()" class="tap h-12 rounded-full bg-forest-900 text-white text-[14px] font-semibold">Mengerti</button>
+                    <button type="button" @click="close()" class="tap h-12 rounded-lg bg-forest-900 text-white text-[14px] font-semibold">Mengerti</button>
                 </div>
             </div>
         </div>

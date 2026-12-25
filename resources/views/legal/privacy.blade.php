@@ -1,6 +1,7 @@
 <section id="peran">
     <h2>1. Siapa kami & peran kami</h2>
     <p>Kebijakan ini menjelaskan data apa yang diproses Tosellba, untuk apa, dan bagaimana kami melindunginya, sesuai Undang-Undang No. 27 Tahun 2022 tentang Pelindungan Data Pribadi (UU PDP).</p>
+    @if($operator = \App\Support\Site::operator())<p>Tosellba diselenggarakan oleh {{ $operator }}.</p>@endif
     <ul>
         <li>Untuk data akun Anda (pemilik, admin, dan kasir), Tosellba adalah <b>pengendali data</b>.</li>
         <li>Untuk data pelanggan dan pembeli yang Anda catat, <b>usaha Anda</b> adalah pengendali data, dan Tosellba memprosesnya atas nama Anda sebagai <b>prosesor data</b>.</li>
@@ -22,7 +23,7 @@
     <h3>Teknis</h3>
     <p>Alamat IP, jenis peramban dan perangkat, waktu akses, serta cookie sesi untuk menjaga akun tetap masuk dan aman.</p>
     <h3>Pembayaran langganan</h3>
-    <p>Diproses oleh Midtrans. Kami hanya menerima status, nominal, dan metode pembayaran, bukan nomor kartu atau PIN.</p>
+    <p>Diproses oleh {{ app(\App\Services\PaymentService::class)->partnerName() ?? 'mitra pembayaran kami' }}. Kami hanya menerima status, nominal, dan metode pembayaran, bukan nomor kartu atau PIN.</p>
 </section>
 
 <section id="tujuan">
@@ -58,7 +59,7 @@
     <p>Hanya dengan penyedia yang membantu layanan berjalan, sebatas yang mereka perlukan:</p>
     <ul>
         <li><b>Penyedia hosting dan email:</b> menyimpan data dan mengirim email, misalnya untuk atur ulang kata sandi.</li>
-        <li><b>Midtrans:</b> memproses pembayaran langganan.</li>
+        <li><b>{{ app(\App\Services\PaymentService::class)->partnerName() ?? 'Mitra pembayaran' }}:</b> memproses pembayaran langganan.</li>
         <li><b>OpenStreetMap (Nominatim):</b> saat Anda mencari lokasi usaha, teks alamat atau titik yang Anda pilih dikirim untuk menemukan lokasinya. Tidak ada data lain yang ikut dikirim.</li>
         <li><b>Google AdSense</b> (hanya Paket Gratis, bila aktif): menampilkan iklan dan dapat memakai cookie sesuai kebijakan Google. Google tidak menerima data transaksi, resep, atau pelanggan Anda.</li>
     </ul>
@@ -107,7 +108,7 @@
         <li>meminta penghapusan data;</li>
         <li>menarik persetujuan dan mengajukan keberatan atas pemrosesan.</li>
     </ul>
-    <p>Kirim permintaan ke <a href="mailto:{{ config('mail.from.address') }}">{{ config('mail.from.address') }}</a>. Kami tanggapi paling lambat 3 × 24 jam hari kerja.</p>
+    <p>Kirim permintaan @include('partials.contact-link'). Kami tanggapi paling lambat 3 × 24 jam hari kerja.</p>
     <p>Pelanggan atau pembeli Anda yang ingin memakai haknya sebaiknya menghubungi usaha Anda; kami akan membantu Anda memenuhinya.</p>
 </section>
 
@@ -118,5 +119,5 @@
 
 <section id="kontak">
     <h2>11. Kontak</h2>
-    <p>Pertanyaan atau permintaan terkait data pribadi dapat dikirim ke <a href="mailto:{{ config('mail.from.address') }}">{{ config('mail.from.address') }}</a>.</p>
+    <p>Pertanyaan atau permintaan terkait data pribadi dapat dikirim @include('partials.contact-link').</p>
 </section>

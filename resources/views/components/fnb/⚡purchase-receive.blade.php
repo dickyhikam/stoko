@@ -2,6 +2,7 @@
 
 use App\Models\IngredientPurchase;
 use App\Services\IngredientPurchaseService;
+use App\Support\Limits;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -32,9 +33,9 @@ class extends Component
     public function receive(IngredientPurchaseService $service): void
     {
         $this->validate([
-            'received.*.packs'      => ['required', 'integer', 'min:0', 'max:100000'],
-            'received.*.pack_size'  => ['required', 'integer', 'min:1', 'max:10000000'],
-            'received.*.pack_price' => ['required', 'integer', 'min:0', 'max:100000000'],
+            'received.*.packs'      => ['required', 'integer', 'min:0', 'max:'.Limits::PACKS],
+            'received.*.pack_size'  => ['required', 'integer', 'min:1', 'max:'.Limits::PACK_SIZE],
+            'received.*.pack_price' => ['required', 'integer', 'min:0', 'max:'.Limits::PACK_PRICE],
             'received.*.note'       => ['nullable', 'string', 'max:150'],
         ], [], ['received.*.packs' => 'Jumlah diterima', 'received.*.pack_size' => 'Isi per kemasan', 'received.*.pack_price' => 'Harga']);
 
@@ -78,7 +79,7 @@ class extends Component
     </div>
 
     <div class="lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-5 lg:items-start space-y-4 lg:space-y-0">
-        <section class="enter-rise rounded-[24px] bg-white border border-forest-900/5 p-5">
+        <section class="enter-rise rounded-2xl bg-white border border-forest-900/5 p-5">
             <h2 class="text-[15px] font-bold">Cocokkan dengan barang yang datang</h2>
             <p class="text-[12px] text-forest-900/50">Ubah jumlah kalau kurang/lebih, dan beri catatan kalau ada yang rusak. Yang masuk stok hanya yang diterima.</p>
 
@@ -95,33 +96,32 @@ class extends Component
                                 <div class="text-[14px] font-semibold truncate">{{ $it->ingredient?->name ?? '—' }}</div>
                                 <div class="text-[12px] text-forest-900/50">Dipesan {{ $it->ordered_packs }} × {{ number_format($it->pack_size, 0, ',', '.') }} {{ $unit }}</div>
                             </div>
-                            <span class="shrink-0 h-6 px-2 rounded-full text-[11px] font-bold flex items-center {{ $diff === 0 ? 'bg-zest-soft text-forest-800' : ($diff < 0 ? 'bg-rose-100 text-rose-700' : 'bg-sky-100 text-sky-700') }}">
+                            <span class="shrink-0 h-6 px-2 rounded-lg text-[11px] font-bold flex items-center {{ $diff === 0 ? 'bg-zest-soft text-forest-800' : ($diff < 0 ? 'bg-rose-100 text-rose-700' : 'bg-sky-100 text-sky-700') }}">
                                 {{ $diff === 0 ? 'Sesuai' : ($diff < 0 ? 'Kurang '.abs($diff) : 'Lebih '.$diff) }}
                             </span>
                         </div>
                         <div class="grid grid-cols-3 gap-2">
                             <label class="block">
                                 <span class="text-[11px] font-semibold text-forest-900/60">Diterima<x-ui.req /></span>
-                                <div class="mt-1"><x-ui.number-input wireModel="received.{{ $it->id }}.packs" suffix="kmsn" placeholder="0" /></div>
+                                <div class="mt-1"><x-ui.number-input wireModel="received.{{ $it->id }}.packs" :max="Limits::PACKS" suffix="kmsn" placeholder="0" /></div>
                             </label>
                             <label class="block">
                                 <span class="text-[11px] font-semibold text-forest-900/60">Isi per kemasan<x-ui.req /></span>
-                                <div class="mt-1"><x-ui.number-input wireModel="received.{{ $it->id }}.pack_size" :suffix="$unit" placeholder="1000" /></div>
+                                <div class="mt-1"><x-ui.number-input wireModel="received.{{ $it->id }}.pack_size" :max="Limits::PACK_SIZE" :suffix="$unit" placeholder="1000" /></div>
                             </label>
                             <label class="block">
                                 <span class="text-[11px] font-semibold text-forest-900/60">Harga per kemasan<x-ui.req /></span>
-                                <div class="mt-1"><x-ui.rupiah-input wireModel="received.{{ $it->id }}.pack_price" placeholder="0" class="!text-[15px]" /></div>
+                                <div class="mt-1"><x-ui.rupiah-input wireModel="received.{{ $it->id }}.pack_price" :max="Limits::PACK_PRICE" placeholder="0" class="!text-[15px]" /></div>
                             </label>
                         </div>
-                        <input type="text" wire:model.blur="received.{{ $it->id }}.note" maxlength="150" placeholder="Catatan (opsional), mis. 1 ikat layu, dikembalikan"
+                        <input aria-label="Catatan penerimaan" type="text" wire:model.blur="received.{{ $it->id }}.note" maxlength="150" placeholder="Catatan (opsional), mis. 1 ikat layu, dikembalikan"
                                class="w-full h-10 rounded-xl border-forest-900/10 bg-white text-[13px] placeholder:text-forest-900/35 focus:border-forest-900 focus:ring-4 focus:ring-zest/50">
                     </div>
                 @endforeach
             </div>
         </section>
 
-        <aside class="enter-rise [--d:80ms] lg:sticky lg:top-[var(--pos-top,4.5rem)] relative overflow-hidden rounded-[28px] bg-forest-900 text-white p-5">
-            <div aria-hidden="true" class="pointer-events-none absolute -top-20 -right-12 w-56 h-56 rounded-full bg-zest/15 blur-3xl"></div>
+        <aside class="enter-rise [--d:80ms] lg:sticky lg:top-[var(--pos-top,4.5rem)] relative overflow-hidden rounded-2xl bg-forest-900 text-white p-5">
             <div class="relative">
                 <div class="text-[12px] text-white/55">Total diterima</div>
                 <div class="mt-1 text-[32px] font-extrabold tracking-[-0.03em] leading-none"><span class="text-[15px] text-zest align-top mr-1">Rp</span>{{ number_format($total, 0, ',', '.') }}</div>
@@ -130,7 +130,7 @@ class extends Component
                     {{ $mismatch ? $mismatch.' bahan tidak sesuai pesanan' : 'Semua sesuai pesanan' }}
                 </div>
                 <button type="submit" wire:loading.attr="disabled" wire:target="receive"
-                        class="tap mt-5 w-full h-12 rounded-full bg-zest hover:bg-zest-hover text-forest-900 font-semibold text-[15px] transition disabled:opacity-60">
+                        class="tap mt-5 w-full h-12 rounded-lg bg-zest hover:bg-zest-hover text-forest-900 font-semibold text-[15px] transition disabled:opacity-60">
                     <span wire:loading.remove wire:target="receive">Konfirmasi terima</span>
                     <span wire:loading wire:target="receive">Menyimpan…</span>
                 </button>

@@ -111,12 +111,13 @@ class AuthTest extends TestCase
 
     public function test_lupa_password_membuat_token_reset(): void
     {
+        $this->withoutDefer();   // emailnya dikirim setelah jawaban; di tes dijalankan langsung
         User::create(['name' => 'A', 'email' => 'reset@x.test', 'password' => 'realpassword']);
 
         Livewire::test('auth.forgot-password')
             ->set('email', 'reset@x.test')
             ->call('submit')
-            ->assertSet('status', 'Jika email terdaftar, tautan reset password akan dikirim.');
+            ->assertSet('status', 'Jika email terdaftar, tautan untuk membuat kata sandi baru akan dikirim. Belum masuk dalam beberapa menit? Cek folder spam, lalu coba lagi.');
 
         $this->assertDatabaseHas('password_reset_tokens', [
             'email' => 'reset@x.test',

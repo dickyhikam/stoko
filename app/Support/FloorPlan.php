@@ -51,22 +51,45 @@ class FloorPlan
      */
     public static function layout(Collection $tables): array
     {
+        $height = self::height($tables);
+        $auto = self::rows($tables->filter(fn ($t) => $t->pos_x === null || $t->pos_y === null));
+        $out = [];
+        foreach ($tables as $t) {
+            [$w, $h] = self::size($t);
+            $out[$t->id] = $auto[$t->id]
+                ?? ['x' => min($t->pos_x, DiningTable::CANVAS_W - $w), 'y' => min($t->pos_y, $height - $h), 'w' => $w, 'h' => $h];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Tinggi kanvas area ini: bawaan CANVAS_H, bertambah kalau mejanya lebih banyak daripada yang muat,
+     * supaya susunan otomatis tidak pernah menumpuk meja. Dihitung dari daftar mejanya saja, bukan dari posisinya,
+     * jadi tidak berubah saat meja digeser.
+     */
+    public static function height(Collection $tables): int
+    {
+        $bottom = collect(self::rows($tables))->max(fn ($box) => $box['y'] + $box['h']) ?? 0;
+
+        return max(DiningTable::CANVAS_H, $bottom + 60);
+    }
+
+    /** Susun berbaris dari kiri atas. @return array<int, array{x:int, y:int, w:int, h:int}> */
+    private static function rows(Collection $tables): array
+    {
         $out = [];
         $x = 60;
         $y = 60;
         $rowH = 0;
         foreach ($tables as $t) {
             [$w, $h] = self::size($t);
-            if ($t->pos_x !== null && $t->pos_y !== null) {
-                $out[$t->id] = ['x' => min($t->pos_x, DiningTable::CANVAS_W - $w), 'y' => min($t->pos_y, DiningTable::CANVAS_H - $h), 'w' => $w, 'h' => $h];
-                continue;
-            }
-            if ($x + $w > DiningTable::CANVAS_W - 40) {
+            if ($x + $w > DiningTable::CANVAS_W - 40 && $x > 60) {
                 $x = 60;
                 $y += $rowH + 90;
                 $rowH = 0;
             }
-            $out[$t->id] = ['x' => $x, 'y' => min($y, DiningTable::CANVAS_H - $h), 'w' => $w, 'h' => $h];
+            $out[$t->id] = ['x' => $x, 'y' => $y, 'w' => $w, 'h' => $h];
             $x += $w + 110;
             $rowH = max($rowH, $h);
         }
@@ -74,16 +97,23 @@ class FloorPlan
         return $out;
     }
 
+    /** Meja yang pesanannya masih diproses dapur (dan belum terlalu lama, lihat Sale::TABLE_HOURS). */
+    public static function busyTableIds(): Collection
+    {
+        return Sale::inKitchen()->where('created_at', '>=', now()->subHours(Sale::TABLE_HOURS))
+            ->whereNotNull('dining_table_id')->pluck('dining_table_id')->unique()->values();
+    }
+
     /**
      * Status setiap meja: occupied (ada tamu/tagihan), reserved (reservasi dalam 3 jam ke depan), free.
      *
-     * @return array<int, array{status:string, detail:string, guests:?int, unpaid:int, reservation:?Reservation}>
+     * @return array<int, array{status:string, detail:string, guests:?int, unpaid:int, busy:bool, reservation:?Reservation}>
      */
     public static function statuses(Collection $tables): array
     {
         $ids = $tables->pluck('id');
         $open = Sale::open()->whereIn('dining_table_id', $ids)->get(['id', 'dining_table_id', 'total_amount'])->groupBy('dining_table_id');
-        $busy = Sale::inKitchen()->whereDate('created_at', today())->whereIn('dining_table_id', $ids)->pluck('dining_table_id')->unique();
+        $busy = self::busyTableIds();
         $withReservations = BusinessType::allows('tables') && PlanLimits::can(TenantContext::current(), 'reservations');
         // Tamu yang sudah duduk dianggap pulang setelah 3 jam kalau lupa ditandai selesai
         $seated = $withReservations
@@ -110,6 +140,8 @@ class FloorPlan
 
             $out[$t->id] = [
                 'status' => $status, 'detail' => $detail, 'unpaid' => $unpaid,
+                // Terisi hanya karena pesanannya belum ditandai selesai: bisa dikosongkan dari detail meja
+                'busy' => $unpaid === 0 && $res === null && $busy->contains($t->id),
                 'guests' => $res?->party_size ?? ($status === 'reserved' ? $next->party_size : null),
                 'reservation' => $res ?? $next,
             ];

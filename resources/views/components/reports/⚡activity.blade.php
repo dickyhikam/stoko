@@ -56,6 +56,9 @@ class extends Component
                 if (isset($c['selling_price'])) {
                     $parts[] = 'Harga '.$rp($c['selling_price'][0]).' → '.$rp($c['selling_price'][1]);
                 }
+                if (isset($c['purchase_price'])) {
+                    $parts[] = 'Harga beli '.$rp($c['purchase_price'][0]).' → '.$rp($c['purchase_price'][1]);
+                }
                 if (isset($c['name'])) {
                     $parts[] = 'Nama "'.$c['name'][0].'" → "'.$c['name'][1].'"';
                 }
@@ -76,11 +79,14 @@ class extends Component
                 $unit = $c['unit'] ?? '';
                 $type = $c['type'] ?? 'adjust';
                 if ($log->subject_type === 'product') {
-                    // Stok toko: in/out = jumlah positif, adjust = stok disetel ke angka ini
+                    // Stok toko: in/out = jumlah positif, adjust = selisih bertanda. Catatan "Set" lama hanya menyimpan stok barunya
+                    $oldSet = ! isset($c['stock_after']) && ! preg_match('/^Opname SO-/', (string) $log->note);
+                    $signed = ($qty >= 0 ? '+' : '−').abs($qty).' '.$unit;
                     $text = match ($type) {
                         'in'    => '+'.$qty.' '.$unit.' masuk',
                         'out'   => '−'.$qty.' '.$unit.' keluar',
-                        default => 'Stok disetel jadi '.$qty.' '.$unit,
+                        default => $oldSet ? 'Stok disetel jadi '.$qty.' '.$unit
+                            : $signed.(isset($c['stock_after']) ? ', stok jadi '.$c['stock_after'].' '.$unit : ' penyesuaian'),
                     };
                 } else {
                     // Bahan warung: jumlah sudah bertanda (+ masuk, − keluar)
@@ -97,7 +103,7 @@ class extends Component
 
 <div class="space-y-3">
     <div class="flex items-center gap-2">
-        <a href="{{ route('reports') }}" wire:navigate class="tap w-10 h-10 rounded-2xl bg-white border border-forest-900/5 hover:border-forest-900/15 transition flex items-center justify-center" aria-label="Kembali ke laporan">
+        <a href="{{ route('reports') }}" wire:navigate class="tap shrink-0 w-10 h-10 rounded-2xl bg-white border border-forest-900/5 hover:border-forest-900/15 transition flex items-center justify-center" aria-label="Kembali ke laporan">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M15 6l-6 6 6 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </a>
         <div class="min-w-0">
@@ -109,18 +115,18 @@ class extends Component
     <div class="grid grid-cols-4 gap-2">
         @foreach([['today', 'Hari ini'], ['week', 'Minggu ini'], ['month', 'Bulan ini'], ['all', 'Semua']] as [$k, $l])
             <button type="button" wire:click="$set('range', '{{ $k }}')"
-                    class="tap h-9 rounded-full text-[13px] font-semibold {{ $range === $k ? 'bg-forest-900 text-white' : 'bg-white border border-forest-900/10 text-forest-900/70' }}">{{ $l }}</button>
+                    class="tap h-9 rounded-lg text-[13px] font-semibold {{ $range === $k ? 'bg-forest-900 text-white' : 'bg-white border border-forest-900/10 text-forest-900/70' }}">{{ $l }}</button>
         @endforeach
     </div>
 
     <div class="flex gap-2 overflow-x-auto -mx-4 px-4 pb-1">
         @foreach([['all', 'Semua'], ['price', 'Harga & menu'], ['stock', 'Stok'], ['void', 'Pembatalan']] as [$k, $l])
             <button type="button" wire:click="$set('kind', '{{ $k }}')"
-                    class="tap shrink-0 h-8 px-3.5 rounded-full text-[13px] font-semibold {{ $kind === $k ? 'bg-zest text-forest-900' : 'bg-white border border-forest-900/10 text-forest-900/70' }}">{{ $l }}</button>
+                    class="tap shrink-0 h-8 px-3.5 rounded-lg text-[13px] font-semibold {{ $kind === $k ? 'bg-zest text-forest-900' : 'bg-white border border-forest-900/10 text-forest-900/70' }}">{{ $l }}</button>
         @endforeach
     </div>
 
-    <div class="rounded-[22px] bg-white border border-forest-900/5 shadow-[0_1px_2px_rgba(12,38,41,0.04)] overflow-hidden divide-y divide-forest-900/5">
+    <div class="rounded-2xl bg-white border border-forest-900/5 shadow-[0_1px_2px_rgba(12,38,41,0.04)] overflow-hidden divide-y divide-forest-900/5">
         @forelse($logs as $log)
             @php [$title, $detail, $tone] = $this->describe($log); @endphp
             <div class="px-4 py-3 flex items-start gap-3">

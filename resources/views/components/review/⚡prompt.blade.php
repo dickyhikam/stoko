@@ -28,8 +28,8 @@ new class extends Component
         $this->show = ReviewPrompt::shouldShow($user, TenantContext::role());
         if ($this->show) {
             $this->since = ReviewPrompt::usingSince($user);
-            $this->name = (string) $user->name;
-            $this->business = (string) TenantContext::current()?->name;
+            $this->name = mb_substr((string) $user->name, 0, 80);
+            $this->business = mb_substr((string) TenantContext::current()?->name, 0, 120);
         }
     }
 
@@ -62,8 +62,8 @@ new class extends Component
         ]);
 
         Testimonial::create([
-            'name'         => trim($this->name) ?: $user->name,
-            'business'     => trim($this->business) ?: TenantContext::current()?->name,
+            'name'         => trim($this->name) ?: mb_substr($user->name, 0, 80),
+            'business'     => trim($this->business) ?: mb_substr((string) TenantContext::current()?->name, 0, 120),
             'quote'        => trim($this->quote),
             'rating'       => $this->rating,
             'using_since'  => ReviewPrompt::usingSince($user),
@@ -92,26 +92,25 @@ new class extends Component
              x-init="setTimeout(() => open = true, 1200)"
              @keydown.escape.window="if (open) { open = false; $wire.later() }">
             <div x-show="open" x-cloak x-transition.opacity.duration.300ms
-                 class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-forest-950/50 backdrop-blur-sm p-0 sm:p-4"
+                 class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-forest-950/50 p-0 sm:p-4"
                  @click.self="open = false; $wire.later()">
                 <div x-show="open" x-trap.noscroll="open" role="dialog" aria-modal="true" aria-labelledby="review-title"
                      x-transition:enter="transition ease-out duration-300" x-transition:enter-start="opacity-0 translate-y-6 sm:translate-y-2 sm:scale-95" x-transition:enter-end="opacity-100 translate-y-0 sm:scale-100"
-                     class="relative w-full sm:max-w-md max-h-[92vh] overflow-y-auto bg-white rounded-t-[28px] sm:rounded-[28px] shadow-2xl">
+                     class="relative w-full sm:max-w-md max-h-[92vh] overflow-y-auto bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl">
 
                     @if($done)
                         <div class="p-6 sm:p-7 text-center">
                             <span class="mx-auto w-16 h-16 rounded-full bg-zest text-forest-900 flex items-center justify-center"><x-icon name="check" class="w-7 h-7" stroke="2.6" /></span>
                             <h2 id="review-title" class="mt-4 text-[20px] font-bold">Terima kasih!</h2>
                             <p class="mt-1 text-[14px] text-forest-900/60">Penilaian Anda sudah kami terima dan dibaca langsung oleh tim Tosellba.</p>
-                            <button type="button" @click="open = false" class="tap mt-6 w-full h-12 rounded-full bg-forest-900 text-white font-semibold">Tutup</button>
+                            <button type="button" @click="open = false" class="tap mt-6 w-full h-12 rounded-lg bg-forest-900 text-white font-semibold">Tutup</button>
                         </div>
                     @else
                         {{-- Kepala gelap dengan bintang --}}
                         <div class="relative overflow-hidden bg-forest-900 text-white px-6 pt-6 pb-5 text-center">
-                            <div class="pointer-events-none absolute -top-16 -right-10 w-48 h-48 rounded-full bg-zest/20 blur-3xl"></div>
                             <button type="button" @click="open = false; $wire.later()" aria-label="Nanti saja"
-                                    class="absolute top-3.5 right-3.5 w-9 h-9 rounded-full bg-white/10 hover:bg-white/15 flex items-center justify-center"><x-icon name="x" class="w-4 h-4" /></button>
-                            <span class="relative inline-flex items-center gap-1.5 h-7 px-3 rounded-full bg-white/10 text-[11.5px] font-semibold text-zest"><x-icon name="sparkles" class="w-3.5 h-3.5" /> {{ $since }}</span>
+                                    class="absolute top-3.5 right-3.5 w-9 h-9 rounded-lg bg-white/10 hover:bg-white/15 flex items-center justify-center"><x-icon name="x" class="w-4 h-4" /></button>
+                            <span class="relative inline-flex items-center gap-1.5 h-7 px-3 rounded-lg bg-white/10 text-[11.5px] font-semibold text-zest"><x-icon name="calendar" class="w-3.5 h-3.5" /> {{ $since }}</span>
                             <h2 id="review-title" class="relative mt-3 text-[20px] font-bold leading-snug">Bagaimana pengalaman Anda memakai Tosellba?</h2>
                             <p class="relative mt-1 text-[13px] text-white/60">Penilaian Anda membantu kami jadi lebih baik.</p>
 
@@ -155,9 +154,9 @@ new class extends Component
                             </div>
 
                             <div class="flex gap-2 pt-1">
-                                <button type="button" @click="open = false; $wire.later()" class="tap h-12 px-5 rounded-full bg-canvas text-[14px] font-semibold text-forest-900/70">Nanti saja</button>
+                                <button type="button" @click="open = false; $wire.later()" class="tap h-12 px-5 rounded-lg bg-canvas text-[14px] font-semibold text-forest-900/70">Nanti saja</button>
                                 <button type="submit" wire:loading.attr="disabled" wire:target="submit"
-                                        class="tap flex-1 h-12 rounded-full bg-forest-900 text-white text-[14px] font-semibold disabled:opacity-60">
+                                        class="tap flex-1 h-12 rounded-lg bg-forest-900 text-white text-[14px] font-semibold disabled:opacity-60">
                                     <span wire:loading.remove wire:target="submit">Kirim penilaian</span>
                                     <span wire:loading wire:target="submit">Mengirim…</span>
                                 </button>

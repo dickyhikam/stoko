@@ -15,12 +15,15 @@ class RestrictAdminIp
 {
     public function handle(Request $request, Closure $next): Response
     {
-        $allowed = config('app.admin_allowed_ips');
-
-        if ($allowed && ! IpUtils::checkIp((string) $request->ip(), $allowed)) {
-            abort(404);
-        }
+        abort_unless(self::allows($request), 404);
 
         return $next($request);
+    }
+
+    public static function allows(Request $request): bool
+    {
+        $allowed = config('app.admin_allowed_ips');
+
+        return ! $allowed || IpUtils::checkIp((string) $request->ip(), $allowed);
     }
 }

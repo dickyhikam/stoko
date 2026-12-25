@@ -57,6 +57,7 @@ class CashierSyncController extends Controller
             'method'             => ['required', 'string', 'max:20'],
             'paid'               => ['required', 'integer'],
             'later'              => ['boolean'],
+            'debt'               => ['boolean'],
             'table_id'           => ['nullable', 'integer'],
             'customer_id'        => ['nullable', 'integer'],
             'redeem_points'      => ['nullable', 'integer'],
@@ -81,6 +82,15 @@ class CashierSyncController extends Controller
 
         $later = (bool) ($entry['later'] ?? false);
         $channel = $entry['channel'] ?? null;
+        $debt = (bool) ($entry['debt'] ?? false);
+        // Toko tidak punya layar meja & tagihan: "bayar nanti" di sana jadi tagihan yang tidak bisa dilunasi
+        if (($later || $channel || ! empty($entry['table_id']) || ! empty($entry['order_type'])) && ! BusinessType::allows('fnb_cashier')) {
+            return ['uuid' => $uuid, 'ok' => false, 'message' => 'Bayar nanti, meja, dan pesanan ojol hanya ada di kasir warung'];
+        }
+        // Yang sudah terjadi saat offline tetap dicatat apa adanya, walau paketnya berakhir sebelum sempat terkirim
+        if ($debt && ! $offline && ! PlanLimits::can($tenant, 'customer_debt')) {
+            return ['uuid' => $uuid, 'ok' => false, 'message' => PlanLimits::featureMessage($tenant, 'customer_debt')];
+        }
 
         try {
             // Harga & total dihitung ulang server; nominal dari HP hanya uang yang diterima
@@ -95,6 +105,7 @@ class CashierSyncController extends Controller
                     'pay_later'       => $later,
                     'channel'         => $channel,
                     'customer_id'     => $entry['customer_id'] ?? null,
+                    'allow_debt'      => $debt,
                     'redeem_points'   => $later || $channel ? 0 : (int) ($entry['redeem_points'] ?? 0),
                     'order_note'      => $entry['order_note'] ?? null,
                     'delivery_at'     => $entry['delivery_at'] ?? null,
@@ -126,6 +137,7 @@ class CashierSyncController extends Controller
             'total'   => (int) $sale->total_amount,
             'paid'    => (int) $sale->paid_amount,
             'change'  => (int) $sale->change_amount,
+            'debt'    => (int) $sale->debt_amount,
             'method'  => $sale->payment_method,
             'open'    => $sale->isOpen(),
             'points'  => (int) $sale->points_earned,

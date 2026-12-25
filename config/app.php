@@ -21,6 +21,10 @@ return [
     // IP yang boleh membuka panel super-admin, pisahkan dengan koma (CIDR boleh). Kosong = semua.
     'admin_allowed_ips' => array_values(array_filter(array_map('trim', explode(',', (string) env('ADMIN_ALLOWED_IPS', ''))))),
 
+    // IP/CIDR proxy di depan server (Cloudflare, load balancer), pisahkan dengan koma. Kosong = tidak ada proxy.
+    // Dipasang di AppServiceProvider. "*" dan rentang /0 dibuang di sana karena membuat IP pengunjung bisa dipalsukan.
+    'trusted_proxies' => array_values(array_filter(array_map('trim', explode(',', (string) env('TRUSTED_PROXIES', ''))))),
+
     /*
     |--------------------------------------------------------------------------
     | Application Environment

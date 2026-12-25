@@ -34,11 +34,28 @@ class extends Component
             : $this->validateOnly('password', ['password' => ['required', 'min:8']], [], ['password' => 'Kata sandi']);
     }
 
+    /** Pendaftaran per jaringan per jam. Satu Wi-Fi bisa dipakai banyak orang (pelatihan, pameran). */
+    private const PER_HOUR = 20;
+
+    /** Berapa kali satu jaringan boleh mendapat jawaban "email sudah dipakai" per jam. */
+    private const TAKEN_PER_HOUR = 10;
+
     public function submit()
     {
+        // Form ini tidak boleh jadi alat untuk mengecek email siapa saja yang sudah terdaftar
+        $takenKey = 'register-taken|'.request()->ip();
+        if (RateLimiter::tooManyAttempts($takenKey, self::TAKEN_PER_HOUR)) {
+            $minutes = (int) ceil(RateLimiter::availableIn($takenKey) / 60);
+            $this->addError('email', "Terlalu banyak percobaan dari jaringan ini. Coba lagi dalam {$minutes} menit.");
+            return;
+        }
+        if ($this->email !== '' && User::where('email', $this->email)->exists()) {
+            RateLimiter::hit($takenKey, 3600);
+        }
+
         $data = $this->validate([
-            'name'     => ['required', 'string', 'min:2'],
-            'email'    => ['required', 'email', 'unique:users,email'],
+            'name'     => ['required', 'string', 'min:2', 'max:100'],
+            'email'    => ['required', 'email', 'max:255', 'unique:users,email'],
             'phone'    => ['nullable', 'string', 'max:30'],
             'password' => ['required', 'min:8'],
         ], [], [
@@ -50,7 +67,7 @@ class extends Component
 
         // Cegah pembuatan akun massal dari satu IP (bot/spam)
         $key = 'register|'.request()->ip();
-        if (RateLimiter::tooManyAttempts($key, 3)) {
+        if (RateLimiter::tooManyAttempts($key, self::PER_HOUR)) {
             $minutes = (int) ceil(RateLimiter::availableIn($key) / 60);
             $this->addError('email', "Terlalu banyak pendaftaran dari jaringan ini. Coba lagi dalam {$minutes} menit.");
             return;
@@ -77,12 +94,12 @@ class extends Component
         {{-- Progres: akun -> data toko -> paket (2 langkah terakhir di onboarding) --}}
         <x-ui.step-progress :current="1" />
 
-        <span class="mt-6 inline-flex items-center gap-1.5 text-[12px] font-semibold text-forest-800 bg-zest-soft border border-zest px-3 py-1 rounded-full">
+        <span class="mt-6 inline-flex items-center gap-1.5 text-[12px] font-semibold text-forest-800 bg-zest-soft border border-zest px-3 py-1 rounded-lg">
             <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l4 4L19 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
             {{ \App\Support\PlanLimits::trialDays() }} hari gratis, tanpa kartu kredit
         </span>
         <h1 class="mt-4 text-[32px] sm:text-[36px] leading-[1.1] font-bold tracking-[-0.025em]">Mulai pakai Tosellba</h1>
-        <p class="mt-2 text-[15px] text-forest-900/55">Cukup 1 menit. Toko bisa Anda buat di langkah berikutnya.</p>
+        <p class="mt-2 text-[15px] text-forest-900/55">Toko bisa Anda buat di langkah berikutnya.</p>
     </div>
 
     <form novalidate wire:submit="submit" class="mt-8 space-y-5">
@@ -90,7 +107,7 @@ class extends Component
             <span class="text-[13px] font-semibold text-forest-900/80">Nama lengkap<x-ui.req /></span>
             <div class="relative mt-1.5">
                 <svg class="w-5 h-5 text-forest-900/35 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="3.2"/><path d="M4 21c0-4 3.5-6 8-6s8 2 8 6"/></svg>
-                <input type="text" wire:model.live="name" autocomplete="name"
+                <input type="text" wire:model.live="name" maxlength="100" autocomplete="name"
                        placeholder="Nama Anda"
                        class="auth-input pl-12">
             </div>
@@ -101,7 +118,7 @@ class extends Component
             <span class="text-[13px] font-semibold text-forest-900/80">Email<x-ui.req /></span>
             <div class="relative mt-1.5">
                 <svg class="w-5 h-5 text-forest-900/35 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>
-                <input type="email" wire:model.live="email" autocomplete="email" inputmode="email"
+                <input type="email" wire:model.live="email" maxlength="255" autocomplete="email" inputmode="email"
                        placeholder="nama@email.com"
                        class="auth-input pl-12">
             </div>
@@ -115,7 +132,7 @@ class extends Component
             </span>
             <div class="relative mt-1.5">
                 <svg class="w-5 h-5 text-forest-900/35 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>
-                <input type="tel" wire:model.live="phone" autocomplete="tel" inputmode="tel"
+                <input type="tel" wire:model.live="phone" maxlength="30" autocomplete="tel" inputmode="tel"
                        placeholder="0812-xxxx-xxxx"
                        class="auth-input pl-12">
             </div>
@@ -132,7 +149,7 @@ class extends Component
         </label>
 
         <button type="submit"
-                class="auth-anim auth-anim-6 group tap relative w-full h-[52px] rounded-full bg-forest-900 hover:bg-forest-800 text-white font-semibold text-[15px] shadow-xl shadow-forest-900/15 transition disabled:opacity-70"
+                class="auth-anim auth-anim-6 group tap relative w-full h-[52px] rounded-lg bg-forest-900 hover:bg-forest-800 text-white font-semibold text-[15px] shadow-xl transition disabled:opacity-70"
                 wire:loading.attr="disabled" wire:target="submit">
             {{-- Satu pembungkus: wire:loading menimpa display elemen yang ditandai, jadi jangan taruh di elemen flex --}}
             <span wire:loading.remove wire:target="submit">
@@ -159,7 +176,7 @@ class extends Component
 
     <x-slot:aside>
         <div class="auth-anim auth-anim-2">
-            <span class="inline-flex items-center gap-2 text-[12px] font-medium text-zest bg-zest/10 border border-zest/25 px-3.5 py-1.5 rounded-full">
+            <span class="inline-flex items-center gap-2 text-[12px] font-medium text-zest bg-zest/10 border border-zest/25 px-3.5 py-1.5 rounded-lg">
                 <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18M12 8S10.5 3 7.5 3a2.5 2.5 0 0 0 0 5M12 8s1.5-5 4.5-5a2.5 2.5 0 0 1 0 5" stroke-linecap="round"/></svg>
                 Gratis {{ \App\Support\PlanLimits::trialDays() }} hari penuh
             </span>
@@ -176,8 +193,8 @@ class extends Component
         <ol class="auth-anim auth-anim-5 mt-10 max-w-md space-y-2">
             @foreach([
                 ['Buat akun', 'Nama, email, kata sandi.', 'Sekarang'],
-                ['Jenis & data usaha', 'Toko atau warung makan, nama & alamat.', '30 detik'],
-                ['Pilih paket', 'Mulai dari trial gratis '.\App\Support\PlanLimits::trialDays().' hari.', '10 detik'],
+                ['Jenis & data usaha', 'Toko atau warung makan, nama & alamat.', ''],
+                ['Pilih paket', 'Mulai dari trial gratis '.\App\Support\PlanLimits::trialDays().' hari.', ''],
             ] as $i => $step)
                 <li class="flex items-center gap-4 rounded-2xl p-3.5 {{ $i === 0 ? 'bg-white/10 border border-white/10' : '' }}">
                     <span class="w-10 h-10 shrink-0 rounded-full flex items-center justify-center text-sm font-bold
@@ -186,14 +203,14 @@ class extends Component
                         <span class="block font-semibold text-[15px] {{ $i === 0 ? '' : 'text-white/80' }}">{{ $step[0] }}</span>
                         <span class="block text-[13px] text-white/50">{{ $step[1] }}</span>
                     </span>
-                    <span class="text-[11px] font-medium {{ $i === 0 ? 'text-zest' : 'text-white/40' }}">{{ $step[2] }}</span>
+                    @if($step[2])<span class="text-[11px] font-medium text-zest">{{ $step[2] }}</span>@endif
                 </li>
             @endforeach
         </ol>
 
         <div class="auth-anim auth-anim-6 mt-10 grid grid-cols-2 gap-x-6 gap-y-5 max-w-md">
             @foreach([
-                ['<path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.6a2 2 0 0 0 1.95-1.55L21 8H6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9" cy="20" r="1.5"/><circle cx="17" cy="20" r="1.5"/>', 'Transaksi 3 detik'],
+                ['<path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.6a2 2 0 0 0 1.95-1.55L21 8H6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9" cy="20" r="1.5"/><circle cx="17" cy="20" r="1.5"/>', 'Kasir dan struk'],
                 ['<path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z M3 7.5 12 12l9-4.5 M12 12v9" stroke-linejoin="round" stroke-linecap="round"/>', 'Stok otomatis'],
                 ['<path d="M4 19h16 M7 16V9 M12 16V5 M17 16v-4" stroke-linecap="round"/>', 'Laporan harian'],
                 ['<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3 2.7-5 6-5s6 2 6 5"/><circle cx="17" cy="9" r="2.6"/><path d="M15 20c0-2 2-3.5 4-3.5s2 1 2 3"/>', 'Banyak kasir'],

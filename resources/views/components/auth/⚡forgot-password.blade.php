@@ -8,7 +8,7 @@ use Livewire\Component;
 
 new
 #[Layout('components.layouts.guest')]
-#[Title('Lupa Password')]
+#[Title('Lupa Kata Sandi')]
 class extends Component
 {
     public string $email = '';
@@ -17,7 +17,7 @@ class extends Component
     public function submit(): void
     {
         $this->validate([
-            'email' => ['required', 'email'],
+            'email' => ['required', 'email', 'max:255'],
         ], [], [
             'email' => 'Email',
         ]);
@@ -31,16 +31,18 @@ class extends Component
         }
         RateLimiter::hit($key, 600);
 
-        try {
-            Password::sendResetLink(['email' => $this->email]);
-        } catch (\Throwable $e) {
-            report($e);
-            $this->addError('email', 'Email gagal dikirim. Coba lagi beberapa saat lagi.');
-            return;
-        }
+        // Jawabannya selalu sama dan tidak menunggu email terkirim: terdaftar atau tidak, server email
+        // sedang sehat atau tidak, tidak bisa dibedakan dari pesan maupun dari lamanya menunggu.
+        $email = $this->email;
+        defer(function () use ($email) {
+            try {
+                Password::sendResetLink(['email' => $email]);
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        });
 
-        // Pesan sengaja generik agar tidak membocorkan apakah email terdaftar.
-        $this->status = 'Jika email terdaftar, tautan reset password akan dikirim.';
+        $this->status = 'Jika email terdaftar, tautan untuk membuat kata sandi baru akan dikirim. Belum masuk dalam beberapa menit? Cek folder spam, lalu coba lagi.';
     }
 };
 ?>
@@ -68,7 +70,7 @@ class extends Component
             <span class="text-[13px] font-semibold text-forest-900/80">Email<x-ui.req /></span>
             <div class="relative mt-1.5">
                 <svg class="w-5 h-5 text-forest-900/35 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>
-                <input type="email" wire:model.live="email" autocomplete="email" inputmode="email"
+                <input type="email" wire:model.live="email" maxlength="255" autocomplete="email" inputmode="email"
                        placeholder="nama@email.com"
                        class="auth-input pl-12">
             </div>
@@ -76,7 +78,7 @@ class extends Component
         </label>
 
         <button type="submit"
-                class="auth-anim auth-anim-3 group tap relative w-full h-[52px] rounded-full bg-forest-900 hover:bg-forest-800 text-white font-semibold text-[15px] shadow-xl shadow-forest-900/15 transition disabled:opacity-70"
+                class="auth-anim auth-anim-3 group tap relative w-full h-[52px] rounded-lg bg-forest-900 hover:bg-forest-800 text-white font-semibold text-[15px] shadow-xl transition disabled:opacity-70"
                 wire:loading.attr="disabled" wire:target="submit">
             {{-- Satu pembungkus: wire:loading menimpa display elemen yang ditandai, jadi jangan taruh di elemen flex --}}
             <span wire:loading.remove wire:target="submit">

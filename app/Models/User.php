@@ -63,6 +63,19 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasMany(Tenant::class, 'owner_user_id');
     }
 
+    /** Pindah ke toko lain milik/tempat kerja pengguna ini. @return ?string nama route tujuan, null = tidak punya akses */
+    public function openTenant(int $tenantId): ?string
+    {
+        $target = $this->tenants()->where('tenants.id', $tenantId)->first();
+        if (! $target) {
+            return null;
+        }
+        $this->forceFill(['current_tenant_id' => $target->id])->save();
+
+        // Kasir langsung ke halaman jual toko tujuan
+        return $target->pivot->role === 'kasir' ? \App\Support\CashierMode::sellRoute($target) : 'dashboard';
+    }
+
     public function currentTenant(): ?Tenant
     {
         return $this->current_tenant_id

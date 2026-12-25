@@ -23,6 +23,7 @@ class SubscriptionEndingSoon extends Notification
 
     public function toMail(object $notifiable): MailMessage
     {
+        $gratis = \App\Support\PlanLimits::label(\App\Support\PlanLimits::FREE);
         $hari = "{$this->daysLeft} hari lagi";
         $paket = PlanLimits::plan($this->tenant->subscription_plan)['name'] ?? $this->tenant->subscription_plan;
         $sampai = $this->tenant->subscription_ends_at->locale('id')->translatedFormat('l, j F Y');
@@ -34,7 +35,7 @@ class SubscriptionEndingSoon extends Notification
             lines: [
                 "Paket **{$paket}** untuk toko **{$this->tenant->name}** berakhir {$hari}.",
                 $this->tenant->qualifiesForFree()
-                    ? 'Kalau tidak diperpanjang, toko pindah ke Paket Gratis: kasir tetap jalan, tapi '.$this->freePlanLimits().'.'
+                    ? 'Kalau tidak diperpanjang, toko pindah ke '.$gratis.': kasir tetap jalan, tapi '.$this->freePlanLimits().'.'
                     : 'Kalau tidak diperpanjang, toko ini terkunci sampai berlangganan lagi.',
             ],
             actionText: 'Perpanjang Paket',

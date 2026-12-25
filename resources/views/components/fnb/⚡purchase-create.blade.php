@@ -4,6 +4,7 @@ use App\Models\Ingredient;
 use App\Models\IngredientPurchase;
 use App\Models\Supplier;
 use App\Services\IngredientPurchaseService;
+use App\Support\Limits;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -37,7 +38,7 @@ class extends Component
         if (request('pesan')) {
             $this->source = 'supplier';
             $this->arrived = false;
-            $this->fillLowStock();
+            $this->addLowStock();   // tidak ada yang menipis: daftarnya kosong saja, tidak perlu pemberitahuan
         }
 
         // Dari halaman Bahan: ?bahan=ID langsung terisi
@@ -73,13 +74,19 @@ class extends Component
         }
     }
 
-    /** Isi daftar dengan bahan yang stoknya di bawah minimum (perkiraan: 1 kemasan per bahan). */
     public function fillLowStock(): void
+    {
+        if (! $this->addLowStock()) {
+            $this->dispatch('toast', message: 'Belum ada bahan yang stoknya menipis', type: 'info');
+        }
+    }
+
+    /** Isi daftar dengan bahan yang stoknya di bawah minimum (perkiraan: 1 kemasan per bahan). false = tidak ada yang menipis. */
+    private function addLowStock(): bool
     {
         $low = Ingredient::low()->orderBy('name')->get();
         if ($low->isEmpty()) {
-            $this->dispatch('toast', message: 'Belum ada bahan yang stoknya menipis', type: 'info');
-            return;
+            return false;
         }
 
         $have = collect($this->rows)->pluck('ingredient_id')->filter()->all();
@@ -88,6 +95,8 @@ class extends Component
             $rows[] = ['ingredient_id' => $ing->id, 'packs' => 1, 'pack_size' => max(1, $ing->pack_size), 'pack_price' => $ing->pack_price];
         }
         $this->rows = $rows ?: [$this->blankRow()];
+
+        return true;
     }
 
     public function createSupplier(): void
@@ -130,9 +139,9 @@ class extends Component
             'note'                 => ['nullable', 'string', 'max:200'],
             'rows'                 => ['required', 'array', 'min:1'],
             'rows.*.ingredient_id' => ['required', 'integer', 'distinct'],
-            'rows.*.packs'         => ['required', 'integer', 'min:1', 'max:100000'],
-            'rows.*.pack_size'     => ['required', 'integer', 'min:1', 'max:10000000'],
-            'rows.*.pack_price'    => ['required', 'integer', 'min:0', 'max:100000000'],
+            'rows.*.packs'         => ['required', 'integer', 'min:1', 'max:'.Limits::PACKS],
+            'rows.*.pack_size'     => ['required', 'integer', 'min:1', 'max:'.Limits::PACK_SIZE],
+            'rows.*.pack_price'    => ['required', 'integer', 'min:0', 'max:'.Limits::PACK_PRICE],
         ], [
             'rows.*.ingredient_id.required' => 'Pilih bahannya.',
             'rows.*.ingredient_id.distinct' => 'Bahan ini sudah ada di baris lain.',
@@ -155,7 +164,7 @@ class extends Component
         ];
 
         try {
-            $action === 'receive'
+            $purchase = $action === 'receive'
                 ? $service->record($meta, $this->rows)
                 : $service->order($meta, $this->rows, send: $action === 'order');
         } catch (\RuntimeException $e) {
@@ -163,10 +172,14 @@ class extends Component
             return;
         }
 
-        session()->flash('toast', ['message' => match ($action) {
-            'request' => 'Permintaan tersimpan · pesan ke supplier dari daftar belanja',
-            'order'   => 'Pesanan tercatat · kirim ke supplier lewat WhatsApp dari daftar belanja',
-            default   => 'Belanja tercatat · stok & HPP menu diperbarui',
+        // Belanja lama yang baru dicatat: harganya tidak dipakai kalau sudah ada belanja yang lebih baru
+        $kept = $action === 'receive' ? $purchase->items()->with('ingredient')->where('pack_price', '>', 0)->whereNull('prev_pack_size')->get()->pluck('ingredient.name') : collect();
+        session()->flash('toast', ['message' => match (true) {
+            $action === 'request' => 'Permintaan tersimpan · pesan ke supplier dari daftar belanja',
+            $action === 'order' && ! $purchase->supplier?->phone => 'Pesanan tercatat · supplier ini belum punya nomor WA, jadi hubungi langsung',
+            $action === 'order' => 'Pesanan tercatat · kirim ke supplier lewat WhatsApp dari daftar belanja',
+            $kept->isNotEmpty() => 'Belanja tercatat, stok bertambah. Harga '.$kept->take(3)->implode(', ').($kept->count() > 3 ? ', dll.' : '').' tidak diganti karena ada belanja yang lebih baru',
+            default => 'Belanja tercatat · stok & HPP menu diperbarui',
         }, 'type' => 'success']);
         $this->redirectRoute('fnb.purchases', navigate: true);
     }
@@ -212,7 +225,7 @@ class extends Component
     <div class="lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-5 lg:items-start space-y-4 lg:space-y-0">
         <div class="space-y-4">
             {{-- ===== Belanja di mana ===== --}}
-            <section class="enter-rise rounded-[24px] bg-white border border-forest-900/5 p-5 space-y-4">
+            <section class="enter-rise rounded-2xl bg-white border border-forest-900/5 p-5 space-y-4">
                 <h2 class="text-[15px] font-bold">Belanja di mana?</h2>
                 <div class="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Sumber belanja">
                     @foreach(['pasar' => ['Pasar / toko', 'Beli langsung, bayar di tempat', 'store'], 'supplier' => ['Supplier', 'Diantar / langganan', 'truck']] as $key => [$label, $hint, $icon])
@@ -240,17 +253,17 @@ class extends Component
                         @if($showNewSupplier)
                             <div class="enter-fade mt-1.5 rounded-2xl bg-canvas p-3 grid sm:grid-cols-[1fr_1fr_auto] gap-2 items-start">
                                 <div>
-                                    <input type="text" wire:model="newSupplierName" maxlength="80" placeholder="Nama supplier" class="{{ $field }} mt-0 h-11">
+                                    <input aria-label="Nama supplier baru" type="text" wire:model="newSupplierName" maxlength="80" placeholder="Nama supplier" class="{{ $field }} mt-0 h-11">
                                     @error('newSupplierName') <span data-error="newSupplierName" class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
                                 </div>
                                 <div>
-                                    <input type="tel" wire:model="newSupplierPhone" maxlength="20" placeholder="No. HP / WA" class="{{ $field }} mt-0 h-11">
+                                    <input aria-label="Nomor HP supplier baru" type="tel" wire:model="newSupplierPhone" maxlength="20" placeholder="No. HP / WA" class="{{ $field }} mt-0 h-11">
                                     @error('newSupplierPhone') <span data-error="newSupplierPhone" class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
                                 </div>
                                 <button type="button" wire:click="createSupplier" class="tap h-11 px-4 rounded-xl bg-forest-900 text-white text-[13px] font-semibold">Simpan</button>
                             </div>
                         @else
-                            <x-ui.select wire:model.live="supplierId" placeholder="Pilih supplier" wrapper="mt-1.5"
+                            <x-ui.select ariaLabel="Supplier" wire:model.live="supplierId" placeholder="Pilih supplier" wrapper="mt-1.5"
                                          :options="$suppliers->mapWithKeys(fn ($x) => [$x->id => $x->name.($x->phone ? ' · '.$x->phone : '')])->all()" />
                         @endif
                         @error('supplierId') <span data-error="supplierId" class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
@@ -276,7 +289,7 @@ class extends Component
                     <div class="-mt-1 flex flex-wrap gap-1.5">
                         @foreach($recentPlaces as $rp_)
                             <button type="button" wire:click="$set('place', @js($rp_))"
-                                    class="tap h-8 px-3 rounded-full text-[12px] font-semibold transition {{ $place === $rp_ ? 'bg-forest-900 text-white' : 'bg-canvas text-forest-900/60 hover:text-forest-900' }}">{{ $rp_ }}</button>
+                                    class="tap h-8 px-3 rounded-lg text-[12px] font-semibold transition {{ $place === $rp_ ? 'bg-forest-900 text-white' : 'bg-canvas text-forest-900/60 hover:text-forest-900' }}">{{ $rp_ }}</button>
                         @endforeach
                     </div>
                 @endif
@@ -295,12 +308,12 @@ class extends Component
             </section>
 
             {{-- ===== Bahan yang dibeli ===== --}}
-            <section class="enter-rise [--d:60ms] rounded-[24px] bg-white border border-forest-900/5 p-5">
+            <section class="enter-rise [--d:60ms] rounded-2xl bg-white border border-forest-900/5 p-5">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <h2 class="text-[15px] font-bold">{{ $source === 'supplier' && ! $arrived ? 'Bahan yang dipesan' : 'Bahan yang dibeli' }}</h2>
                     <div class="flex items-center gap-3">
                         @if($lowCount)
-                            <button type="button" wire:click="fillLowStock" class="tap h-8 px-3 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[12px] font-semibold">Isi dari stok menipis ({{ $lowCount }})</button>
+                            <button type="button" wire:click="fillLowStock" class="tap h-8 px-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-[12px] font-semibold">Isi dari stok menipis ({{ $lowCount }})</button>
                         @endif
                         <a href="{{ route('fnb.ingredients') }}" wire:navigate class="text-[12px] font-semibold text-forest-900/50 hover:text-forest-900">Bahan belum ada? Tambah →</a>
                     </div>
@@ -313,7 +326,7 @@ class extends Component
                             <div class="font-semibold text-amber-900">Belum ada bahan</div>
                             <div class="text-amber-800/80">Daftarkan bahan dulu (nama & satuan), baru belanjanya bisa dicatat.</div>
                         </div>
-                        <a href="{{ route('fnb.ingredients') }}" wire:navigate class="tap shrink-0 h-10 px-4 rounded-full bg-forest-900 text-white text-[13px] font-semibold flex items-center">Tambah bahan</a>
+                        <a href="{{ route('fnb.ingredients') }}" wire:navigate class="tap shrink-0 h-10 px-4 rounded-lg bg-forest-900 text-white text-[13px] font-semibold flex items-center">Tambah bahan</a>
                     </div>
                 @endif
 
@@ -329,7 +342,7 @@ class extends Component
                         <div wire:key="row-{{ $i }}" class="rounded-2xl bg-canvas p-3 space-y-2.5">
                             <div class="flex items-start gap-2">
                                 <div class="flex-1 min-w-0">
-                                    <x-ui.select wire:model.live="rows.{{ $i }}.ingredient_id" placeholder="Pilih bahan" :searchable="true"
+                                    <x-ui.select ariaLabel="Bahan" wire:model.live="rows.{{ $i }}.ingredient_id" placeholder="Pilih bahan" :searchable="true"
                                                  :options="$ingredients->mapWithKeys(fn ($x) => [$x->id => $x->name])->all()" />
                                     @error("rows.$i.ingredient_id") <span data-error="{{ "rows.$i.ingredient_id" }}" class="text-rose-600 text-xs font-medium mt-1 block">{{ $message }}</span> @enderror
                                 </div>
@@ -342,15 +355,15 @@ class extends Component
                             <div class="grid grid-cols-3 gap-2">
                                 <label class="block">
                                     <span class="text-[11px] font-semibold text-forest-900/60">{{ $source === 'supplier' && ! $arrived ? 'Dipesan' : 'Jumlah' }}<x-ui.req /></span>
-                                    <div class="mt-1"><x-ui.number-input wireModel="rows.{{ $i }}.packs" suffix="kmsn" placeholder="1" /></div>
+                                    <div class="mt-1"><x-ui.number-input wireModel="rows.{{ $i }}.packs" :max="Limits::PACKS" suffix="kmsn" placeholder="1" /></div>
                                 </label>
                                 <label class="block">
                                     <span class="text-[11px] font-semibold text-forest-900/60">Isi per kemasan<x-ui.req /></span>
-                                    <div class="mt-1"><x-ui.number-input wireModel="rows.{{ $i }}.pack_size" :suffix="$unit" placeholder="1000" /></div>
+                                    <div class="mt-1"><x-ui.number-input wireModel="rows.{{ $i }}.pack_size" :max="Limits::PACK_SIZE" :suffix="$unit" placeholder="1000" /></div>
                                 </label>
                                 <label class="block">
                                     <span class="text-[11px] font-semibold text-forest-900/60">Harga per kemasan<x-ui.req /></span>
-                                    <div class="mt-1"><x-ui.rupiah-input wireModel="rows.{{ $i }}.pack_price" placeholder="0" class="!text-[15px]" /></div>
+                                    <div class="mt-1"><x-ui.rupiah-input wireModel="rows.{{ $i }}.pack_price" :max="Limits::PACK_PRICE" placeholder="0" class="!text-[15px]" /></div>
                                 </label>
                             </div>
                             @foreach(['packs', 'pack_size', 'pack_price'] as $f)
@@ -363,11 +376,11 @@ class extends Component
                                         +{{ number_format($row['packs'] * $row['pack_size'], 0, ',', '.') }} {{ $unit }} {{ $source === 'supplier' && ! $arrived ? 'dipesan' : ($storeroom ? 'ke gudang' : 'ke stok') }}
                                         @if($row['pack_price'] > 0) · <b class="text-forest-900">{{ $perUnit($newCost) }}/{{ $unit }}</b>@endif
                                         @if($change !== null)
-                                            <span class="ml-1 inline-flex h-5 px-1.5 rounded-full text-[10px] font-bold items-center {{ $change > 0 ? 'bg-rose-100 text-rose-700' : ($change < 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-white text-forest-900/50') }}">
+                                            <span class="ml-1 inline-flex h-5 px-1.5 rounded-lg text-[10px] font-bold items-center {{ $change > 0 ? 'bg-rose-100 text-rose-700' : ($change < 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-white text-forest-900/50') }}">
                                                 {{ $change > 0 ? 'naik '.$change.'%' : ($change < 0 ? 'turun '.abs($change).'%' : 'harga sama') }}
                                             </span>
                                         @elseif($oldCost <= 0 && $row['pack_price'] > 0)
-                                            <span class="ml-1 inline-flex h-5 px-1.5 rounded-full text-[10px] font-bold items-center bg-zest-soft text-forest-800">harga pertama</span>
+                                            <span class="ml-1 inline-flex h-5 px-1.5 rounded-lg text-[10px] font-bold items-center bg-zest-soft text-forest-800">harga pertama</span>
                                         @endif
                                     </span>
                                     <span class="font-bold text-[13px]">{{ $rp($row['packs'] * $row['pack_price']) }}</span>
@@ -383,8 +396,7 @@ class extends Component
         </div>
 
         {{-- ===== Ringkasan ===== --}}
-        <aside class="enter-rise [--d:120ms] lg:sticky lg:top-[var(--pos-top,4.5rem)] relative overflow-hidden rounded-[28px] bg-forest-900 text-white p-5">
-            <div aria-hidden="true" class="pointer-events-none absolute -top-20 -right-12 w-56 h-56 rounded-full bg-zest/15 blur-3xl"></div>
+        <aside class="enter-rise [--d:120ms] lg:sticky lg:top-[var(--pos-top,4.5rem)] relative overflow-hidden rounded-2xl bg-forest-900 text-white p-5">
             <div class="relative">
                 <div class="text-[12px] text-white/55">{{ $source === 'supplier' && ! $arrived ? 'Perkiraan total pesanan' : 'Total belanja' }}</div>
                 <div class="mt-1 text-[32px] font-extrabold tracking-[-0.03em] leading-none"><span class="text-[15px] text-zest align-top mr-1">Rp</span>{{ number_format($total, 0, ',', '.') }}</div>
@@ -403,13 +415,13 @@ class extends Component
 
                 @if($source === 'supplier' && ! $arrived)
                     <button type="button" wire:click="save('order')" wire:loading.attr="disabled" wire:target="save"
-                            class="tap relative mt-5 w-full h-12 rounded-full bg-zest hover:bg-zest-hover text-forest-900 font-semibold text-[15px] transition disabled:opacity-60">Pesan sekarang</button>
+                            class="tap relative mt-5 w-full h-12 rounded-lg bg-zest hover:bg-zest-hover text-forest-900 font-semibold text-[15px] transition disabled:opacity-60">Pesan sekarang</button>
                     <button type="button" wire:click="save('request')" wire:loading.attr="disabled" wire:target="save"
-                            class="tap mt-2 w-full h-11 rounded-full border border-white/20 hover:bg-white/[0.06] text-white font-semibold text-[14px] transition disabled:opacity-60">Simpan sebagai permintaan</button>
+                            class="tap mt-2 w-full h-11 rounded-lg border border-white/20 hover:bg-white/[0.06] text-white font-semibold text-[14px] transition disabled:opacity-60">Simpan sebagai permintaan</button>
                     <p class="mt-2.5 text-[11px] text-white/45">Permintaan bisa dicek dulu sebelum dipesan. Pesanan bisa dikirim ke supplier lewat WhatsApp.</p>
                 @else
                     <button type="submit" wire:loading.attr="disabled" wire:target="save"
-                            class="tap relative mt-5 w-full h-12 rounded-full bg-zest hover:bg-zest-hover text-forest-900 font-semibold text-[15px] transition disabled:opacity-60">
+                            class="tap relative mt-5 w-full h-12 rounded-lg bg-zest hover:bg-zest-hover text-forest-900 font-semibold text-[15px] transition disabled:opacity-60">
                         <span wire:loading.remove wire:target="save">Simpan belanja</span>
                         <span wire:loading wire:target="save">Menyimpan…</span>
                     </button>

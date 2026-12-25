@@ -127,6 +127,9 @@ final class BusinessItems
     private static function priciest(Collection $ids): Collection
     {
         return $ids->isEmpty() ? collect() : Product::with('recipeItems.ingredient')->whereIn('id', $ids)->get()->mapWithKeys(function ($p) {
+            if (! $p->costFromRecipe()) {
+                return [];   // modalnya diisi sendiri; harga kemasannya bukan penyebab modal mahal
+            }
             $costs = $p->recipeItems->where('takeaway_only', false)->filter(fn ($r) => $r->ingredient)->map(fn ($r) => [$r->ingredient, $r->quantity * $r->ingredient->unitCost()]);
             $best = $costs->sortByDesc(1)->first();
 
@@ -203,7 +206,7 @@ final class BusinessItems
      */
     private static function addon(Collection $rows, Carbon $from, Carbon $to, int $days): ?array
     {
-        $sales = Sale::completed()->whereBetween('created_at', [$from->copy()->startOfDay(), $to->copy()->endOfDay()])->selectRaw('COUNT(*) as n, SUM(total_amount) as total')->toBase()->first();
+        $sales = Sale::completed()->paidBetween($from->copy()->startOfDay(), $to->copy()->endOfDay())->selectRaw('COUNT(*) as n, SUM(total_amount) as total')->toBase()->first();
         if ((int) $sales->n < 100) {
             return null;
         }

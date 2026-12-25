@@ -84,7 +84,7 @@ class ModifierTest extends TestCase
     {
         [$user] = $this->owner();
 
-        $c = Livewire::actingAs($user)->test('fnb.menu-options')
+        $c = Livewire::actingAs($user)->test('products.categories', ['embedded' => true])
             ->set('newCategory', 'Seblak Prasmanan')
             ->call('addCategory');
         $cat = Category::first();

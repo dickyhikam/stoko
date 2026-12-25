@@ -19,6 +19,7 @@ class DemoAccountTest extends TestCase
 
     public function test_akun_demo_lengkap_tanpa_batas_dan_tidak_mengganggu_toko_lain(): void
     {
+        $this->travelTo(now()->setTime(13, 0));   // dini hari penjualan simulasinya belum cukup untuk 4 status antar
         [$other, $otherTenant] = $this->makeUserWithTenant('owner');
 
         $this->artisan('demo:create', ['--days' => 2, '--password' => 'rahasia-demo'])->assertSuccessful();
